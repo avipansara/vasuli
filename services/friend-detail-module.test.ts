@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
 import { ActivityType } from '@/types/database';
 import {
@@ -78,7 +78,7 @@ describe('Friend detail module', () => {
     });
   });
 
-  it('uses the injected authoritative relationship adapter for production parity', async () => {
+  it('starts the authoritative relationship read while shared-group balances are pending', async () => {
     const authoritativeRelationship = {
       directBalance: 120,
       directCurrency: 'USD',
@@ -87,12 +87,21 @@ describe('Friend detail module', () => {
       totalsByCurrency: [{ currency: 'USD', amount: 120, direction: 'you_are_owed' as const }],
       settleableTotal: { currency: 'USD', amount: 120, direction: 'you_are_owed' as const },
     };
+    const groupBalances = Promise.withResolvers<NonNullable<FriendDetailData['groupBalances']>>();
+    const getRelationship = vi.fn(async () => authoritativeRelationship);
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
-      relationshipAdapter: { getRelationship: async () => authoritativeRelationship },
+      groupBalanceAdapter: { getSharedGroupBalances: () => groupBalances.promise },
+      relationshipAdapter: { getRelationship },
     });
 
-    await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
+    const detailRequest = module.getDetail('current-user', 'friend-a');
+    try {
+      await vi.waitFor(() => expect(getRelationship).toHaveBeenCalledWith('friend-a'));
+    } finally {
+      groupBalances.resolve([]);
+    }
+    await expect(detailRequest).resolves.toMatchObject({
       relationship: authoritativeRelationship,
     });
   });
@@ -255,9 +264,17 @@ describe('Friend detail module', () => {
       'activity:update',
       'settlement:older',
     ]);
-    expect(groupFriendActivityByMonth(activity)).toMatchObject([
-      { monthKey: '2026-02', items: [{ id: 'expense:later' }, { id: 'activity:update' }] },
-      { monthKey: '2026-01', items: [{ id: 'settlement:older' }] },
+    expect(groupFriendActivityByMonth([
+      ...activity,
+      {
+        id: 'expense:recurring',
+        type: 'expense',
+        date: Date.parse('2026-02-02T12:00:00Z'),
+        expense: { id: 'recurring', effectiveDate: '2026-01-31' } as FriendDetailData['expenses'][number],
+      },
+    ])).toMatchObject([
+      { monthKey: '2026-02', monthYear: 'February 2026', items: [{ id: 'expense:later' }, { id: 'activity:update' }] },
+      { monthKey: '2026-01', monthYear: 'January 2026', items: [{ id: 'expense:recurring' }, { id: 'settlement:older' }] },
     ]);
   });
 });

@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-06 · Load group and friend details and render long activity histories faster.
 - Upgrade to Expo SDK 58, React Native 0.88, and React 19.3. Rebuild development clients and ship a new native binary before publishing updates; SDK 57 binaries cannot load this runtime.
 - Preserve input focus and friend-detail return navigation, and keep browser controls clear of device safe areas.
 - Remove routine production logs containing user and notification details.

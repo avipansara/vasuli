@@ -125,27 +125,27 @@ function mergeSettlementOperations(
 }
 
 export function groupFriendActivityByMonth(activity: FriendActivityItem[]): FriendActivityMonth[] {
-  const groups: FriendActivityMonth[] = [];
+  const groups = new Map<string, FriendActivityMonth>();
   const sorted = [...activity].sort((a, b) => b.date - a.date);
 
   for (const item of sorted) {
     const calendarDate = 'expense' in item ? item.expense.effectiveDate : undefined;
-    const date = calendarDate ? new Date(`${calendarDate}T12:00:00Z`) : new Date(item.date);
-    const monthYear = calendarDate
-      ? formatCalendarDateString(calendarDate, 'en-US', { month: 'long', year: 'numeric' })
-      : formatDate(date, 'monthYear');
+    const date = new Date(item.date);
     const monthKey = calendarDate
       ? calendarDate.slice(0, 7)
       : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    let group = groups.find(candidate => candidate.monthKey === monthKey);
+    let group = groups.get(monthKey);
     if (!group) {
+      const monthYear = calendarDate
+        ? formatCalendarDateString(calendarDate, 'en-US', { month: 'long', year: 'numeric' })
+        : formatDate(date, 'monthYear');
       group = { monthYear, monthKey, items: [] };
-      groups.push(group);
+      groups.set(monthKey, group);
     }
     group.items.push(item);
   }
 
-  return groups;
+  return [...groups.values()];
 }
 
 export function createFriendDetailModule(
@@ -162,18 +162,23 @@ export function createFriendDetailModule(
   return {
     async getDetail(currentUserId, friendId) {
       const relationshipAdapter = dependencies.relationshipAdapter;
-      const [detail, groupBalances, scopeTransfers, cancellations, operationMetadata] = await Promise.all([
-        readAdapter.getDetail(friendId),
+      const detailRequest = readAdapter.getDetail(friendId);
+      const relationshipRequest = detailRequest.then(detail => (
+        detail ? relationshipAdapter?.getRelationship(friendId) : undefined
+      ));
+      const [detail, groupBalances, scopeTransfers, cancellations, operationMetadata, authoritativeRelationship] = await Promise.all([
+        detailRequest,
         groupBalanceAdapter?.getSharedGroupBalances(currentUserId, friendId) ?? Promise.resolve([]),
         scopeTransferAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
         cancellationAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
         operationMetadataAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
+        relationshipRequest,
       ]);
       if (!detail) return null;
       const mergedOperations = mergeSettlementOperations(detail.settlementOperations, operationMetadata);
-      const relationship = relationshipAdapter
+      const relationship = authoritativeRelationship
         ? {
-            ...(await relationshipAdapter.getRelationship(friendId)),
+            ...authoritativeRelationship,
             activity: detail.relationship.activity.length > 0
               ? detail.relationship.activity
               : detail.activity,

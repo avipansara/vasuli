@@ -73,24 +73,26 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
         return null;
       }
 
-      const [expenses, members, settlements, scopeTransfers, cancellations, settlementOperations, userFriends, friendships] = await Promise.all([
-        dataSource.getExpenses(groupId),
-        dataSource.getMembers(groupId),
+      const expensesRequest = dataSource.getExpenses(groupId);
+      const membersRequest = dataSource.getMembers(groupId);
+      const splitsRequest = expensesRequest.then(expenses => dataSource.getSplits(expenses.map(expense => expense.id)));
+      const usersRequest = Promise.all([membersRequest, expensesRequest]).then(([members, expenses]) =>
+        dataSource.getUsers([
+          ...members.map(member => member.userId),
+          ...expenses.map(expense => expense.paidBy),
+        ]),
+      );
+      const [expenses, members, settlements, scopeTransfers, cancellations, settlementOperations, userFriends, friendships, users, splits] = await Promise.all([
+        expensesRequest,
+        membersRequest,
         dataSource.getSettlements(groupId),
         dataSource.getScopeTransfers?.(groupId) ?? Promise.resolve([]),
         dataSource.getCancellations?.(groupId) ?? Promise.resolve([]),
         dataSource.getSettlementOperations?.(groupId) ?? Promise.resolve([]),
         dataSource.getUserFriends(currentUserId),
         dataSource.getFriendships(currentUserId),
-      ]);
-
-      const userIds = [
-        ...members.map(member => member.userId),
-        ...expenses.map(expense => expense.paidBy),
-      ];
-      const [users, splits] = await Promise.all([
-        dataSource.getUsers(userIds),
-        dataSource.getSplits(expenses.map(expense => expense.id)),
+        usersRequest,
+        splitsRequest,
       ]);
 
       const readModel = buildGroupDetailReadModel({

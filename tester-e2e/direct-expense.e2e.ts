@@ -18,7 +18,7 @@ test('a friend expense appears on both the friend and Activity screens', async (
       }
     }
     await friend.tap();
-    await expect(screen.getByLabel('Activity filter')).toBeVisible();
+    await expect(screen.getByRole('button', 'Updates')).toBeVisible();
 
     const description = `TesterArmy direct ${process.env.E2E_RUN_ID} ${Date.now()}`;
     await screen.getByLabel('Add expense').tap();

@@ -227,7 +227,6 @@ export default function GroupDetailScreen() {
   const scopeTransfers = groupDetail?.scopeTransfers ?? EMPTY_SCOPE_TRANSFERS;
   const cancellations = groupDetail?.cancellations ?? EMPTY_CANCELLATIONS;
   const settlementOperations = groupDetail?.settlementOperations;
-  const expenseSplits = useMemo(() => expenses.flatMap(expense => expense.splits), [expenses]);
   const availableUsers = groupDetail?.availableUsers ?? [];
   const friendshipStatus = groupDetail?.friendshipStatus ?? new Map();
   // Combined (direct + group) pair totals for the Balances tab: the full
@@ -531,13 +530,10 @@ export default function GroupDetailScreen() {
               setDeletingExpenseId(expenseId);
               expenseSwipeableRefs.current.get(expenseId)?.close();
 
-              const deletedExpenseSplits = expenseToDelete
-                ? expenseSplits.filter(split => split.expenseId === expenseId)
-                : [];
               await groupDetailMutationController.deleteExpense({
                 expenseId,
                 expense: expenseToDelete,
-                splits: deletedExpenseSplits,
+                splits: expenseToDelete?.splits ?? [],
                 currentUser: { id: currentUserId, name: user?.name || 'Unknown' },
                 groupName: group?.name,
                 groupDetailKey: groupDetailQueryKey,
@@ -1203,7 +1199,22 @@ export default function GroupDetailScreen() {
         </View>
       </View>
 
-      <Animated.ScrollView
+      <Animated.FlatList<(typeof displayItems)[number]>
+        data={displayItems}
+        keyExtractor={item => item.type === 'expense'
+          ? `expense:${item.expense.id}`
+          : item.type === 'group_operation'
+            ? `operation:${item.operation.operationId}`
+            : `settlement:${item.settlement.id}`}
+        renderItem={({ item }) => (
+          <View style={styles.activityRow}>
+            {item.type === 'expense'
+              ? renderExpense({ item: item.expense })
+              : item.type === 'group_operation'
+                ? renderGroupOperation(item.operation)
+                : renderSettlement({ item: item.settlement })}
+          </View>
+        )}
         style={styles.content}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -1211,7 +1222,8 @@ export default function GroupDetailScreen() {
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           { useNativeDriver: true }
-        )}>
+        )}
+        ListHeaderComponent={<>
 
         {/* Summary Card */}
         <View style={styles.summarySection}>
@@ -1375,7 +1387,6 @@ export default function GroupDetailScreen() {
             </View>
             {members.map(member => {
               const expanded = expandedMemberId === member.userId;
-              const memberLines = linesForMember(member.userId);
               return (
                 <View key={member.id} style={styles.balancesMemberContainer}>
                   {renderMember({ item: member }, {
@@ -1387,7 +1398,7 @@ export default function GroupDetailScreen() {
                   {expanded && (
                     <View style={styles.expandedLines}>
                       <MemberBilateralLines
-                        lines={memberLines}
+                        lines={linesForMember(member.userId)}
                         namesById={namesById}
                         currentUserId={currentUserId}
                         memberUserId={member.userId}
@@ -1403,7 +1414,7 @@ export default function GroupDetailScreen() {
         )}
 
         {/* Expenses Section */}
-        <View style={styles.section}>
+        <View style={styles.activityHeader}>
           <View style={styles.sectionHeader}>
             <ThemedText type="subtitle" style={[styles.sectionTitle, { color: isDark ? '#F8FAFC' : colors.text }]}>
               {sectionTab === 'all' ? 'Activity' : 'Expenses'}
@@ -1464,19 +1475,10 @@ export default function GroupDetailScreen() {
                 Try a different description or person
               </ThemedText>
             </View>
-          ) : (
-            displayItems.map(item => (
-              <View key={item.type === 'expense' ? item.expense.id : item.type === 'group_operation' ? item.operation.operationId : item.settlement.id}>
-                {item.type === 'expense'
-                  ? renderExpense({ item: item.expense })
-                  : item.type === 'group_operation'
-                    ? renderGroupOperation(item.operation)
-                    : renderSettlement({ item: item.settlement })}
-              </View>
-            ))
-          )}
+          ) : null}
         </View>
-      </Animated.ScrollView>
+        </>}
+      />
 
       <AddMemberModal
         visible={memberModalVisible}
@@ -1562,7 +1564,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 84,
+    paddingBottom: 102,
   },
   summarySection: {
     paddingHorizontal: 16,
@@ -1746,6 +1748,13 @@ const styles = StyleSheet.create({
   section: {
     paddingHorizontal: 16,
     marginVertical: 18,
+  },
+  activityHeader: {
+    paddingHorizontal: 16,
+    marginTop: 18,
+  },
+  activityRow: {
+    paddingHorizontal: 16,
   },
   sectionHeader: {
     flexDirection: 'row',

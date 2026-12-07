@@ -91,6 +91,17 @@ export type SettlementOperationProjectionResult = {
   legacySettlements: Settlement[];
 };
 
+function groupByOperation<T extends { operationId?: string }>(rows: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    if (row.operationId === undefined) continue;
+    const group = groups.get(row.operationId);
+    if (group) group.push(row);
+    else groups.set(row.operationId, [row]);
+  }
+  return groups;
+}
+
 function toFiniteTimestamp(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
@@ -276,31 +287,11 @@ export function projectSettlementOperations(input: SettlementOperationProjection
     recordsByOperationId.set(record.operationId, record);
   }
 
-  const settlementsByOperation = new Map<string, Settlement[]>();
-  const legacySettlements: Settlement[] = [];
-  for (const row of input.settlements) {
-    if (!row.operationId) {
-      legacySettlements.push(row);
-      continue;
-    }
-    const group = settlementsByOperation.get(row.operationId) ?? [];
-    group.push(row);
-    settlementsByOperation.set(row.operationId, group);
-  }
-
-  const transfersByOperation = new Map<string, SettlementScopeTransfer[]>();
-  for (const row of input.transfers) {
-    const group = transfersByOperation.get(row.operationId) ?? [];
-    group.push(row);
-    transfersByOperation.set(row.operationId, group);
-  }
-
-  const cancellationsByOperation = new Map<string, SettlementCancellation[]>();
-  for (const row of input.cancellations ?? []) {
-    const group = cancellationsByOperation.get(row.operationId) ?? [];
-    group.push(row);
-    cancellationsByOperation.set(row.operationId, group);
-  }
+  const legacySettlements = input.settlements.filter(row => !row.operationId);
+  const settlementsByOperation = groupByOperation(input.settlements);
+  settlementsByOperation.delete('');
+  const transfersByOperation = groupByOperation(input.transfers);
+  const cancellationsByOperation = groupByOperation(input.cancellations ?? []);
 
   const operationIds = new Set<string>([
     ...settlementsByOperation.keys(),
@@ -413,16 +404,22 @@ export function synthesizeReversedOperations(
   cancellations: SettlementCancellation[],
   explicit: Map<string, SettlementOperationStatusRecord>,
 ): SettlementOperationStatusRecord[] {
-  const operationIds = new Set<string>([
-    ...settlements.map(row => row.operationId).filter((value): value is string => Boolean(value)),
-    ...transfers.map(row => row.operationId),
-    ...cancellations.map(row => row.operationId),
+  const settlementsByOperation = groupByOperation(settlements);
+  const transfersByOperation = groupByOperation(transfers);
+  const cancellationsByOperation = groupByOperation(cancellations);
+  // A settlement alone cannot establish an operation without an ID.
+  // Keep its bucket in case a transfer or cancellation references it.
+  const operationIds = new Set([
+    ...Array.from(settlementsByOperation.keys()).filter(Boolean),
+    ...transfersByOperation.keys(),
+    ...cancellationsByOperation.keys(),
   ]);
   const synthesized: SettlementOperationStatusRecord[] = [];
 
   for (const operationId of operationIds) {
     if (explicit.has(operationId)) continue;
-    const operationTransfers = transfers.filter(row => row.operationId === operationId);
+    const operationSettlements = settlementsByOperation.get(operationId) ?? [];
+    const operationTransfers = transfersByOperation.get(operationId) ?? [];
     const originalTransfers = operationTransfers.filter(row => row.isReversal !== true);
     const reversalTransfers = operationTransfers.filter(row => row.isReversal === true);
     if (originalTransfers.length > 0 && reversalTransfers.length > 0) {
@@ -433,7 +430,7 @@ export function synthesizeReversedOperations(
         status: 'reversed',
         createdAt: Math.min(
           ...originalTransfers.map(row => row.createdAt),
-          ...settlements.filter(row => row.operationId === operationId).map(row => row.createdAt),
+          ...operationSettlements.map(row => row.createdAt),
         ),
         reversedAt,
         currency: first.currency,
@@ -441,7 +438,7 @@ export function synthesizeReversedOperations(
       continue;
     }
 
-    const operationCancellations = cancellations.filter(row => row.operationId === operationId);
+    const operationCancellations = cancellationsByOperation.get(operationId) ?? [];
     const originalCancellations = operationCancellations.filter(row => row.isReversal !== true);
     const reversalCancellations = operationCancellations.filter(row => row.isReversal === true);
     if (originalCancellations.length > 0 && reversalCancellations.length > 0) {
@@ -452,7 +449,7 @@ export function synthesizeReversedOperations(
         status: 'reversed',
         createdAt: Math.min(
           ...originalCancellations.map(row => row.createdAt),
-          ...settlements.filter(row => row.operationId === operationId).map(row => row.createdAt),
+          ...operationSettlements.map(row => row.createdAt),
         ),
         reversedAt,
         currency: first.currency,
@@ -460,7 +457,6 @@ export function synthesizeReversedOperations(
       continue;
     }
 
-    const operationSettlements = settlements.filter(row => row.operationId === operationId);
     if (operationTransfers.length === 0 && hasMirroredCashPair(operationSettlements)) {
       const timestamps = operationSettlements.map(row => row.createdAt);
       synthesized.push({
