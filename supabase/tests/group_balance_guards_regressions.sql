@@ -5,7 +5,7 @@
 -- group_members DELETE. Both are blocked at the table level for end-user
 -- sessions while any pair is unsettled in any currency, so a direct PostgREST
 -- write by an admin cannot bypass the check. Trusted sessions without an
--- end-user role (postgres / service_role, e.g. fixture purges) are not blocked.
+-- end-user role (postgres / service_role) are not blocked.
 --
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 BEGIN;

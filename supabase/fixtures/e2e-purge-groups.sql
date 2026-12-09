@@ -97,6 +97,17 @@ BEGIN
        WHERE settlement.commitment_id = commitment.id
      );
 
+  -- The group balance guard blocks deleting a Group with an outstanding pair,
+  -- and this RPC runs in the caller's authenticated session. Settlements are
+  -- gone, so clearing the expenses leaves every pair settled.
+  DELETE FROM public.expense_splits split
+  USING public.expenses expense
+  WHERE split.expense_id = expense.id
+    AND expense.group_id = ANY(v_group_ids);
+
+  DELETE FROM public.expenses
+   WHERE group_id = ANY(v_group_ids);
+
   DELETE FROM public.groups
    WHERE id = ANY(v_group_ids);
 

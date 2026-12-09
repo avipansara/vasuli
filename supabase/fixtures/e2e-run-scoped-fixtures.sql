@@ -902,6 +902,16 @@ BEGIN
     DELETE FROM public.expenses WHERE id = ANY(v_expense_ids);
   END IF;
   IF coalesce(array_length(v_group_ids, 1), 0) > 0 THEN
+    -- UI tests add expenses to fixture Groups that are not seeded, so they
+    -- are missing from v_expense_ids. The group balance guards block member
+    -- removal and Group deletion while a pair is outstanding, and this RPC
+    -- runs in the caller's authenticated session, so clear every remaining
+    -- expense in the fixture Groups first.
+    DELETE FROM public.expense_splits split
+    USING public.expenses expense
+    WHERE split.expense_id = expense.id
+      AND expense.group_id = ANY(v_group_ids);
+    DELETE FROM public.expenses WHERE group_id = ANY(v_group_ids);
     DELETE FROM public.group_members WHERE group_id = ANY(v_group_ids);
     DELETE FROM public.groups WHERE id = ANY(v_group_ids);
   END IF;

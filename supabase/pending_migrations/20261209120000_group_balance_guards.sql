@@ -23,9 +23,10 @@
 --   already decided.
 -- - Both guards apply only to end-user sessions, i.e. when the session role
 --   (the `role` GUC PostgREST sets from the JWT) is authenticated or anon.
---   Trusted sessions (postgres, service_role; e.g. the e2e fixture purge
---   scripts that hard-delete unsettled groups) are not blocked. SECURITY
---   DEFINER RPCs called by an end user keep that role, so they are guarded.
+--   Trusted sessions (postgres, service_role) are not blocked. SECURITY
+--   DEFINER RPCs called by an end user keep that role, so they are guarded;
+--   the development E2E purge RPCs therefore clear a Group's expenses before
+--   deleting it.
 -- - Errors: SQLSTATE P0001 with a stable message the client maps:
 --   GROUP_HAS_OUTSTANDING_BALANCES, GROUP_MEMBER_HAS_OUTSTANDING_BALANCES.
 
