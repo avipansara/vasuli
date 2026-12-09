@@ -15,6 +15,9 @@ through Git; coordinate another way when a collaborator needs them.
   using the labels in [triage-labels.md](triage-labels.md)
 - Ticket execution state is recorded separately as an `Implementation:` line:
   `unclaimed`, `claimed`, `blocked`, or `resolved`
+- The claim fields and lock below exist so parallel or resumed agent runs don't
+  collide. A single agent working a ticket start to finish only needs the
+  `Implementation:` line.
 - Claimed tickets record `Worker`, `Claimed at`, and `Review rounds` fields so a
   resumed task can reconstruct ownership and feedback state
 - A feature may use `.scratch/<feature-slug>/implementation.lock` to prevent two

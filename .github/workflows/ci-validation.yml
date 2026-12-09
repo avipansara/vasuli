@@ -29,6 +29,9 @@ jobs:
       - name: Run lint
         run: npm run lint
 
+      - name: Run typecheck (app)
+        run: npm run typecheck
+
       - name: Run typecheck (Supabase functions)
         run: npm run typecheck:supabase
 

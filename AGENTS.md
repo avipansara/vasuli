@@ -30,12 +30,19 @@ schemas, migrations, and Edge Functions live under `supabase/`.
 ## Development commands
 
 ```bash
-npx expo start
-npx expo start --clear
-npx expo start --dev-client
-npx expo install <package>
-npx expo install --check
-npx expo install --fix
+npm start                                  # Expo dev server (.env supplies EXPO_PUBLIC_SUPABASE_URL/KEY); add -- --clear or -- --dev-client
+npm run start:prod -- --ios                # dev build against PRODUCTION data (see README)
+npx expo install <package>                 # Expo/RN packages; --check or --fix to align versions
+npm run lint                               # expo lint
+npm run typecheck                          # app tsc
+npm run typecheck:supabase                 # tsc for supabase/functions only
+npm test                                   # vitest run (Node env)
+npx vitest run services/expense-service.test.ts   # single file
+npx vitest run -t "name of test"           # single test by name
+npm run precommit                          # lint + both typechecks + vitest (same as CI)
+supabase test db                           # SQL regression tests in supabase/tests (local DB)
+npm run e2e:build:ios && npm run e2e:ios   # TesterArmy native E2E (needs .env.development.local)
+npm run e2e:ios -- tester-e2e/<file>.e2e.ts
 ```
 
 Use `npx expo install` for Expo and React Native packages so compatible
@@ -48,18 +55,18 @@ npx expo-doctor
 
 ## Quality checks
 
-Run focused checks while developing and the full suite before handing off a
-behavior change:
+Run focused checks while developing. A behavior change is done when
+`npm run precommit` passes; it runs lint, the app and Supabase typechecks, and
+Vitest, the same checks as CI. When the change touches SQL, RPCs, or RLS, also
+run `supabase test db` against the local stack, because balance and
+settlement rules live in Postgres and Vitest only sees a mocked client.
 
-```bash
-npm run lint
-npm run typecheck:supabase
-npm test
-npm run precommit
-```
+Vitest only picks up tests under `supabase/functions`, `lib`, `utils`,
+`services`, `scripts`, `hooks`, and `components` (see `vitest.config.ts`);
+`@/` aliases the repo root. Tests run in Node, so services are tested against
+a mocked Supabase client rather than rendered UI.
 
-`npm run precommit` runs linting, Supabase type checking, and Vitest. When
-adding or changing behavior, add or update focused tests, especially for
+When adding or changing behavior, add or update focused tests, especially for
 helpers, services, and Supabase Edge Functions. When adding a `queryKeys.*`
 entry, sweep every `invalidateQueries` site for the same entity so the new
 cache rides all existing mutation paths. Use stable `testID` props for
@@ -72,9 +79,8 @@ Keep production logs actionable: use `console.warn` for deprecations and
 
 - Preserve the existing Vasuli visual language: warm, social, calm, and
   legible rather than corporate or spreadsheet-like.
-- Treat light and dark appearance as first-class states. Every new or changed
-  screen must be checked in both modes, including loading, empty, error,
-  disabled, selected, and modal states.
+- Treat light and dark appearance as first-class states; users run both, and
+  a color that only works in one is a bug.
 - Use `useThemeColors()` and the semantic palettes in `constants/theme.ts` for
   surfaces, text, borders, accents, status colors, and component states. When
   a new reusable surface needs a color, add a light/dark token to the relevant
@@ -98,9 +104,13 @@ Keep production logs actionable: use `console.warn` for deprecations and
   install` and regenerate/rebuild the development client as needed. JavaScript
   package versions and native Pods/Gradle artifacts must be kept in sync.
 
-Before handing off a UI change, run the relevant checks and manually inspect
-the changed flow in light and dark mode. For visual changes, include the
-affected route(s) and the states checked in the handoff.
+When a change is visible in the UI, check each changed screen on a simulator
+in light and dark mode: switch with `xcrun simctl ui booted appearance
+dark` (or `light`) and capture with `xcrun simctl io booted screenshot
+<file>.png`, then look at the images. Cover the states the change affects
+(loading, empty, error, disabled, selected, modal), not every state. In the
+handoff, list the routes and states you checked and any you could not check;
+don't claim coverage you didn't capture.
 
 ## EAS and deployment
 
@@ -159,6 +169,9 @@ official workflow documentation:
   invent release steps or perform them without explicit instruction.
 
 ## Agent skills
+
+`.agents/skills/` is Git-ignored and local to each checkout. `skills-lock.json`
+pins the shared skills; restore them with `npx skills install`.
 
 ### Issue tracker
 
