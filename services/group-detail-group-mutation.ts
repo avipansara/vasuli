@@ -1,5 +1,5 @@
-import { areGroupBalancesSettled } from './group-balance';
 import { groupService } from './group-service';
+import { areMemberGroupBalancesSettled, type MemberGroupBalance } from '@/utils/group-member-balance';
 import { safelyInvalidate, type QueryCacheAdapter, type QueryCacheKey } from './query-cache-adapter';
 
 export type GroupDetailGroupMutationDependencies = {
@@ -13,14 +13,15 @@ const defaultDependencies: GroupDetailGroupMutationDependencies = {
 export type DeleteGroupParams = {
   groupId: string;
   currentUserId: string;
-  balances: Map<string, number>;
+  /** From `getMemberGroupBalances` over the server pair totals. */
+  memberBalances: ReadonlyMap<string, MemberGroupBalance>;
   groupDetailKey: QueryCacheKey;
   groupListKey: QueryCacheKey;
   cache: Pick<QueryCacheAdapter, 'invalidate'>;
 };
 
-function canDeleteGroup(balances: Map<string, number>): boolean {
-  return areGroupBalancesSettled(balances);
+function canDeleteGroup(memberBalances: ReadonlyMap<string, MemberGroupBalance>): boolean {
+  return areMemberGroupBalancesSettled(memberBalances);
 }
 
 export function createGroupDetailGroupMutation(
@@ -30,7 +31,7 @@ export function createGroupDetailGroupMutation(
     canDeleteGroup,
 
     async deleteGroup(params: DeleteGroupParams): Promise<{ status: 'deleted' | 'blocked' }> {
-      if (!canDeleteGroup(params.balances)) return { status: 'blocked' };
+      if (!canDeleteGroup(params.memberBalances)) return { status: 'blocked' };
 
       await dependencies.deleteGroup(params.groupId, params.currentUserId);
       await Promise.all([

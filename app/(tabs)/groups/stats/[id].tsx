@@ -9,10 +9,12 @@ import { usePlatformSafeAreaInsets } from '@/hooks/use-platform-safe-area-insets
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { groupDetailService } from '@/services/group-detail-service';
 import { exportGroupExpensesCsv } from '@/services/group-expense-csv';
+import { groupPairTotalsService } from '@/services/group-pair-totals-service';
 import { calculateGroupStats, type GroupBalanceStat, type GroupPayerStat } from '@/services/group-stats';
 import { queryKeys } from '@/services/query-keys';
 import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
+import { getMemberGroupBalances } from '@/utils/group-member-balance';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -102,10 +104,10 @@ function BalanceColumn({ title, members, color, avatarById, surface, maxVisible 
     <View style={styles.balanceColumn}>
       <ThemedText style={[styles.balanceColumnTitle, { color }]}>{title}</ThemedText>
       {visible.map(member => (
-        <View key={member.userId} style={styles.balanceRow} accessible accessibilityLabel={`${member.name}, ${title} ${formatCurrency(Math.abs(member.balance))}`}>
+        <View key={member.userId} style={styles.balanceRow} accessible accessibilityLabel={`${member.name}, ${title} ${formatCurrency(Math.abs(member.balance), member.currency)}`}>
           <Avatar name={member.name} uri={avatarById.get(member.userId)} size={28} />
           <ThemedText style={styles.balanceName} numberOfLines={1}>{member.name}</ThemedText>
-          <ThemedText style={[styles.balanceAmount, { color }]}>{formatCurrency(Math.abs(member.balance))}</ThemedText>
+          <ThemedText style={[styles.balanceAmount, { color }]}>{formatCurrency(Math.abs(member.balance), member.currency)}</ThemedText>
         </View>
       ))}
       {remaining > 0 && (
@@ -122,17 +124,27 @@ export default function GroupStatsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const insets = usePlatformSafeAreaInsets();
-  useCurrency();
+  const { currency: preferredCurrency } = useCurrency();
   const { colors, gradients, friendDetail: theme, isDark } = useThemeColors();
   const [isExporting, setIsExporting] = useState(false);
   const [showAllContributors, setShowAllContributors] = useState(false);
   const currentUserId = user?.id || '';
   const queryKey = queryKeys.groups.detail(currentUserId, id);
-  const { data, error, isLoading, refetch } = useQuery({
+  const { data, error: detailError, isLoading: isDetailLoading, refetch: refetchDetail } = useQuery({
     queryKey,
     enabled: !!currentUserId && !!id,
     queryFn: () => groupDetailService.getDetail(currentUserId, id),
   });
+  // Balances come from the server pair totals, the same source as the Group page.
+  const pairTotalsQuery = useQuery({
+    queryKey: queryKeys.groups.pairTotals(currentUserId, id),
+    enabled: !!currentUserId && !!id,
+    queryFn: () => groupPairTotalsService.getByGroup(id),
+  });
+  const pairTotals = pairTotalsQuery.data;
+  const isLoading = isDetailLoading || pairTotalsQuery.isLoading;
+  const error = detailError ?? pairTotalsQuery.error;
+  const refetch = () => Promise.all([refetchDetail(), pairTotalsQuery.refetch()]);
 
   if (isLoading) {
     return (
@@ -145,7 +157,7 @@ export default function GroupStatsScreen() {
     );
   }
 
-  if (error || !data) {
+  if (error || !data || !pairTotals) {
     return (
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
@@ -156,7 +168,12 @@ export default function GroupStatsScreen() {
     );
   }
 
-  const stats = calculateGroupStats(data);
+  const memberBalances = getMemberGroupBalances({
+    pairTotals,
+    memberUserIds: data.members.map(member => member.userId),
+    preferredCurrency,
+  });
+  const stats = calculateGroupStats(data, memberBalances, preferredCurrency);
   const avatarById = new Map(data.members.map(member => [member.userId, member.user?.avatar]));
   const topContributors = stats.payerTotals.slice(0, 3);
   const visibleContributors = showAllContributors ? stats.payerTotals : topContributors;

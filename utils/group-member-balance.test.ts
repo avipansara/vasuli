@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupPairTotal } from '@/services/group-pair-totals-service';
-import { getViewerPairBalance } from './group-member-balance';
+import { areMemberGroupBalancesSettled, getMemberGroupBalances, getViewerPairBalance } from './group-member-balance';
 
 const pair = (fromUserId: string, toUserId: string, amount: number, currency = 'USD'): GroupPairTotal => ({
   // Group-scoped fixture: the combined from/to matches the group direction.
@@ -74,5 +74,69 @@ describe('getViewerPairBalance', () => {
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
     })).toMatchObject({ amount: 49.49, currency: 'USD', signedAmount: -49.49 });
+  });
+});
+
+describe('getMemberGroupBalances', () => {
+  // groupAmount uses user_a perspective: positive means user_b owes user_a.
+  const total = (userA: string, userB: string, groupAmount: number, currency = 'USD'): GroupPairTotal => ({
+    userA,
+    userB,
+    currency,
+    groupAmount,
+    directAmount: 0,
+    fromUserId: groupAmount >= 0 ? userB : userA,
+    toUserId: groupAmount >= 0 ? userA : userB,
+    amount: Math.abs(groupAmount),
+  });
+  const members = ['alex', 'blair', 'casey'];
+
+  it('sums each member pair group component into an overall group balance', () => {
+    // Alex paid 90 for three: Blair and Casey each owe Alex 30.
+    const balances = getMemberGroupBalances({
+      pairTotals: [total('alex', 'blair', 30), total('alex', 'casey', 30), total('blair', 'casey', 0)],
+      memberUserIds: members,
+      preferredCurrency: 'USD',
+    });
+
+    expect(balances.get('alex')).toMatchObject({ amount: 60, currency: 'USD', settled: false });
+    expect(balances.get('blair')).toMatchObject({ amount: -30, settled: false });
+    expect(balances.get('casey')).toMatchObject({ amount: -30, settled: false });
+  });
+
+  it('ignores the direct-ledger component of a pair', () => {
+    const mixed = { ...total('alex', 'blair', 10), directAmount: 50 };
+    const balances = getMemberGroupBalances({ pairTotals: [mixed], memberUserIds: members, preferredCurrency: 'USD' });
+
+    expect(balances.get('alex')?.amount).toBe(10);
+  });
+
+  it('settles members with no pair activity', () => {
+    const balances = getMemberGroupBalances({ pairTotals: [], memberUserIds: members, preferredCurrency: 'USD' });
+
+    expect(balances.get('casey')).toMatchObject({ amount: 0, currency: 'USD', settled: true });
+    expect(areMemberGroupBalancesSettled(balances)).toBe(true);
+  });
+
+  it('keeps currencies apart and stays unsettled while any currency is outstanding', () => {
+    const balances = getMemberGroupBalances({
+      pairTotals: [total('alex', 'blair', 0), total('alex', 'blair', 500, 'INR')],
+      memberUserIds: members,
+      preferredCurrency: 'USD',
+    });
+
+    expect(balances.get('alex')).toMatchObject({ amount: 500, currency: 'INR', settled: false });
+    expect(balances.get('alex')?.byCurrency.has('USD')).toBe(false);
+    expect(areMemberGroupBalancesSettled(balances)).toBe(false);
+  });
+
+  it('nets circular debts to zero without float drift', () => {
+    const balances = getMemberGroupBalances({
+      pairTotals: [total('alex', 'blair', 0.1), total('blair', 'casey', 0.1), total('casey', 'alex', 0.1)],
+      memberUserIds: members,
+      preferredCurrency: 'USD',
+    });
+
+    expect(areMemberGroupBalancesSettled(balances)).toBe(true);
   });
 });

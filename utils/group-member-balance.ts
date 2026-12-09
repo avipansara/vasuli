@@ -42,3 +42,68 @@ export function getViewerPairBalance(input: {
     signedAmount,
   };
 }
+
+export type MemberGroupBalance = {
+  /** Signed group net per currency; positive means the member gets money back. */
+  byCurrency: ReadonlyMap<string, number>;
+  /** Display entry: the preferred currency when outstanding there, else the first outstanding currency. */
+  amount: number;
+  currency: string;
+  /** True only when every currency is settled. */
+  settled: boolean;
+};
+
+/**
+ * Each member's overall group balance, summed from the server's per-pair
+ * group components (`get_group_pair_totals`). The pair totals are the
+ * authoritative group ledger, so this only adds server numbers per currency;
+ * it never re-derives balances from expenses or settlements. Members with no
+ * pair activity are settled.
+ */
+export function getMemberGroupBalances(input: {
+  pairTotals: GroupPairTotal[];
+  memberUserIds: readonly string[];
+  preferredCurrency: string;
+}): Map<string, MemberGroupBalance> {
+  const centsByMember = new Map<string, Map<string, number>>(
+    input.memberUserIds.map(userId => [userId, new Map<string, number>()]),
+  );
+  const add = (userId: string, currency: string, cents: number) => {
+    const byCurrency = centsByMember.get(userId) ?? new Map<string, number>();
+    byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + cents);
+    centsByMember.set(userId, byCurrency);
+  };
+
+  for (const total of input.pairTotals) {
+    // user_a perspective: positive means user_b owes user_a.
+    const cents = Math.round(total.groupAmount * 100);
+    if (cents === 0) continue;
+    add(total.userA, total.currency, cents);
+    add(total.userB, total.currency, -cents);
+  }
+
+  const balances = new Map<string, MemberGroupBalance>();
+  for (const [userId, centsByCurrency] of centsByMember) {
+    const byCurrency = new Map(
+      [...centsByCurrency].filter(([, cents]) => cents !== 0).map(([currency, cents]) => [currency, cents / 100]),
+    );
+    const outstanding = [...byCurrency.keys()].sort();
+    const currency = byCurrency.has(input.preferredCurrency)
+      ? input.preferredCurrency
+      : outstanding[0] ?? input.preferredCurrency;
+    balances.set(userId, {
+      byCurrency,
+      amount: byCurrency.get(currency) ?? 0,
+      currency,
+      settled: byCurrency.size === 0,
+    });
+  }
+  return balances;
+}
+
+export function areMemberGroupBalancesSettled(balances: ReadonlyMap<string, MemberGroupBalance>): boolean {
+  for (const balance of balances.values()) {
+    if (!balance.settled) return false;
+  }
+  return true;
+}

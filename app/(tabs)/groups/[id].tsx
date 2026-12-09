@@ -14,7 +14,6 @@ import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { createGroupDetailTraceId, logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
-import { areGroupBalancesSettled } from '@/services/group-balance';
 import { groupDetailMutationController } from '@/services/group-detail-mutation-controller';
 import type { GroupExpenseView } from '@/services/group-detail-read-model';
 import { groupDetailService } from '@/services/group-detail-service';
@@ -31,8 +30,8 @@ import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import { formatExpenseDate } from '@/utils/expense-date';
-import { groupPairTotalsService, toGroupScopedLine } from '@/services/group-pair-totals-service';
-import { getViewerPairBalance } from '@/utils/group-member-balance';
+import { groupPairTotalsService, toGroupScopedLine, type GroupPairTotal } from '@/services/group-pair-totals-service';
+import { areMemberGroupBalancesSettled, getMemberGroupBalances, getViewerPairBalance } from '@/utils/group-member-balance';
 import { getFirstName } from '@/utils/validation';
 import { trackExpenseDeleted } from '@/lib/analytics/track';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -73,6 +72,7 @@ const EMPTY_EXPENSES: GroupExpenseView[] = [];
 const EMPTY_SETTLEMENTS: Settlement[] = [];
 const EMPTY_SCOPE_TRANSFERS: SettlementScopeTransfer[] = [];
 const EMPTY_CANCELLATIONS: SettlementCancellation[] = [];
+const EMPTY_PAIR_TOTALS: GroupPairTotal[] = [];
 
 function GroupDetailSwipeAction({
   translation,
@@ -195,7 +195,6 @@ export default function GroupDetailScreen() {
   const expenses = groupDetail?.expenses ?? EMPTY_EXPENSES;
   const settlements = groupDetail?.settlements ?? EMPTY_SETTLEMENTS;
   const members = groupDetail?.members ?? [];
-  const balances = groupDetail?.balances ?? new Map<string, number>();
 
   // `group viewed` at most once per screen focus. Never includes route
   // parameters or the raw group ID — only the pseudonymous group key.
@@ -214,16 +213,6 @@ export default function GroupDetailScreen() {
       });
     }, [analytics, id]),
   );
-  const unsettledCount = useMemo(() => {
-    const mems = groupDetail?.members ?? [];
-    const bals = groupDetail?.balances;
-    return mems.filter(m => Math.abs(bals?.get(m.userId) || 0) >= 0.01).length;
-  }, [groupDetail?.members, groupDetail?.balances]);
-  const settledBadgeText = useMemo(() => {
-    if (unsettledCount === 0) return 'All settled';
-    if (unsettledCount === 1) return 'All settled except 1';
-    return `All settled except ${unsettledCount}`;
-  }, [unsettledCount]);
   const scopeTransfers = groupDetail?.scopeTransfers ?? EMPTY_SCOPE_TRANSFERS;
   const cancellations = groupDetail?.cancellations ?? EMPTY_CANCELLATIONS;
   const settlementOperations = groupDetail?.settlementOperations;
@@ -234,7 +223,7 @@ export default function GroupDetailScreen() {
   // bilateral truth per pair, including settled-with-flows pairs.
   const pairTotalsQueryKey = useMemo(() => queryKeys.groups.pairTotals(currentUserId, id), [currentUserId, id]);
   const {
-    data: pairTotals = [],
+    data: pairTotalsData,
     refetch: refetchPairTotals,
     isFetching: isFetchingPairTotals,
     isStale: isPairTotalsStale,
@@ -243,6 +232,23 @@ export default function GroupDetailScreen() {
     enabled: !!currentUserId && !!id,
     queryFn: () => groupPairTotalsService.getByGroup(id),
   });
+  const pairTotals = pairTotalsData ?? EMPTY_PAIR_TOTALS;
+  // Member balances come from the server pair totals only. Until they load,
+  // balances are unknown: never treat the group as settled in the meantime.
+  const balancesLoaded = pairTotalsData !== undefined;
+  const groupMembers = groupDetail?.members;
+  const memberBalances = useMemo(() => getMemberGroupBalances({
+    pairTotals,
+    memberUserIds: (groupMembers ?? []).map(member => member.userId),
+    preferredCurrency,
+  }), [groupMembers, pairTotals, preferredCurrency]);
+  const settledBadgeText = useMemo(() => {
+    if (!balancesLoaded) return 'Checking balances';
+    const unsettledCount = [...memberBalances.values()].filter(balance => !balance.settled).length;
+    if (unsettledCount === 0) return 'All settled';
+    if (unsettledCount === 1) return 'All settled except 1';
+    return `All settled except ${unsettledCount}`;
+  }, [balancesLoaded, memberBalances]);
   const linesForMember = useCallback((memberUserId: string) => pairTotals
     .filter(total => total.fromUserId === memberUserId || total.toUserId === memberUserId)
     // Group scope only: member rows must show the group component, never
@@ -355,6 +361,13 @@ export default function GroupDetailScreen() {
     }
   }, [error, groupDetail, isFetching]);
 
+  // Balances come from the pair totals, so ledger changes refresh both.
+  const invalidatePairTotals = useDebouncedQueryInvalidation(pairTotalsQueryKey, 500);
+  const invalidateGroupLedger = useCallback(() => {
+    invalidateGroupDetail();
+    invalidatePairTotals();
+  }, [invalidateGroupDetail, invalidatePairTotals]);
+
   useRealtime({
     table: 'groups',
     filter: id ? `id=eq.${id}` : undefined,
@@ -364,25 +377,25 @@ export default function GroupDetailScreen() {
   useRealtime({
     table: 'group_members',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
     table: 'expenses',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
     table: 'settlements',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
     table: 'settlement_scope_transfers',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
@@ -453,7 +466,12 @@ export default function GroupDetailScreen() {
   function handleDeleteGroup() {
     if (isDeletingGroup || !group) return;
 
-    if (!groupDetailMutationController.canDeleteGroup(balances)) {
+    if (!balancesLoaded) {
+      Alert.alert('Checking Balances', 'Balances are still loading. Try again in a moment.');
+      return;
+    }
+
+    if (!groupDetailMutationController.canDeleteGroup(memberBalances)) {
       Alert.alert(
         'Settle Group First',
         'This group still has outstanding balances. Settle all expenses before deleting it.'
@@ -479,7 +497,7 @@ export default function GroupDetailScreen() {
               const result = await groupDetailMutationController.deleteGroup({
                 groupId: id,
                 currentUserId,
-                balances,
+                memberBalances,
                 groupDetailKey: groupDetailQueryKey,
                 groupListKey: queryKeys.groups.list(currentUserId),
                 cache: queryCache,
@@ -726,8 +744,12 @@ export default function GroupDetailScreen() {
       return;
     }
 
-    const balance = balances.get(member.userId) || 0;
-    if (Math.abs(balance) >= 0.01) {
+    if (!balancesLoaded) {
+      Alert.alert('Checking Balances', 'Balances are still loading. Try again in a moment.');
+      return;
+    }
+
+    if (memberBalances.get(member.userId)?.settled === false) {
       Alert.alert(
         'Settle Balance First',
         `${member.user?.name || 'This member'} has an outstanding group balance. Record the settlement before removing them.`,
@@ -805,17 +827,19 @@ export default function GroupDetailScreen() {
               ? 'Admin'
               : null;
 
-      const memberBalance = balances.get(item.userId) || 0;
-      let totalBalanceDisplay = `${formatCurrencyContext(0)}`;
+      const memberGroupBalance = memberBalances.get(item.userId);
+      const memberBalance = memberGroupBalance?.amount ?? 0;
+      const memberCurrency = memberGroupBalance?.currency ?? preferredCurrency;
+      let totalBalanceDisplay = `${formatCurrencyContext(0, memberCurrency)}`;
       let totalBalanceColor = isDark ? '#94A3B8' : '#64748B';
       let totalBalanceLabel = 'settled up';
 
       if (memberBalance > 0.005) {
-        totalBalanceDisplay = `+${formatCurrencyContext(memberBalance)}`;
+        totalBalanceDisplay = `+${formatCurrencyContext(memberBalance, memberCurrency)}`;
         totalBalanceColor = isDark ? '#10B981' : '#047857';
         totalBalanceLabel = 'gets back total';
       } else if (memberBalance < -0.005) {
-        totalBalanceDisplay = `-${formatCurrencyContext(Math.abs(memberBalance))}`;
+        totalBalanceDisplay = `-${formatCurrencyContext(Math.abs(memberBalance), memberCurrency)}`;
         totalBalanceColor = isDark ? '#F87171' : '#DC2626';
         totalBalanceLabel = 'owes total';
       }
@@ -951,7 +975,7 @@ export default function GroupDetailScreen() {
     });
     const balance = isViewerRelative
       ? viewerPairBalance?.signedAmount ?? 0
-      : balances.get(item.userId) || 0;
+      : memberBalances.get(item.userId)?.amount ?? 0;
     const hasViewerPair = isViewerRelative && item.userId !== currentUserId && viewerPairBalance !== null;
     const pairTotalsLoading = isViewerRelative && isFetchingPairTotals && pairTotals.length === 0;
     const balanceColor = isViewerRelative
@@ -1061,7 +1085,12 @@ export default function GroupDetailScreen() {
             {(!isViewerRelative || hasViewerPair) && balance !== 0 && (
               <>
                 <ThemedText type='subtitle' style={[styles.memberBalanceAmount, { color: balanceColor }]}>
-                  {formatCurrencyContext(Math.abs(balance), viewerPairBalance?.currency ?? preferredCurrency)}
+                  {formatCurrencyContext(
+                    Math.abs(balance),
+                    isViewerRelative
+                      ? viewerPairBalance?.currency ?? preferredCurrency
+                      : memberBalances.get(item.userId)?.currency ?? preferredCurrency,
+                  )}
                 </ThemedText>
                 <ThemedText style={[styles.balanceLabel, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
                   {isViewerRelative ? (balance > 0 ? 'You owe' : 'Owes you') : (balance > 0 ? 'gets back' : 'owes')}
@@ -1148,15 +1177,17 @@ export default function GroupDetailScreen() {
     return null;
   }
 
-  const currentUserBalance = balances.get(currentUserId) || 0;
-  const groupIsSettled = areGroupBalancesSettled(balances);
+  const currentUserGroupBalance = memberBalances.get(currentUserId);
+  const currentUserBalance = currentUserGroupBalance?.amount ?? 0;
+  const currentUserCurrency = currentUserGroupBalance?.currency ?? preferredCurrency;
+  const groupIsSettled = balancesLoaded && areMemberGroupBalancesSettled(memberBalances);
   const balanceColor = currentUserBalance > 0
     ? friendDetailTheme.positive
     : currentUserBalance < 0
       ? friendDetailTheme.negative
       : friendDetailTheme.actionIcon;
   const balanceCopy = currentUserBalance > 0 ? 'You are owed' : currentUserBalance < 0 ? 'You owe' : 'Settled up in this group';
-  const balanceAccessibilityValue = `${balanceCopy}, ${formatCurrencyContext(Math.abs(currentUserBalance))}`;
+  const balanceAccessibilityValue = `${balanceCopy}, ${formatCurrencyContext(Math.abs(currentUserBalance), currentUserCurrency)}`;
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#050914' : colors.background }]}>
@@ -1254,7 +1285,7 @@ export default function GroupDetailScreen() {
               </ThemedText>
 
               <ThemedText type='subtitle' style={[styles.summaryCardAmount, { color: isDark ? (currentUserBalance < 0 ? '#ffb3b0' : currentUserBalance > 0 ? '#4edea3' : '#94A3B8') : balanceColor }]}>
-                {currentUserBalance < 0 ? '-' : currentUserBalance > 0 ? '+' : ''}{formatCurrencyContext(Math.abs(currentUserBalance))}
+                {currentUserBalance < 0 ? '-' : currentUserBalance > 0 ? '+' : ''}{formatCurrencyContext(Math.abs(currentUserBalance), currentUserCurrency)}
               </ThemedText>
 
               <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
