@@ -436,10 +436,6 @@ async function applyReceiptEffects({
 
   for (const groupId of affectedGroupIds) {
     const groupSettlements = receipt.settlements.filter(settlement => settlement.groupId === groupId);
-    // Receipt cancellations always belong to this commit's operation between
-    // the committing pair, so the cache projection scopes them to that pair
-    // explicitly rather than resolving through possibly-stale metadata.
-    const receiptPair: [string, string] = [currentUserId, friend.id];
     try {
       queryClient.setQueryData<GroupDetailReadModel | null>(
         queryKeys.groups.detail(currentUserId, groupId),
@@ -457,7 +453,7 @@ async function applyReceiptEffects({
           return (receipt.cancellations ?? [])
             .filter(cancellation => cancellation.groupId === groupId)
             .reduce(
-              (model, cancellation) => model ? applyCancellationToGroupReadModel(model, cancellation, () => receiptPair) : model,
+              (model, cancellation) => model ? applyCancellationToGroupReadModel(model, cancellation) : model,
               withTransfers,
             ) as GroupDetailReadModel | null;
         }

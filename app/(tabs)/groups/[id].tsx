@@ -559,6 +559,7 @@ export default function GroupDetailScreen() {
                 currentUser: { id: currentUserId, name: user?.name || 'Unknown' },
                 groupName: group?.name,
                 groupDetailKey: groupDetailQueryKey,
+                groupPairTotalsKey: pairTotalsQueryKey,
                 friendsHomeKey: friendsHomeQueryKey,
                 cache: queryCache,
               });

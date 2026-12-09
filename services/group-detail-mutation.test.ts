@@ -58,6 +58,7 @@ function createCache(initial: { group: GroupDetailReadModel; home: HomeFriend[] 
     ['home', initial.home],
   ]);
   const key = (value: readonly unknown[]) => JSON.stringify(value);
+  const invalidate = vi.fn(async () => undefined);
   const cache = createQueryCacheAdapter({
     get: <T>(queryKey: readonly unknown[]) => values.get(key(queryKey)) as T | undefined,
     set: <T>(queryKey: readonly unknown[], updater: T | ((current: T | undefined) => T)) => {
@@ -67,7 +68,7 @@ function createCache(initial: { group: GroupDetailReadModel; home: HomeFriend[] 
         : updater);
     },
     cancel: vi.fn(async () => undefined),
-    invalidate: vi.fn(async () => undefined),
+    invalidate,
   });
 
   values.set(key(['group-detail']), initial.group);
@@ -75,7 +76,9 @@ function createCache(initial: { group: GroupDetailReadModel; home: HomeFriend[] 
 
   return {
     cache,
+    invalidate,
     groupKey: ['group-detail'] as const,
+    pairTotalsKey: ['group-pair-totals'] as const,
     homeKey: ['friends-home'] as const,
     getGroup: () => values.get(key(['group-detail'])) as GroupDetailReadModel | undefined,
     getHome: () => values.get(key(['friends-home'])) as HomeFriend[] | undefined,
@@ -114,6 +117,7 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
+      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
       cache: state.cache,
     });
@@ -121,7 +125,7 @@ describe('Group detail mutation module', () => {
     expect(deleteExpense).toHaveBeenCalledWith(expense.id, currentUser.name);
     expect(state.getHome()).toEqual([{ ...friend, balance: 0, recentExpenses: [] }]);
     expect(state.getGroup()?.expenses).toEqual([]);
-    expect(state.getGroup()?.balances.get(friend.id)).toBe(0);
+    expect(state.invalidate).toHaveBeenCalledWith(state.pairTotalsKey);
   });
 
   it('restores optimistic state when Expense deletion fails', async () => {
@@ -139,12 +143,13 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
+      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
       cache: state.cache,
     })).rejects.toBe(error);
 
     expect(state.getGroup()?.expenses).toHaveLength(1);
-    expect(state.getGroup()?.balances.get(friend.id)).toBe(-15);
+    expect(state.invalidate).not.toHaveBeenCalledWith(state.pairTotalsKey);
     expect(state.getHome()).toEqual([{ ...friend, balance: 15, recentExpenses: [expense] }]);
   });
 
@@ -164,6 +169,7 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
+      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
       cache: state.cache,
     })).resolves.toBeUndefined();

@@ -171,31 +171,6 @@ describe('cancellation parity (decoy fixture, no transfer row)', () => {
     expect(relationship.zeroNetCurrency).toBe('USD');
   });
 
-  it('reads the decoy plus cancellation as settled in the group-detail read model', () => {
-    const model = buildGroupDetailReadModel({
-      currentUserId,
-      group: decoyGroup,
-      expenses: decoyExpenses,
-      members: decoyMembers,
-      users: [currentUser, friendUser],
-      userFriends: [],
-      friendships: [],
-      splits: decoySplits,
-      settlements: decoyCash,
-      cancellations: [decoyCancellation],
-      settlementOperations: [{
-        operationId: 'operation-cancellation',
-        status: 'committed',
-        createdAt: 5,
-        fromUserId: friendId,
-        toUserId: currentUserId,
-      }],
-    });
-
-    expect(model.balances.get(currentUserId)).toBe(0);
-    expect(model.balances.get(friendId)).toBe(0);
-  });
-
 });
 
 describe('cancellation reversal netting', () => {
@@ -348,42 +323,10 @@ describe('cancellation row-carried operation pair (fix round 1)', () => {
     expect(balances.get(otherId)).toBe(28);
   });
 
-  it('scopes through the group-detail read model with participant-less metadata and no siblings', () => {
-    const model = buildGroupDetailReadModel({
-      currentUserId,
-      group: decoyGroup,
-      expenses: [...decoyExpenses, otherExpense],
-      members: [
-        ...decoyMembers,
-        { id: 'member-other', groupId, userId: otherId, role: 'member', joinedAt: 1 },
-      ],
-      users: [currentUser, friendUser, otherUser],
-      userFriends: [],
-      friendships: [],
-      splits: otherSplits,
-      settlements: [],
-      scopeTransfers: [],
-      cancellations: [pairedCancellation],
-      // Group-reader-shaped metadata: lifecycle only, no participants — plus
-      // no sibling cash/transfer rows, so only the row-carried pair resolves.
-      settlementOperations: [{
-        operationId: 'operation-cancellation',
-        status: 'committed',
-        createdAt: 5,
-        groupId,
-      }],
-    });
-
-    // Pre-cancellation ledger without the decoy cash: current 20.5,
-    // friend -50.5, other 30; the 15.5 net moves only the pair.
-    expect(model.balances.get(currentUserId)).toBe(5);
-    expect(model.balances.get(friendId)).toBe(-35);
-    expect(model.balances.get(otherId)).toBe(30);
-  });
 });
 
 describe('cancellation group cache projection', () => {
-  it('applies a receipt cancellation to the committing pair only', () => {
+  it('appends a receipt cancellation to the cached read model exactly once', () => {
     const model = buildGroupDetailReadModel({
       currentUserId,
       group: decoyGroup,
@@ -402,15 +345,9 @@ describe('cancellation group cache projection', () => {
       settlements: decoyCash,
     });
 
-    const next = applyCancellationToGroupReadModel(
-      model,
-      decoyCancellation,
-      () => [currentUserId, friendId],
-    );
+    const next = applyCancellationToGroupReadModel(model, decoyCancellation);
 
     expect(next.cancellations).toHaveLength(1);
-    expect(next.balances.get(currentUserId)).toBe(0);
-    expect(next.balances.get(friendId)).toBe(0);
     expect(applyCancellationToGroupReadModel(next, decoyCancellation)).toBe(next);
   });
 });

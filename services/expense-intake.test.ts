@@ -70,7 +70,6 @@ describe('submitExpense', () => {
       ],
       settlements: [],
       scopeTransfers: [],
-      balances: new Map([['user-1', 0], ['user-2', 0]]),
       availableUsers: [],
       friendshipStatus: new Map(),
     });
@@ -98,14 +97,13 @@ describe('submitExpense', () => {
       now: () => 100,
     });
 
-    const detail = cache.get<{ expenses: Expense[]; balances: Map<string, number> }>('group-detail');
+    const detail = cache.get<{ expenses: Expense[] }>('group-detail');
     expect(detail?.expenses.map(item => item.id)).toEqual(['expense-1']);
-    expect(detail?.balances.get('user-1')).toBe(expectedBalance);
     expect(cache.get<{ balance: number }[]>('home')?.[0].balance).toBe(expectedBalance);
     expect(cache.snapshots
       .filter(snapshot => snapshot.key === 'group-detail')
-      .map(snapshot => (snapshot.value as { balances: Map<string, number> }).balances.get('user-1'))
-    ).toEqual([expectedBalance, expectedBalance]);
+      .map(snapshot => (snapshot.value as { expenses: Expense[] }).expenses.map(item => item.id))
+    ).toEqual([['optimistic:100'], ['expense-1']]);
   });
 
   it('returns to Group Detail only after the expense is persisted', async () => {
@@ -190,7 +188,6 @@ describe('submitExpense', () => {
       expenses: [],
       members: [{ id: 'member-a', groupId: group.id, userId: user.id, role: 'admin', joinedAt: 0, user }],
       settlements: [],
-      balances: new Map(),
       availableUsers: [],
       friendshipStatus: new Map(),
     };

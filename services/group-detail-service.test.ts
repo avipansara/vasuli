@@ -179,8 +179,6 @@ describe('group detail builders', () => {
     const updated = applySettlementToGroupReadModel(detail, settlement('settle-a', 'friend-a', currentUserId, 30));
 
     expect(updated.settlements).toHaveLength(1);
-    expect(updated.balances.get(currentUserId)).toBe(0);
-    expect(updated.balances.get('friend-a')).toBe(0);
   });
 
   it('marks pending received friendships by direction', () => {

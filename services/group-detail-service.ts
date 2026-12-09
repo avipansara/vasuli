@@ -138,7 +138,6 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
             toUserId: transfer.toUserId,
             isReversal: transfer.isReversal,
           })),
-          balances: [...readModel.balances.entries()],
         });
       }
 

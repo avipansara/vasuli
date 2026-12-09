@@ -1,7 +1,6 @@
 import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, SettlementCancellation, SettlementScopeTransfer, User } from '@/types/database';
-import { calculateGroupBalances, cancellationPairFromRow, type CancellationPairResolver } from './group-balance';
 import type { Friendship } from './friendship-service';
-import { resolveOperationPair, type SettlementOperationStatusRecord } from './settlement-operation-projection';
+import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { normalizeBalance } from '@/utils/currency';
 
 export type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'accepted';
@@ -23,7 +22,6 @@ export interface GroupDetailReadModel {
   group: Group;
   expenses: GroupExpenseView[];
   members: GroupMemberView[];
-  balances: Map<string, number>;
   availableUsers: User[];
   friendshipStatus: Map<string, FriendshipStatus>;
   settlements: Settlement[];
@@ -88,40 +86,6 @@ function createExpenseView(
   };
 }
 
-function calculateGroupDetailBalances(
-  expenses: GroupExpenseView[],
-  members: GroupMemberView[],
-  settlements: Settlement[],
-  scopeTransfers: SettlementScopeTransfer[],
-  cancellations: SettlementCancellation[] = [],
-  settlementOperations: SettlementOperationStatusRecord[] = [],
-  pairForCancellation?: CancellationPairResolver,
-): Map<string, number> {
-  // Balance cancellations clear the operation pair's outstanding in this
-  // group. The pair resolves from operation metadata participants, then
-  // sibling cash/transfer rows of the same operation, then the pair carried
-  // on the cancellation row itself; the legacy transfer branch inside the
-  // ledger engine is untouched. Callers that already know
-  // the pair (e.g. receipt effects for the committing pair) pass it
-  // explicitly instead of resolving.
-  const resolvedPairForCancellation: CancellationPairResolver = pairForCancellation ?? (cancellation => resolveOperationPair(
-    cancellation.operationId,
-    { operations: settlementOperations, settlements, transfers: scopeTransfers },
-  ) ?? cancellationPairFromRow(cancellation));
-  const balances = calculateGroupBalances(
-    expenses,
-    expenses.flatMap(expense => expense.splits),
-    settlements,
-    scopeTransfers,
-    cancellations,
-    resolvedPairForCancellation,
-  );
-  for (const member of members) {
-    if (!balances.has(member.userId)) balances.set(member.userId, 0);
-  }
-  return balances;
-}
-
 export function buildGroupDetailReadModel(input: GroupDetailReadModelInput): GroupDetailReadModel {
   const usersById = new Map(input.users.map(user => [user.id, user]));
   const splitsByExpenseId = new Map<string, ExpenseSplit[]>();
@@ -134,29 +98,16 @@ export function buildGroupDetailReadModel(input: GroupDetailReadModelInput): Gro
 
   const memberIds = new Set(input.members.map(member => member.userId));
 
-  const model: GroupDetailReadModel = {
+  return {
     group: input.group,
     expenses: input.expenses.map(expense => createExpenseView(expense, splitsByExpenseId.get(expense.id) ?? [], usersById)),
     members: input.members.map(member => ({ ...member, user: usersById.get(member.userId) })),
-    balances: new Map(),
     availableUsers: input.userFriends.filter(user => !memberIds.has(user.id)),
     friendshipStatus: buildFriendshipStatus(input.currentUserId, input.friendships),
     settlements: input.settlements,
     scopeTransfers: input.scopeTransfers ?? [],
     cancellations: input.cancellations ?? [],
     ...(input.settlementOperations ? { settlementOperations: input.settlementOperations } : {}),
-  };
-
-  return {
-    ...model,
-    balances: calculateGroupDetailBalances(
-      model.expenses,
-      model.members,
-      model.settlements,
-      model.scopeTransfers,
-      model.cancellations,
-      model.settlementOperations ?? [],
-    ),
   };
 }
 
@@ -165,20 +116,13 @@ export function addExpenseToGroupReadModel(
   expense: Expense,
   splits: ExpenseSplit[],
 ): GroupDetailReadModel {
-  const scopeTransfers = model.scopeTransfers ?? [];
-  const cancellations = model.cancellations ?? [];
-  const settlementOperations = model.settlementOperations ?? [];
   const usersById = new Map(model.members.flatMap(member => member.user ? [[member.user.id, member.user] as const] : []));
-  const nextExpenses = [
-    createExpenseView(expense, splits, usersById),
-    ...model.expenses.filter(existing => existing.id !== expense.id),
-  ];
   return {
     ...model,
-    expenses: nextExpenses,
-    balances: calculateGroupDetailBalances(nextExpenses, model.members, model.settlements, scopeTransfers, cancellations, settlementOperations),
-    scopeTransfers,
-    cancellations,
+    expenses: [
+      createExpenseView(expense, splits, usersById),
+      ...model.expenses.filter(existing => existing.id !== expense.id),
+    ],
   };
 }
 
@@ -186,73 +130,31 @@ export function applySettlementToGroupReadModel(
   model: GroupDetailReadModel,
   settlement: Settlement,
 ): GroupDetailReadModel {
-  const scopeTransfers = model.scopeTransfers ?? [];
-  const cancellations = model.cancellations ?? [];
-  const settlementOperations = model.settlementOperations ?? [];
   if (model.settlements.some(existing => existing.id === settlement.id)) return model;
-
-  const settlements = [...model.settlements, settlement];
-  return {
-    ...model,
-    settlements,
-    balances: calculateGroupDetailBalances(model.expenses, model.members, settlements, scopeTransfers, cancellations, settlementOperations),
-    scopeTransfers,
-    cancellations,
-  };
+  return { ...model, settlements: [...model.settlements, settlement] };
 }
 
 export function applyScopeTransferToGroupReadModel(
   model: GroupDetailReadModel,
   transfer: SettlementScopeTransfer,
 ): GroupDetailReadModel {
-  const existingTransfers = model.scopeTransfers ?? [];
-  if (existingTransfers.some(existing => existing.id === transfer.id)) return model;
-
-  const scopeTransfers = [...existingTransfers, transfer];
-  const cancellations = model.cancellations ?? [];
-  const settlementOperations = model.settlementOperations ?? [];
-  return {
-    ...model,
-    scopeTransfers,
-    cancellations,
-    balances: calculateGroupDetailBalances(model.expenses, model.members, model.settlements, scopeTransfers, cancellations, settlementOperations),
-  };
+  if (model.scopeTransfers.some(existing => existing.id === transfer.id)) return model;
+  return { ...model, scopeTransfers: [...model.scopeTransfers, transfer] };
 }
 
 export function applyCancellationToGroupReadModel(
   model: GroupDetailReadModel,
   cancellation: SettlementCancellation,
-  pairForCancellation?: CancellationPairResolver,
 ): GroupDetailReadModel {
-  const existingCancellations = model.cancellations ?? [];
-  if (existingCancellations.some(existing => existing.id === cancellation.id)) return model;
-
-  const cancellations = [...existingCancellations, cancellation];
-  const scopeTransfers = model.scopeTransfers ?? [];
-  const settlementOperations = model.settlementOperations ?? [];
-  return {
-    ...model,
-    scopeTransfers,
-    cancellations,
-    balances: calculateGroupDetailBalances(model.expenses, model.members, model.settlements, scopeTransfers, cancellations, settlementOperations, pairForCancellation),
-  };
+  if (model.cancellations.some(existing => existing.id === cancellation.id)) return model;
+  return { ...model, cancellations: [...model.cancellations, cancellation] };
 }
 
 export function removeExpenseFromGroupReadModel(
   model: GroupDetailReadModel,
   expenseId: string,
 ): GroupDetailReadModel {
-  const scopeTransfers = model.scopeTransfers ?? [];
-  const cancellations = model.cancellations ?? [];
-  const settlementOperations = model.settlementOperations ?? [];
-  const expenses = model.expenses.filter(expense => expense.id !== expenseId);
-  return {
-    ...model,
-    expenses,
-    balances: calculateGroupDetailBalances(expenses, model.members, model.settlements, scopeTransfers, cancellations, settlementOperations),
-    scopeTransfers,
-    cancellations,
-  };
+  return { ...model, expenses: model.expenses.filter(expense => expense.id !== expenseId) };
 }
 
 export type GroupHomeFriendView = Pick<User, 'id'> & {

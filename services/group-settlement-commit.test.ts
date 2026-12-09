@@ -365,7 +365,6 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
       scopeTransfers: [],
       cancellations: [],
       settlementOperations: [],
-      balances: new Map<string, number>(),
     } as unknown as GroupDetailReadModel;
     const updater = (setDataCall as unknown[])[1] as (current: GroupDetailReadModel | undefined) => GroupDetailReadModel | null;
     const next = updater(seed);
