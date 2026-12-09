@@ -77,15 +77,15 @@ function HorizontalBar({ value, maxValue, color }: { value: number; maxValue: nu
   );
 }
 
-function ContributorRow({ payer, totalSpent, avatarUri, color }: { payer: GroupPayerStat; totalSpent: number; avatarUri?: string; color: string }) {
+function ContributorRow({ payer, totalSpent, currency, avatarUri, color }: { payer: GroupPayerStat; totalSpent: number; currency: string; avatarUri?: string; color: string }) {
   const percentage = totalSpent > 0 ? payer.total / totalSpent : 0;
   return (
-    <View accessible accessibilityRole="summary" accessibilityLabel={`${payer.name} paid ${formatCurrency(payer.total)}, ${Math.round(percentage * 100)} percent`} style={styles.contributorRow}>
+    <View accessible accessibilityRole="summary" accessibilityLabel={`${payer.name} paid ${formatCurrency(payer.total, currency)}, ${Math.round(percentage * 100)} percent`} style={styles.contributorRow}>
       <Avatar name={payer.name} uri={avatarUri} />
       <View style={styles.contributorMain}>
         <View style={styles.rowHeader}>
           <ThemedText style={styles.rowName} numberOfLines={1}>{payer.name}</ThemedText>
-          <ThemedText style={[styles.rowAmount, { color }]}>{formatCurrency(payer.total)}</ThemedText>
+          <ThemedText style={[styles.rowAmount, { color }]}>{formatCurrency(payer.total, currency)}</ThemedText>
         </View>
         <View style={styles.contributorBarRow}>
           <HorizontalBar value={payer.total} maxValue={totalSpent} color={color} />
@@ -257,11 +257,16 @@ export default function GroupStatsScreen() {
           </View>
           <View style={styles.snapshotHero}>
             <ThemedText style={[styles.snapshotTotalLabel, !isDark && { color: colors.textSecondary }]}>Total spent</ThemedText>
-            <ThemedText style={[styles.snapshotTotalValue, { color: theme.actionIcon }]}>{formatCurrency(stats.totalSpent)}</ThemedText>
+            <ThemedText style={[styles.snapshotTotalValue, { color: theme.actionIcon }]}>{formatCurrency(stats.totalSpent, stats.spendCurrency)}</ThemedText>
+            {stats.otherCurrencyExpenseCount > 0 ? (
+              <ThemedText testID="group-stats-other-currency-note" style={[styles.snapshotTotalLabel, !isDark && { color: colors.textSecondary }]}>
+                {`Excludes ${stats.otherCurrencyExpenseCount} ${stats.otherCurrencyExpenseCount === 1 ? 'expense' : 'expenses'} in other currencies`}
+              </ThemedText>
+            ) : null}
           </View>
           <View style={[styles.snapshotFooter, { borderTopColor: theme.surfaceBorder }]}>
             <View style={styles.snapshotMetric}>
-              <ThemedText style={[styles.snapshotMetricValue, !isDark && { color: colors.text }]}>{formatCurrency(averagePerPerson)}</ThemedText>
+              <ThemedText style={[styles.snapshotMetricValue, !isDark && { color: colors.text }]}>{formatCurrency(averagePerPerson, stats.spendCurrency)}</ThemedText>
               <ThemedText style={[styles.snapshotMetricLabel, !isDark && { color: colors.textSecondary }]}>per person</ThemedText>
             </View>
             <View style={[styles.snapshotMetricDivider, { backgroundColor: theme.surfaceBorder }]} />
@@ -301,7 +306,7 @@ export default function GroupStatsScreen() {
             ))}
           </View>
           {visibleContributors.map((payer, index) => (
-            <ContributorRow key={payer.userId} payer={payer} totalSpent={stats.totalSpent} avatarUri={avatarById.get(payer.userId)} color={stackedColors[index % stackedColors.length]} />
+            <ContributorRow key={payer.userId} payer={payer} totalSpent={stats.totalSpent} currency={stats.spendCurrency} avatarUri={avatarById.get(payer.userId)} color={stackedColors[index % stackedColors.length]} />
           ))}
           {topContributors.length === 0 && <ThemedText style={styles.emptyText}>No expenses recorded yet.</ThemedText>}
         </View>

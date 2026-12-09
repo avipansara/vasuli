@@ -74,4 +74,28 @@ describe('calculateGroupStats', () => {
 
     expect(stats.totalOutstanding).toBe(20);
   });
+
+  const spend = (id: string, paidBy: string, amount: number, currency: string) => ({
+    id, groupId: 'group-1', description: id, amount, currency, paidBy, date: 0, createdAt: 0, updatedAt: 0, splits: [],
+  });
+
+  it('never adds spending across currencies and counts what it leaves out', () => {
+    const stats = calculateGroupStats(detail({
+      expenses: [spend('e1', 'user-a', 60, 'USD'), spend('e2', 'user-b', 5000, 'INR'), spend('e3', 'user-b', 0.1, 'USD'), spend('e4', 'user-a', 0.2, 'USD')],
+    }), balances([]), 'USD');
+
+    expect(stats).toMatchObject({ spendCurrency: 'USD', totalSpent: 60.3, otherCurrencyExpenseCount: 1, expenseCount: 4 });
+    expect(stats.payerTotals).toEqual([
+      { userId: 'user-a', name: 'Alex', total: 60.2 },
+      { userId: 'user-b', name: 'Blair', total: 0.1 },
+    ]);
+  });
+
+  it('falls back to the most-used currency when the preferred one has no expenses', () => {
+    const stats = calculateGroupStats(detail({
+      expenses: [spend('e1', 'user-a', 900, 'INR'), spend('e2', 'user-b', 100, 'INR'), spend('e3', 'user-a', 30, 'GBP')],
+    }), balances([]), 'USD');
+
+    expect(stats).toMatchObject({ spendCurrency: 'INR', totalSpent: 1000, otherCurrencyExpenseCount: 1 });
+  });
 });
