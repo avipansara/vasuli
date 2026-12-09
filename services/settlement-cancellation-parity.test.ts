@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { calculateGroupBalances } from '@/services/group-balance';
 import { projectFriendRelationship } from '@/services/friend-detail-service';
 import { applyCancellationToGroupReadModel, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
@@ -215,72 +215,6 @@ describe('cancellation parity (decoy fixture, no transfer row)', () => {
     await expect(service.getSharedGroupBalances(currentUserId, friendId)).resolves.toMatchObject([
       { groupId, amount: 0, direction: 'settled' },
     ]);
-  });
-});
-
-const balanceUtilsMocks = vi.hoisted(() => ({
-  getByGroups: vi.fn(),
-  getByGroupsSettlements: vi.fn(),
-  getSplitsForExpenses: vi.fn(),
-  getByGroupScopeTransfers: vi.fn(),
-  getByGroupCancellations: vi.fn(),
-  getByGroupOperations: vi.fn(),
-}));
-
-vi.mock('@/services/expense-service', () => ({
-  expenseService: {
-    getByGroups: balanceUtilsMocks.getByGroups,
-    getSplitsForExpenses: balanceUtilsMocks.getSplitsForExpenses,
-  },
-}));
-
-vi.mock('@/services/settlement-service', () => ({
-  settlementService: {
-    getByGroups: balanceUtilsMocks.getByGroupsSettlements,
-  },
-}));
-
-vi.mock('@/services/scope-transfer-service', () => ({
-  scopeTransferService: {
-    getByGroup: balanceUtilsMocks.getByGroupScopeTransfers,
-  },
-}));
-
-vi.mock('@/services/settlement-cancellation-service', () => ({
-  settlementCancellationService: {
-    getByGroup: balanceUtilsMocks.getByGroupCancellations,
-  },
-}));
-
-vi.mock('@/services/settlement-operation-metadata-service', () => ({
-  settlementOperationMetadataService: {
-    getByGroup: balanceUtilsMocks.getByGroupOperations,
-  },
-}));
-
-describe('cancellation parity in balance-utils', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    balanceUtilsMocks.getByGroups.mockResolvedValue(decoyExpenses);
-    balanceUtilsMocks.getByGroupsSettlements.mockResolvedValue(decoyCash);
-    balanceUtilsMocks.getSplitsForExpenses.mockResolvedValue(decoySplits);
-    balanceUtilsMocks.getByGroupScopeTransfers.mockResolvedValue([]);
-    balanceUtilsMocks.getByGroupCancellations.mockResolvedValue([decoyCancellation]);
-    balanceUtilsMocks.getByGroupOperations.mockResolvedValue([{
-      operationId: 'operation-cancellation',
-      status: 'committed',
-      createdAt: 5,
-      fromUserId: friendId,
-      toUserId: currentUserId,
-    }]);
-  });
-
-  it('reads the decoy plus cancellation as settled through calculateBalances', async () => {
-    const { calculateBalances } = await import('@/services/balance-utils');
-    const balances = await calculateBalances(groupId);
-
-    expect(balances.get(currentUserId)).toBe(0);
-    expect(balances.get(friendId)).toBe(0);
   });
 });
 

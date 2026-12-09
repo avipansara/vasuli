@@ -140,7 +140,7 @@ export default function FriendsScreen() {
                 Alert.alert('Success', `${friend.name} has been removed from your friends`);
               } catch (error) {
                 console.error('Error removing friend:', error);
-                Alert.alert('Error', 'Failed to remove friend');
+                Alert.alert('Cannot Remove Friend', error instanceof Error ? error.message : 'Failed to remove friend');
               }
             },
           },

@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- 2026-12-09 · Group Settle Up shows only what each member owes you directly in the group, instead of their overall group balance when you have no shared expenses, and opens instantly from the group page.
+- 2026-12-09 · Removing a friend checks the full balance, including group balances, adjustments, and every currency, and explains which balance blocks removal.
 - Upgrade to Expo SDK 58, React Native 0.88, and React 19.3. Rebuild development clients and ship a new native binary before publishing updates; SDK 57 binaries cannot load this runtime.
 - Preserve input focus and friend-detail return navigation, and keep browser controls clear of device safe areas.
 - Remove routine production logs containing user and notification details.

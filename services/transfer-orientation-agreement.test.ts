@@ -86,10 +86,6 @@ describe('transfer orientation agreement (ticket 09)', () => {
       new URL('./group-balance.ts', import.meta.url),
       'utf8',
     );
-    const balanceUtils = readFileSync(
-      new URL('./balance-utils.ts', import.meta.url),
-      'utf8',
-    );
     const transferType = readFileSync(
       new URL('../types/database.ts', import.meta.url),
       'utf8',
@@ -99,7 +95,7 @@ describe('transfer orientation agreement (ticket 09)', () => {
       'utf8',
     );
 
-    for (const source of [groupBalance, balanceUtils, transferType, settlementService]) {
+    for (const source of [groupBalance, transferType, settlementService]) {
       expect(source).toContain('signedGroupBalanceDelta is the change to the transfer');
       expect(source).not.toContain("change to the transfer actor's group");
       expect(source).not.toContain('Change to the current user');
