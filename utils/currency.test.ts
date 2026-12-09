@@ -16,7 +16,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 
 import {
   formatCurrency,
-  fromCents,
   getCurrencySymbol,
   getPreferredCurrency,
   normalizeBalance,
@@ -86,20 +85,13 @@ describe('currency utilities', () => {
     });
   });
 
-  describe('toCents and fromCents', () => {
+  describe('toCents', () => {
     it('converts dollars to integer cents', () => {
       expect(toCents(10.5)).toBe(1050);
       expect(toCents(0.01)).toBe(1);
       expect(toCents(0.004)).toBe(0);
       expect(toCents(0.006)).toBe(1);
       expect(toCents(-15.25)).toBe(-1525);
-    });
-
-    it('converts cents back to dollar amount', () => {
-      expect(fromCents(1050)).toBe(10.5);
-      expect(fromCents(1)).toBe(0.01);
-      expect(fromCents(0)).toBe(0);
-      expect(fromCents(-1525)).toBe(-15.25);
     });
   });
 

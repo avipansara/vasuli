@@ -291,5 +291,3 @@ export function createFriendDetailService(dataSource: FriendDetailDataSource = f
     getDetail: (currentUserId: string, friendId: string) => dataSource.getDetail(currentUserId, friendId),
   };
 }
-
-export const friendDetailService = createFriendDetailService();

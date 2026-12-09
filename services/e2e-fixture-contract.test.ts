@@ -10,14 +10,12 @@ const setupSql = readFileSync(
   resolve(process.cwd(), 'supabase/fixtures/e2e-run-scoped-fixtures.setup.sql'),
   'utf8',
 );
-const fixtureHelper = readFileSync(resolve(process.cwd(), 'e2e/helpers/fixtures.js'), 'utf8');
+const fixtureHelper = readFileSync(resolve(process.cwd(), 'tester-e2e/fixtures.js'), 'utf8');
 const cleanupScript = readFileSync(resolve(process.cwd(), 'scripts/e2e-cleanup.cjs'), 'utf8');
 const purgeGroupsFixtureSql = readFileSync(
   resolve(process.cwd(), 'supabase/fixtures/e2e-purge-groups.sql'),
   'utf8',
 );
-const friendSettlementSpec = readFileSync(resolve(process.cwd(), 'e2e/friend-settle.test.js'), 'utf8');
-const settlementReversalSpec = readFileSync(resolve(process.cwd(), 'e2e/settlement-reversal.test.js'), 'utf8');
 const cancellationMigration = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20260906060000_settlement_cancellations.sql'),
   'utf8',
@@ -26,7 +24,6 @@ const cancellationService = readFileSync(
   resolve(process.cwd(), 'services/settlement-cancellation-service.ts'),
   'utf8',
 );
-const settlementsHelper = readFileSync(resolve(process.cwd(), 'e2e/helpers/settlements.js'), 'utf8');
 const purgeGroupsSql = purgeGroupsFixtureSql.slice(
   purgeGroupsFixtureSql.indexOf('CREATE OR REPLACE FUNCTION public.purge_e2e_groups'),
   purgeGroupsFixtureSql.indexOf('REVOKE EXECUTE ON FUNCTION public.purge_e2e_groups(text)'),
@@ -115,76 +112,10 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).toContain('ON DELETE SET NULL');
   });
 
-  it('exposes authenticated focused cleanup and refreshes Ticket 07 reads', () => {
+  it('exposes authenticated focused cleanup', () => {
     expect(fixtureHelper).toContain('async function purgeFixtureRun');
     expect(fixtureHelper).toContain("client.rpc('purge_e2e_fixture_run'");
     expect(fixtureHelper).toContain('purgeFixtureRun,');
-    expect(friendSettlementSpec).toContain("afterEach(async () =>");
-    expect(friendSettlementSpec).toContain('await device.reloadReactNative();');
-    expect(friendSettlementSpec).toContain("element(by.label('Updates')).tap();");
-    expect(friendSettlementSpec).toContain('openGroupDetails(fixture.groupName)');
-    // Ticket 05 one-activity presentation: Balance details with adjustments,
-    // legacy per-record wording asserted absent.
-    expect(friendSettlementSpec).toContain("element(by.text('Balance details'))");
-    expect(friendSettlementSpec).toContain("element(by.text('Balance adjustment'))");
-    expect(friendSettlementSpec).toContain("element(by.text('No additional payment'))");
-    expect(friendSettlementSpec).toContain('toBeNotVisible()');
-    expect(friendSettlementSpec).not.toContain('reverseLastSettlementOnFriendDetail');
-    expect(settlementReversalSpec).toContain("afterEach(async () =>");
-    expect(settlementReversalSpec).toContain("element(by.label('Updates')).tap();");
-    expect(settlementReversalSpec).toContain('deleteFriendSettlementOperation(operationId)');
-  });
-
-  it('selects settlement operations via stable testIDs, never a11y copy', () => {
-    // Intended-operation selection uses operation-scoped testIDs (by.id).
-    // Exact accessibility announcements (Delete settlement, {amount}, {friend}
-    // / Delete balance clearing with {friend}) must never be E2E selectors.
-    expect(settlementsHelper).toContain('friend-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('delete-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('group-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('delete-group-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('friend-balance-details-toggle-${operationId}');
-    expect(settlementsHelper).toContain('group-balance-details-toggle-${operationId}');
-    expect(settlementsHelper).not.toContain("by.label('Reverse settlement')");
-    expect(settlementsHelper).not.toContain("by.label('Delete settlement,");
-    expect(settlementsHelper).not.toContain("by.label('Delete balance clearing");
-    expect(settlementsHelper).not.toContain('reverseLastSettlementOnFriendDetail');
-    // Visible confirmation/result copy is asserted, not selected on.
-    expect(settlementsHelper).toContain("element(by.text('Delete settlement?'))");
-    expect(settlementsHelper).toContain("element(by.text('Delete balance clearing?'))");
-    expect(settlementsHelper).toContain("element(by.text('Settlement deleted'))");
-    expect(settlementsHelper).toContain("element(by.text('Balance changed'))");
-    expect(settlementReversalSpec).toContain('friend-settlement-operation-${operationId}');
-    expect(settlementReversalSpec).toContain('group-settlement-operation-${operationId}');
-    expect(settlementReversalSpec).toContain("element(by.text('Deleted'))");
-    expect(settlementReversalSpec).not.toContain('reverseLastSettlementOnFriendDetail');
-    // Legacy labels may only appear in toBeNotVisible absence assertions —
-    // never as a tap/select target.
-    expect(settlementReversalSpec).not.toContain("by.label('Reverse settlement')).atIndex(0)");
-    expect(settlementReversalSpec).not.toContain("element(by.label('Reverse settlement')).tap()");
-    expect(settlementReversalSpec).not.toContain("by.label('Delete settlement,");
-    expect(friendSettlementSpec).not.toContain("by.label('Reverse settlement')");
-    expect(friendSettlementSpec).not.toContain("by.label('Delete settlement,");
-    expect(friendSettlementSpec).not.toContain("element(by.text('USD 12.00'))");
-  });
-
-  it('purges every fixture-backed spec by its exact test key', () => {
-    const fixtureSpecs = [
-      ['e2e/activity-balances.test.js', 'activity-settlement-balance'],
-      ['e2e/deletion-guards.test.js', 'deletion-guards'],
-      ['e2e/direct-expenses.test.js', 'direct-expense-lifecycle'],
-      ['e2e/payer-selection.test.js', 'payer-selection'],
-      ['e2e/split-methods.test.js', 'split-custom'],
-      ['e2e/friend-settle.test.js', 'friend-settlement'],
-      ['e2e/settlement-reversal.test.js', 'settlement-reversal'],
-    ] as const;
-
-    for (const [file, testKey] of fixtureSpecs) {
-      const source = readFileSync(resolve(process.cwd(), file), 'utf8');
-      expect(source).toContain(`testKey: '${testKey}'`);
-      expect(source).toContain('afterEach(async () =>');
-      expect(source).toContain('purgeFixtureRun');
-    }
   });
 
   it('scopes run cleanup to named legacy UI Groups', () => {

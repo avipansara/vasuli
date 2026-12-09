@@ -66,36 +66,6 @@ export function getFirstName(name: string | undefined): string {
   return parts[0] || name;
 }
 
-/**
- * Validates and formats email address
- * @param email - Email address to validate and format
- * @returns Trimmed and lowercase email if valid, null otherwise
- */
-export function validateAndFormatEmail(email: string): string | null {
-  if (!isEmailValid(email)) {
-    return null;
-  }
-  return normalizeEmail(email) ?? null;
-}
-
-/**
- * Gets a user-friendly error message for invalid email
- * @param email - Email address that failed validation
- * @returns Error message string
- */
-export function getEmailErrorMessage(email: string): string {
-  if (!email || email.trim().length === 0) {
-    return 'Please enter an email address';
-  }
-  if (!email.includes('@')) {
-    return 'Email must contain @ symbol';
-  }
-  if (!email.includes('.')) {
-    return 'Email must contain a domain (e.g., .com)';
-  }
-  return 'Please enter a valid email address';
-}
-
 export function normalizePersonName(name: string | undefined): string | null {
   if (name == null || typeof name !== 'string') {
     return null;
