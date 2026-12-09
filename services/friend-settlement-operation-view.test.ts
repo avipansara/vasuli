@@ -571,6 +571,7 @@ describe('friend detail controller flow', () => {
   it('pipes module scope transfers and settlements into one operation activity', async () => {
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
+      relationshipAdapter: { getRelationship: async () => detail.relationship },
       scopeTransferAdapter: {
         getByFriend: async () => [transfer({ id: 't-net', operationId: 'op-net' })],
       },

@@ -1,12 +1,9 @@
-import {
-  projectFriendRelationship,
-  type FriendActivityItem,
-  type FriendDetailData,
-  type FriendGroupBalanceSummary,
-  type FriendRelationshipProjection,
+import type {
+  FriendActivityItem,
+  FriendDetailData,
+  FriendRelationshipProjection,
 } from '@/services/friend-detail-service';
 import { friendDetailReadModel } from '@/services/friend-detail-read-model';
-import { friendGroupBalanceService } from '@/services/friend-group-balance-service';
 import { expenseService } from '@/services/expense-service';
 import { friendshipService } from '@/services/friendship-service';
 import { friendSummaryService } from '@/services/friend-summary-service';
@@ -25,10 +22,6 @@ export type FriendDetailReadAdapter = {
 
 export type FriendRelationshipAdapter = {
   getRelationship(friendId: string): Promise<FriendRelationshipProjection>;
-};
-
-export type FriendGroupBalanceAdapter = {
-  getSharedGroupBalances(currentUserId: string, friendId: string): Promise<FriendGroupBalanceSummary[]>;
 };
 
 export type FriendScopeTransferAdapter = {
@@ -57,8 +50,12 @@ export type FriendDetailNotificationAdapter = {
 
 export type FriendDetailModuleDependencies = {
   readAdapter?: FriendDetailReadAdapter;
+  /**
+   * The server relationship (`get_friend_home_relationships`): direct and
+   * per-group balances between the pair. It is the only balance source, so
+   * the detail screen, Friends Home, and the settle commit check agree.
+   */
   relationshipAdapter?: FriendRelationshipAdapter;
-  groupBalanceAdapter?: FriendGroupBalanceAdapter;
   scopeTransferAdapter?: FriendScopeTransferAdapter;
   cancellationAdapter?: FriendCancellationAdapter;
   settlementOperationMetadataAdapter?: FriendSettlementOperationMetadataAdapter;
@@ -152,7 +149,7 @@ export function createFriendDetailModule(
   dependencies: FriendDetailModuleDependencies = {}
 ): FriendDetailModule {
   const readAdapter = dependencies.readAdapter ?? friendDetailReadModel;
-  const groupBalanceAdapter = dependencies.groupBalanceAdapter;
+  const relationshipAdapter = dependencies.relationshipAdapter ?? friendSummaryService;
   const scopeTransferAdapter = dependencies.scopeTransferAdapter;
   const cancellationAdapter = dependencies.cancellationAdapter;
   const operationMetadataAdapter = dependencies.settlementOperationMetadataAdapter;
@@ -161,34 +158,25 @@ export function createFriendDetailModule(
 
   return {
     async getDetail(currentUserId, friendId) {
-      const relationshipAdapter = dependencies.relationshipAdapter;
-      const [detail, groupBalances, scopeTransfers, cancellations, operationMetadata] = await Promise.all([
+      const [detail, scopeTransfers, cancellations, operationMetadata] = await Promise.all([
         readAdapter.getDetail(friendId),
-        groupBalanceAdapter?.getSharedGroupBalances(currentUserId, friendId) ?? Promise.resolve([]),
         scopeTransferAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
         cancellationAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
         operationMetadataAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
       ]);
       if (!detail) return null;
       const mergedOperations = mergeSettlementOperations(detail.settlementOperations, operationMetadata);
-      const relationship = relationshipAdapter
-        ? {
-            ...(await relationshipAdapter.getRelationship(friendId)),
-            activity: detail.relationship.activity.length > 0
-              ? detail.relationship.activity
-              : detail.activity,
-          }
-        : projectFriendRelationship({
-            ...detail,
-            groupBalances,
-            scopeTransfers,
-            cancellations,
-          });
+      const relationship = {
+        ...(await relationshipAdapter.getRelationship(friendId)),
+        activity: detail.relationship.activity.length > 0
+          ? detail.relationship.activity
+          : detail.activity,
+      };
       return {
         ...detail,
         ...(mergedOperations ? { settlementOperations: mergedOperations } : {}),
-        // Return the same transfer-adjusted projection used to calculate the
-        // relationship total so the summary card and group rows cannot drift.
+        // Group rows come from the same server relationship as the total so
+        // the summary card and group rows cannot drift.
         groupBalances: relationship.groupBalances,
         ...(scopeTransferAdapter ? { scopeTransfers } : {}),
         ...(cancellationAdapter ? { cancellations } : {}),
@@ -233,7 +221,6 @@ export function createFriendDetailModule(
 }
 
 export const friendDetailModule = createFriendDetailModule({
-  groupBalanceAdapter: friendGroupBalanceService,
   scopeTransferAdapter: scopeTransferService,
   cancellationAdapter: settlementCancellationService,
   settlementOperationMetadataAdapter: settlementOperationMetadataService,

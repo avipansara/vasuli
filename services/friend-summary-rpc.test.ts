@@ -134,7 +134,8 @@ describe('Friends home read model', () => {
     }];
     const relationship = projectFriendRelationship({ friend, expenses, activity: [], groupBalances });
 
-    mocks.rpc.mockResolvedValueOnce({
+    // Home and the default Friend detail relationship read the same RPC.
+    mocks.rpc.mockResolvedValue({
       data: [
         {
           id: 'friend-2',
@@ -159,9 +160,6 @@ describe('Friends home read model', () => {
     const friendDetail = await createFriendDetailModule({
       readAdapter: {
         getDetail: async () => ({ friend, expenses, activity: [], groupBalances, relationship }),
-      },
-      groupBalanceAdapter: {
-        getSharedGroupBalances: async () => groupBalances,
       },
     }).getDetail('current-user', 'friend-2');
 

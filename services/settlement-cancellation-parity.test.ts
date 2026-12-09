@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { calculateGroupBalances } from '@/services/group-balance';
 import { projectFriendRelationship } from '@/services/friend-detail-service';
 import { applyCancellationToGroupReadModel, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
-import { createFriendGroupBalanceService } from '@/services/friend-group-balance-service';
 import {
   getGroupLocalCancellations,
   operationAffectsGroup,
@@ -197,25 +196,6 @@ describe('cancellation parity (decoy fixture, no transfer row)', () => {
     expect(model.balances.get(friendId)).toBe(0);
   });
 
-  it('reads the decoy plus cancellation as settled in shared group balances', async () => {    const service = createFriendGroupBalanceService({
-      getUserGroups: async () => [decoyGroup],
-      getExpenses: async () => decoyExpenses,
-      getSplits: async () => decoySplits,
-      getSettlements: async () => decoyCash,
-      getCancellations: async () => [decoyCancellation],
-      getSettlementOperations: async () => [{
-        operationId: 'operation-cancellation',
-        status: 'committed',
-        createdAt: 5,
-        fromUserId: friendId,
-        toUserId: currentUserId,
-      }],
-    });
-
-    await expect(service.getSharedGroupBalances(currentUserId, friendId)).resolves.toMatchObject([
-      { groupId, amount: 0, direction: 'settled' },
-    ]);
-  });
 });
 
 describe('cancellation reversal netting', () => {

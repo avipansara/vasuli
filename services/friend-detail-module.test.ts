@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
 import { ActivityType } from '@/types/database';
 import {
@@ -28,52 +28,43 @@ const detail: FriendDetailData = {
 };
 
 describe('Friend detail module', () => {
-  it('returns the selected Friend detail through its public read interface', async () => {
+  it('returns the selected Friend detail with the server relationship', async () => {
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
+      relationshipAdapter: { getRelationship: async () => detail.relationship },
     });
 
-    await expect(module.getDetail('current-user', 'friend-a')).resolves.toEqual({
-      ...detail,
-      relationship: {
-        directBalance: 24,
-        directCurrency: undefined,
-        groupBalances: [],
-        activity: [],
-        totalsByCurrency: [],
-        settleableTotal: undefined,
-      },
-    });
+    await expect(module.getDetail('current-user', 'friend-a')).resolves.toEqual(detail);
   });
 
-  it('returns group balance summaries separately from the direct Friend detail', async () => {
+  it('takes group rows and totals from the server relationship, not the detail payload', async () => {
+    const groupBalances = [{
+      groupId: 'group-alaska',
+      groupName: 'Alaska 2026',
+      currency: 'USD',
+      amount: -100,
+      direction: 'you_owe' as const,
+      lastActivityAt: 20,
+    }];
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
-      groupBalanceAdapter: {
-        getSharedGroupBalances: async () => [{
-          groupId: 'group-alaska',
-          groupName: 'Alaska 2026',
-          currency: 'USD',
-          amount: -100,
-          direction: 'you_owe',
-          lastActivityAt: 20,
-        }],
+      relationshipAdapter: {
+        getRelationship: async () => ({
+          directBalance: 24,
+          directCurrency: 'USD',
+          groupBalances,
+          activity: [],
+          totalsByCurrency: [{ currency: 'USD', amount: -76, direction: 'you_owe' as const }],
+        }),
       },
     });
 
     await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
       friend: { balance: 24 },
-      groupBalances: [{
-        groupId: 'group-alaska',
-        groupName: 'Alaska 2026',
-        amount: -100,
-        direction: 'you_owe',
-      }],
+      groupBalances,
       relationship: {
-        directBalance: 24,
-        directCurrency: undefined,
-        totalsByCurrency: [{ currency: 'USD', amount: -100, direction: 'you_owe' }],
-        activity: [],
+        groupBalances,
+        totalsByCurrency: [{ currency: 'USD', amount: -76, direction: 'you_owe' }],
       },
     });
   });
@@ -95,6 +86,17 @@ describe('Friend detail module', () => {
     await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
       relationship: authoritativeRelationship,
     });
+  });
+
+  it('skips the relationship read when the Friend is not found', async () => {
+    const getRelationship = vi.fn();
+    const module = createFriendDetailModule({
+      readAdapter: { getDetail: async () => null },
+      relationshipAdapter: { getRelationship },
+    });
+
+    await expect(module.getDetail('current-user', 'friend-a')).resolves.toBeNull();
+    expect(getRelationship).not.toHaveBeenCalled();
   });
 
   it('preserves detail activity while sharing authoritative balance fields', async () => {
@@ -126,54 +128,6 @@ describe('Friend detail module', () => {
 
     await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
       relationship: { directBalance: 120, activity: detailActivity },
-    });
-  });
-
-  it('returns transfer-adjusted group rows alongside the relationship projection', async () => {
-    const transfer: SettlementScopeTransfer = {
-      id: 'transfer-1',
-      operationId: 'operation-1',
-      groupId: 'group-alaska',
-      fromUserId: 'friend-a',
-      toUserId: 'current-user',
-      currency: 'USD',
-      signedGroupBalanceDelta: -100,
-      createdAt: 30,
-    };
-    const module = createFriendDetailModule({
-      readAdapter: {
-        getDetail: async () => ({
-          ...detail,
-          expenses: [{
-            id: 'direct-expense',
-            description: 'Dinner',
-            amount: 24,
-            currency: 'USD',
-            paidBy: 'current-user',
-            date: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            yourShare: 0,
-            friendShare: 24,
-            paidByName: 'You',
-          }],
-        }),
-      },
-      groupBalanceAdapter: {
-        getSharedGroupBalances: async () => [{
-          groupId: 'group-alaska',
-          groupName: 'Alaska 2026',
-          currency: 'USD',
-          amount: 100,
-          direction: 'you_are_owed',
-        }],
-      },
-      scopeTransferAdapter: { getByFriend: async () => [transfer] },
-    });
-
-    await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
-      groupBalances: [{ groupId: 'group-alaska', amount: 0, direction: 'settled' }],
-      relationship: { totalsByCurrency: [{ currency: 'USD', amount: 124, direction: 'you_are_owed' }] },
     });
   });
 
