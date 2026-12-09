@@ -2,7 +2,7 @@
 
 ## Current model
 
-The app now signs users in with Supabase email OTP. Supabase Auth owns the session
+The app signs users in with Supabase email OTP or, on iOS, Sign in with Apple. Supabase Auth owns the session
 JWT (`auth.uid()`), while existing app data still uses `public.users.id` as the
 domain user ID. Migration `007_users_auth_user_id.sql` bridges those IDs with:
 

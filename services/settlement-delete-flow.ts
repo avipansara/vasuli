@@ -255,7 +255,6 @@ export async function loadSettlementDeleteConfirmationDetails(params: {
 
   const activity = buildFriendSettlementOperationActivity({
     activity: detail.relationship.activity ?? detail.activity,
-    scopeTransfers: detail.scopeTransfers,
     cancellations: detail.cancellations,
     operations: detail.settlementOperations,
     currentUserId: params.currentUserId,

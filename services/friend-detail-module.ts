@@ -1,38 +1,34 @@
-import {
-  projectFriendRelationship,
-  type FriendActivityItem,
-  type FriendDetailData,
-  type FriendGroupBalanceSummary,
-  type FriendRelationshipProjection,
+import type {
+  FriendDetailData,
+  FriendRelationshipProjection,
+  FriendTimelineItem,
 } from '@/services/friend-detail-service';
 import { friendDetailReadModel } from '@/services/friend-detail-read-model';
-import { friendGroupBalanceService } from '@/services/friend-group-balance-service';
 import { expenseService } from '@/services/expense-service';
 import { friendshipService } from '@/services/friendship-service';
 import { friendSummaryService } from '@/services/friend-summary-service';
 import type { PushNotificationData } from '@/services/notification-service';
-import type { SettlementScopeTransfer, SettlementCancellation } from '@/types/database';
+import type { SettlementCancellation } from '@/types/database';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
-import { scopeTransferService } from './scope-transfer-service';
 import { settlementCancellationService } from './settlement-cancellation-service';
 import { settlementOperationMetadataService } from './settlement-operation-metadata-service';
 import { formatDate } from '@/utils/date';
 import { formatCalendarDateString } from '@/utils/expense-date';
 
+/**
+ * Pair detail lists without balances. `relationship` may carry only the
+ * activity list; balances come from the server relationship adapter.
+ */
+export type FriendDetailReadResult = Omit<FriendDetailData, 'relationship'> & {
+  relationship?: Pick<FriendRelationshipProjection, 'activity'>;
+};
+
 export type FriendDetailReadAdapter = {
-  getDetail(friendId: string): Promise<FriendDetailData | null>;
+  getDetail(friendId: string): Promise<FriendDetailReadResult | null>;
 };
 
 export type FriendRelationshipAdapter = {
   getRelationship(friendId: string): Promise<FriendRelationshipProjection>;
-};
-
-export type FriendGroupBalanceAdapter = {
-  getSharedGroupBalances(currentUserId: string, friendId: string): Promise<FriendGroupBalanceSummary[]>;
-};
-
-export type FriendScopeTransferAdapter = {
-  getByFriend(friendId: string): Promise<SettlementScopeTransfer[]>;
 };
 
 export type FriendCancellationAdapter = {
@@ -57,9 +53,12 @@ export type FriendDetailNotificationAdapter = {
 
 export type FriendDetailModuleDependencies = {
   readAdapter?: FriendDetailReadAdapter;
+  /**
+   * The server relationship (`get_friend_home_relationships`): direct and
+   * per-group balances between the pair. It is the only balance source, so
+   * the detail screen, Friends Home, and the settle commit check agree.
+   */
   relationshipAdapter?: FriendRelationshipAdapter;
-  groupBalanceAdapter?: FriendGroupBalanceAdapter;
-  scopeTransferAdapter?: FriendScopeTransferAdapter;
   cancellationAdapter?: FriendCancellationAdapter;
   settlementOperationMetadataAdapter?: FriendSettlementOperationMetadataAdapter;
   expenseAdapter?: FriendDetailExpenseAdapter;
@@ -91,13 +90,13 @@ export type FriendActivityFilter = 'all' | 'expenses' | 'updates';
 export type FriendActivityMonth = {
   monthYear: string;
   monthKey: string;
-  items: FriendActivityItem[];
+  items: FriendTimelineItem[];
 };
 
 export function filterFriendActivity(
-  activity: FriendActivityItem[],
+  activity: FriendTimelineItem[],
   filter: FriendActivityFilter
-): FriendActivityItem[] {
+): FriendTimelineItem[] {
   const filtered = filter === 'expenses'
     ? activity.filter(item => item.type === 'expense' || item.type === 'group_expense')
     : filter === 'updates'
@@ -124,36 +123,35 @@ function mergeSettlementOperations(
   return [...merged.values()];
 }
 
-export function groupFriendActivityByMonth(activity: FriendActivityItem[]): FriendActivityMonth[] {
-  const groups: FriendActivityMonth[] = [];
+export function groupFriendActivityByMonth(activity: FriendTimelineItem[]): FriendActivityMonth[] {
+  const groups = new Map<string, FriendActivityMonth>();
   const sorted = [...activity].sort((a, b) => b.date - a.date);
 
   for (const item of sorted) {
     const calendarDate = 'expense' in item ? item.expense.effectiveDate : undefined;
-    const date = calendarDate ? new Date(`${calendarDate}T12:00:00Z`) : new Date(item.date);
-    const monthYear = calendarDate
-      ? formatCalendarDateString(calendarDate, 'en-US', { month: 'long', year: 'numeric' })
-      : formatDate(date, 'monthYear');
+    const date = new Date(item.date);
     const monthKey = calendarDate
       ? calendarDate.slice(0, 7)
       : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    let group = groups.find(candidate => candidate.monthKey === monthKey);
+    let group = groups.get(monthKey);
     if (!group) {
+      const monthYear = calendarDate
+        ? formatCalendarDateString(calendarDate, 'en-US', { month: 'long', year: 'numeric' })
+        : formatDate(date, 'monthYear');
       group = { monthYear, monthKey, items: [] };
-      groups.push(group);
+      groups.set(monthKey, group);
     }
     group.items.push(item);
   }
 
-  return groups;
+  return [...groups.values()];
 }
 
 export function createFriendDetailModule(
   dependencies: FriendDetailModuleDependencies = {}
 ): FriendDetailModule {
   const readAdapter = dependencies.readAdapter ?? friendDetailReadModel;
-  const groupBalanceAdapter = dependencies.groupBalanceAdapter;
-  const scopeTransferAdapter = dependencies.scopeTransferAdapter;
+  const relationshipAdapter = dependencies.relationshipAdapter ?? friendSummaryService;
   const cancellationAdapter = dependencies.cancellationAdapter;
   const operationMetadataAdapter = dependencies.settlementOperationMetadataAdapter;
   const expenseAdapter = dependencies.expenseAdapter ?? expenseService;
@@ -161,36 +159,30 @@ export function createFriendDetailModule(
 
   return {
     async getDetail(currentUserId, friendId) {
-      const relationshipAdapter = dependencies.relationshipAdapter;
-      const [detail, groupBalances, scopeTransfers, cancellations, operationMetadata] = await Promise.all([
-        readAdapter.getDetail(friendId),
-        groupBalanceAdapter?.getSharedGroupBalances(currentUserId, friendId) ?? Promise.resolve([]),
-        scopeTransferAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
+      const detailRequest = readAdapter.getDetail(friendId);
+      const relationshipRequest = detailRequest.then(detail => (
+        detail ? relationshipAdapter.getRelationship(friendId) : undefined
+      ));
+      const [detail, cancellations, operationMetadata, authoritativeRelationship] = await Promise.all([
+        detailRequest,
         cancellationAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
         operationMetadataAdapter?.getByFriend(friendId) ?? Promise.resolve([]),
+        relationshipRequest,
       ]);
-      if (!detail) return null;
+      if (!detail || !authoritativeRelationship) return null;
       const mergedOperations = mergeSettlementOperations(detail.settlementOperations, operationMetadata);
-      const relationship = relationshipAdapter
-        ? {
-            ...(await relationshipAdapter.getRelationship(friendId)),
-            activity: detail.relationship.activity.length > 0
-              ? detail.relationship.activity
-              : detail.activity,
-          }
-        : projectFriendRelationship({
-            ...detail,
-            groupBalances,
-            scopeTransfers,
-            cancellations,
-          });
+      const relationship = {
+        ...authoritativeRelationship,
+        activity: detail.relationship && detail.relationship.activity.length > 0
+          ? detail.relationship.activity
+          : detail.activity,
+      };
       return {
         ...detail,
         ...(mergedOperations ? { settlementOperations: mergedOperations } : {}),
-        // Return the same transfer-adjusted projection used to calculate the
-        // relationship total so the summary card and group rows cannot drift.
+        // Group rows come from the same server relationship as the total so
+        // the summary card and group rows cannot drift.
         groupBalances: relationship.groupBalances,
-        ...(scopeTransferAdapter ? { scopeTransfers } : {}),
         ...(cancellationAdapter ? { cancellations } : {}),
         relationship,
       };
@@ -233,11 +225,9 @@ export function createFriendDetailModule(
 }
 
 export const friendDetailModule = createFriendDetailModule({
-  groupBalanceAdapter: friendGroupBalanceService,
-  scopeTransferAdapter: scopeTransferService,
   cancellationAdapter: settlementCancellationService,
   settlementOperationMetadataAdapter: settlementOperationMetadataService,
-  // Settlement must use the same transfer-adjusted relationship projection as
+  // Settlement must use the same server relationship projection as
   // Friends Home. The raw detail RPC intentionally excludes Group balances
   // from the direct ledger, so projecting from that payload alone can produce
   // an allocation direction that disagrees with the expected net balance.

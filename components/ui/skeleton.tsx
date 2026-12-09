@@ -310,13 +310,6 @@ export function GroupDetailSkeleton() {
 }
 
 /**
- * Skeleton Loader matching Detail pages
- */
-export function DetailSkeleton() {
-  return <FriendDetailSkeleton />;
-}
-
-/**
  * Skeleton Loader matching expense-detail/[id].tsx
  */
 export function ExpenseDetailSkeleton() {

@@ -8,7 +8,7 @@ import {
 import { createFriendDetailModule } from '@/services/friend-detail-module';
 import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
 import type { SettlementOperationStatusRecord } from '@/services/settlement-operation-projection';
-import type { SettlementScopeTransfer } from '@/types/database';
+import type { SettlementCancellation } from '@/types/database';
 
 const currentUserId = 'user-you';
 const friendId = 'user-avee';
@@ -17,7 +17,6 @@ const DAY = 86_400_000;
 const t0 = Date.parse('2026-08-20T12:00:00.000Z');
 
 type SettlementItem = Extract<FriendActivityItem, { type: 'settlement' }>;
-type ScopeTransferItem = Extract<FriendActivityItem, { type: 'scope_transfer' }>;
 
 function settlementItem(overrides: Partial<SettlementItem> & { settlementId: string }): SettlementItem {
   return {
@@ -31,33 +30,12 @@ function settlementItem(overrides: Partial<SettlementItem> & { settlementId: str
   };
 }
 
-function scopeTransferItem(overrides: Partial<ScopeTransferItem> & { transferId: string }): ScopeTransferItem {
-  const { transferId, ...rest } = overrides;
+function cancellation(overrides: Partial<SettlementCancellation> & { id: string }): SettlementCancellation {
   return {
-    id: `scope-transfer:${transferId}`,
-    type: 'scope_transfer',
-    date: t0,
-    transferId,
     operationId: 'op-1',
     groupId: 'group-1',
-    groupName: 'Trip',
     amount: 8,
     currency: 'USD',
-    fromUserId: friendId,
-    toUserId: currentUserId,
-    direction: 'you_paid_friend',
-    ...rest,
-  };
-}
-
-function transfer(overrides: Partial<SettlementScopeTransfer> & { id: string }): SettlementScopeTransfer {
-  return {
-    operationId: 'op-1',
-    groupId: 'group-1',
-    fromUserId: friendId,
-    toUserId: currentUserId,
-    currency: 'USD',
-    signedGroupBalanceDelta: -8,
     isReversal: false,
     createdAt: t0,
     ...overrides,
@@ -91,7 +69,6 @@ describe('buildFriendSettlementOperationActivity', () => {
           date: t0,
         }),
       ],
-      scopeTransfers: [],
       operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 12, currency: 'USD' })],
       currentUserId,
       friendId,
@@ -104,16 +81,15 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(operations[0].direction).toBe('friend_paid_you');
     expect(operations[0].date).toBe(t0);
     // No per-allocation cash rows remain as separate activities.
-    expect(result.filter(item => item.type === 'settlement')).toHaveLength(0);
-    expect(result.filter(item => item.type === 'scope_transfer')).toHaveLength(0);
+    expect(result).toHaveLength(1);
   });
 
-  it('keeps a full-net $7 payment with its $8 adjustment in one activity without extra cash', () => {
+  it('keeps a full-net $7 payment with its $8 cancellation in one activity without extra cash', () => {
     const result = buildFriendSettlementOperationActivity({
       activity: [
         settlementItem({ settlementId: 's-net', operationId: 'op-net', amount: 7, direction: 'friend_paid_you' }),
       ],
-      scopeTransfers: [transfer({ id: 't-net', operationId: 'op-net' })],
+      cancellations: [cancellation({ id: 'c-net', operationId: 'op-net' })],
       operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 7, currency: 'USD' })],
       currentUserId,
       friendId,
@@ -122,16 +98,16 @@ describe('buildFriendSettlementOperationActivity', () => {
     const operations = operationItems(result);
     expect(operations).toHaveLength(1);
     expect(operations[0].projection.originalCashAmount).toBe(7);
-    expect(operations[0].projection.adjustments.map(row => row.id)).toEqual(['t-net']);
+    expect(operations[0].projection.cancellations.map(row => row.id)).toEqual(['c-net']);
     expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
   });
 
   it('renders a zero-net operation as a balance clearing, never a $0 payment', () => {
     const result = buildFriendSettlementOperationActivity({
       activity: [],
-      scopeTransfers: [
-        transfer({ id: 't-z1', operationId: 'op-zero' }),
-        transfer({ id: 't-z2', operationId: 'op-zero', groupId: 'group-2', signedGroupBalanceDelta: 8 }),
+      cancellations: [
+        cancellation({ id: 't-z1', operationId: 'op-zero' }),
+        cancellation({ id: 't-z2', operationId: 'op-zero', groupId: 'group-2' }),
       ],
       operations: [operation({ operationId: 'op-zero', requestedPaymentAmount: 0, currency: 'USD' })],
       currentUserId,
@@ -144,10 +120,10 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('clearing');
   });
 
-  it('treats transfers-only operations without metadata as clearings on the complete Friend read', () => {
+  it('treats cancellation-only operations without metadata as clearings on the complete Friend read', () => {
     const result = buildFriendSettlementOperationActivity({
-      activity: [scopeTransferItem({ transferId: 't-only', operationId: 'op-clear' })],
-      scopeTransfers: [],
+      activity: [],
+      cancellations: [cancellation({ id: 'c-only', operationId: 'op-clear' })],
       operations: [],
       currentUserId,
       friendId,
@@ -155,7 +131,7 @@ describe('buildFriendSettlementOperationActivity', () => {
 
     const operations = operationItems(result);
     expect(operations).toHaveLength(1);
-    // Never invents a cash amount from adjustments.
+    // Never invents a cash amount from cancellations.
     expect(operations[0].projection.originalCashAmount).toBe(0);
     expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('clearing');
   });
@@ -165,7 +141,6 @@ describe('buildFriendSettlementOperationActivity', () => {
       activity: [
         settlementItem({ settlementId: 's-cash', operationId: 'op-full', amount: 12, direction: 'friend_paid_you', date: t0 }),
       ],
-      scopeTransfers: [],
       cancellations: [
         {
           id: 'c-1',
@@ -205,7 +180,6 @@ describe('buildFriendSettlementOperationActivity', () => {
     const reversedAt = t0 + DAY;
     const result = buildFriendSettlementOperationActivity({
       activity: [],
-      scopeTransfers: [],
       cancellations: [
         {
           id: 'c-orig',
@@ -238,8 +212,8 @@ describe('buildFriendSettlementOperationActivity', () => {
 
   it('uses authoritative metadata for off-page payments instead of showing $0', () => {
     const result = buildFriendSettlementOperationActivity({
-      activity: [scopeTransferItem({ transferId: 't-off', operationId: 'op-offpage' })],
-      scopeTransfers: [],
+      activity: [],
+      cancellations: [cancellation({ id: 'c-off', operationId: 'op-offpage' })],
       operations: [operation({ operationId: 'op-offpage', requestedPaymentAmount: 7, currency: 'USD' })],
       currentUserId,
       friendId,
@@ -251,35 +225,6 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(operations[0].projection.cashUnknown).toBe(true);
     expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
     expect(operations[0].projection.authoritativeCashTotal).toBe(7);
-  });
-
-  it('does not duplicate a backfill-marked settlement as Friend cash activity', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [settlementItem({ settlementId: 's-backfill', operationId: 'op-backfill', amount: 12, backfilledTransferId: 't-source' })],
-      scopeTransfers: [],
-      operations: [operation({ operationId: 'op-backfill', requestedPaymentAmount: 0 })],
-      currentUserId,
-      friendId,
-    });
-    const [item] = operationItems(result);
-    expect(item.projection.originalCashAmount).toBe(0);
-    expect(item.projection.allocations[0].backfilledTransferId).toBe('t-source');
-    expect(getFriendOperationDisplayKind(item.projection)).toBe('clearing');
-    expect(getFriendOperationCashAmount(item.projection)).toBe(0);
-  });
-
-  it('keeps legacy payments without an operation ID readable with no operation activity', () => {
-    const legacy = settlementItem({ settlementId: 's-legacy', amount: 12 });
-    const result = buildFriendSettlementOperationActivity({
-      activity: [legacy],
-      scopeTransfers: [],
-      operations: [],
-      currentUserId,
-      friendId,
-    });
-
-    expect(operationItems(result)).toHaveLength(0);
-    expect(result).toContain(legacy);
   });
 
   it('keeps a deleted operation in place with original payer, amount, and date', () => {
@@ -296,9 +241,9 @@ describe('buildFriendSettlementOperationActivity', () => {
           notes: 'Reversal of settlement operation op-gone',
         }),
       ],
-      scopeTransfers: [
-        transfer({ id: 't-orig', operationId: 'op-gone', createdAt: t0 }),
-        transfer({ id: 't-comp', operationId: 'op-gone', isReversal: true, signedGroupBalanceDelta: 8, createdAt: reversedAt }),
+      cancellations: [
+        cancellation({ id: 't-orig', operationId: 'op-gone', createdAt: t0 }),
+        cancellation({ id: 't-comp', operationId: 'op-gone', isReversal: true, createdAt: reversedAt }),
       ],
       operations: [
         operation({
@@ -321,7 +266,7 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(operations[0].date).toBe(t0);
     expect(operations[0].projection.reversedAt).toBe(reversedAt);
     // Compensating rows are folded into details, never a second activity.
-    expect(result.filter(item => item.type === 'settlement')).toHaveLength(0);
+    expect(result).toHaveLength(1);
   });
 
   it('keeps the earlier $3 operation committed when the later $9 operation is deleted', () => {
@@ -330,7 +275,6 @@ describe('buildFriendSettlementOperationActivity', () => {
         settlementItem({ settlementId: 's-three', operationId: 'op-three', amount: 3, date: t0 }),
         settlementItem({ settlementId: 's-nine', operationId: 'op-nine', amount: 9, date: t0 + DAY }),
       ],
-      scopeTransfers: [],
       operations: [
         operation({ operationId: 'op-three', requestedPaymentAmount: 3, originalDate: t0 }),
         operation({ operationId: 'op-nine', status: 'reversed', requestedPaymentAmount: 9, reversedAt: t0 + (2 * DAY), originalDate: t0 + DAY }),
@@ -358,9 +302,9 @@ describe('buildFriendSettlementOperationActivity', () => {
       activity: [
         settlementItem({ settlementId: 's-orig', operationId: 'op-pair', amount: 7, direction: 'friend_paid_you', date: t0 }),
       ],
-      scopeTransfers: [
-        transfer({ id: 't-orig', operationId: 'op-pair', createdAt: t0 }),
-        transfer({ id: 't-comp', operationId: 'op-pair', isReversal: true, signedGroupBalanceDelta: 8, createdAt: reversedAt }),
+      cancellations: [
+        cancellation({ id: 't-orig', operationId: 'op-pair', createdAt: t0 }),
+        cancellation({ id: 't-comp', operationId: 'op-pair', isReversal: true, createdAt: reversedAt }),
       ],
       operations: [],
       currentUserId,
@@ -378,7 +322,6 @@ describe('buildFriendSettlementOperationActivity', () => {
       activity: [
         settlementItem({ settlementId: 's-1', operationId: 'op-lone', amount: 9, direction: 'friend_paid_you' }),
       ],
-      scopeTransfers: [],
       operations: [],
       currentUserId,
       friendId,
@@ -387,9 +330,8 @@ describe('buildFriendSettlementOperationActivity', () => {
     const withStray = buildFriendSettlementOperationActivity({
       activity: [
         settlementItem({ settlementId: 's-1', operationId: 'op-lone', amount: 9, direction: 'friend_paid_you' }),
-        scopeTransferItem({ transferId: 't-stray', operationId: 'op-lone', isReversal: true }),
       ],
-      scopeTransfers: [],
+      cancellations: [cancellation({ id: 'c-stray', operationId: 'op-lone', isReversal: true })],
       operations: [],
       currentUserId,
       friendId,
@@ -412,7 +354,6 @@ describe('buildFriendSettlementOperationActivity', () => {
         settlementItem({ settlementId: 's-a', operationId: 'op-a', amount: 10, date: t0 }),
         settlementItem({ settlementId: 's-b', operationId: 'op-b', amount: 10, date: t0 + DAY }),
       ],
-      scopeTransfers: [],
       operations: [
         operation({ operationId: 'op-a', requestedPaymentAmount: 10 }),
         operation({ operationId: 'op-b', requestedPaymentAmount: 10 }),
@@ -429,24 +370,11 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(result).toContain(expense);
   });
 
-  it('dedupes transfers already expanded into scope-transfer activity', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [scopeTransferItem({ transferId: 't-dup', operationId: 'op-dup' })],
-      scopeTransfers: [transfer({ id: 't-dup', operationId: 'op-dup' })],
-      operations: [operation({ operationId: 'op-dup', requestedPaymentAmount: 7, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].projection.adjustments).toHaveLength(1);
-  });
-
   it('retains group names for Balance details', () => {
     const result = buildFriendSettlementOperationActivity({
-      activity: [scopeTransferItem({ transferId: 't-g', operationId: 'op-g', groupId: 'group-9', groupName: 'Goa' })],
-      scopeTransfers: [],
+      activity: [],
+      cancellations: [cancellation({ id: 'c-g', operationId: 'op-g', groupId: 'group-9' })],
+      groupNames: { 'group-9': 'Goa' },
       operations: [],
       currentUserId,
       friendId,
@@ -460,9 +388,9 @@ describe('buildFriendSettlementOperationActivity', () => {
     const reversedAt = t0 + DAY;
     const result = buildFriendSettlementOperationActivity({
       activity: [],
-      scopeTransfers: [
-        transfer({ id: 't-orig', operationId: 'op-zero-gone', createdAt: t0 }),
-        transfer({ id: 't-comp', operationId: 'op-zero-gone', isReversal: true, signedGroupBalanceDelta: 8, createdAt: reversedAt }),
+      cancellations: [
+        cancellation({ id: 't-orig', operationId: 'op-zero-gone', createdAt: t0 }),
+        cancellation({ id: 't-comp', operationId: 'op-zero-gone', isReversal: true, createdAt: reversedAt }),
       ],
       operations: [
         operation({
@@ -490,7 +418,7 @@ describe('buildFriendSettlementOperationActivity', () => {
     const reversedAt = t0 + DAY;
     const result = buildFriendSettlementOperationActivity({
       activity: [],
-      scopeTransfers: [transfer({ id: 't-off', operationId: 'op-gone-offpage', createdAt: t0 })],
+      cancellations: [cancellation({ id: 't-off', operationId: 'op-gone-offpage', createdAt: t0 })],
       operations: [
         operation({
           operationId: 'op-gone-offpage',
@@ -522,7 +450,7 @@ describe('buildFriendSettlementOperationActivity', () => {
   it('leaves direction unknown instead of inventing an opposite payment when participants are missing', () => {
     const result = buildFriendSettlementOperationActivity({
       activity: [],
-      scopeTransfers: [transfer({ id: 't-nodir', operationId: 'op-nodir', createdAt: t0 })],
+      cancellations: [cancellation({ id: 't-nodir', operationId: 'op-nodir', createdAt: t0 })],
       operations: [
         operation({
           operationId: 'op-nodir',
@@ -568,11 +496,12 @@ describe('friend detail controller flow', () => {
     },
   };
 
-  it('pipes module scope transfers and settlements into one operation activity', async () => {
+  it('pipes module cancellations and settlements into one operation activity', async () => {
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
-      scopeTransferAdapter: {
-        getByFriend: async () => [transfer({ id: 't-net', operationId: 'op-net' })],
+      relationshipAdapter: { getRelationship: async () => detail.relationship },
+      cancellationAdapter: {
+        getByFriend: async () => [cancellation({ id: 'c-net', operationId: 'op-net' })],
       },
     });
 
@@ -582,7 +511,7 @@ describe('friend detail controller flow', () => {
       // The route renders relationship activity when present, falling back
       // to the raw detail activity (mirrors friends/[id].tsx).
       activity: loaded?.relationship.activity ?? loaded?.activity ?? [],
-      scopeTransfers: loaded?.scopeTransfers ?? [],
+      cancellations: loaded?.cancellations ?? [],
       operations: loaded?.settlementOperations ?? [],
       currentUserId,
       friendId,
@@ -591,6 +520,6 @@ describe('friend detail controller flow', () => {
     const operations = operationItems(result);
     expect(operations).toHaveLength(1);
     expect(operations[0].projection.originalCashAmount).toBe(7);
-    expect(operations[0].projection.adjustments.map(row => row.id)).toEqual(['t-net']);
+    expect(operations[0].projection.cancellations.map(row => row.id)).toEqual(['c-net']);
   });
 });

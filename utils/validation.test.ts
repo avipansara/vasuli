@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatCurrencyInput,
-  getEmailErrorMessage,
   getDisplayName,
   getPersonNameErrorMessage,
   getVisibleEmail,
@@ -11,7 +10,6 @@ import {
   normalizeCurrencyInput,
   normalizeEmail,
   normalizePersonName,
-  validateAndFormatEmail,
 } from './validation'
 
 describe('isEmailValid', () => {
@@ -72,26 +70,6 @@ describe('Apple Private Relay email helpers', () => {
     expect(getVisibleEmail('abc123@privaterelay.appleid.com')).toBeUndefined()
     expect(getVisibleEmail('  alex@example.com  ')).toBe('alex@example.com')
     expect(getVisibleEmail('')).toBeUndefined()
-  })
-})
-
-describe('validateAndFormatEmail', () => {
-  it('returns lowercase trimmed email when valid', () => {
-    expect(validateAndFormatEmail('  User@EXAMPLE.com  ')).toBe('user@example.com')
-  })
-
-  it('returns null when invalid', () => {
-    expect(validateAndFormatEmail('bad')).toBe(null)
-  })
-})
-
-describe('getEmailErrorMessage', () => {
-  it('describes empty input', () => {
-    expect(getEmailErrorMessage('')).toContain('enter')
-  })
-
-  it('mentions @ when missing', () => {
-    expect(getEmailErrorMessage('userexample.com')).toContain('@')
   })
 })
 

@@ -69,9 +69,7 @@ describe('submitExpense', () => {
         { id: 'member-2', groupId: group.id, userId: 'user-2', role: 'member', joinedAt: 0, user: { id: 'user-2', name: 'Blair', isActive: true, createdAt: 0 } },
       ],
       settlements: [],
-      scopeTransfers: [],
-      balances: new Map([['user-1', 0], ['user-2', 0]]),
-      availableUsers: [],
+        availableUsers: [],
       friendshipStatus: new Map(),
     });
 
@@ -98,14 +96,13 @@ describe('submitExpense', () => {
       now: () => 100,
     });
 
-    const detail = cache.get<{ expenses: Expense[]; balances: Map<string, number> }>('group-detail');
+    const detail = cache.get<{ expenses: Expense[] }>('group-detail');
     expect(detail?.expenses.map(item => item.id)).toEqual(['expense-1']);
-    expect(detail?.balances.get('user-1')).toBe(expectedBalance);
     expect(cache.get<{ balance: number }[]>('home')?.[0].balance).toBe(expectedBalance);
     expect(cache.snapshots
       .filter(snapshot => snapshot.key === 'group-detail')
-      .map(snapshot => (snapshot.value as { balances: Map<string, number> }).balances.get('user-1'))
-    ).toEqual([expectedBalance, expectedBalance]);
+      .map(snapshot => (snapshot.value as { expenses: Expense[] }).expenses.map(item => item.id))
+    ).toEqual([['optimistic:100'], ['expense-1']]);
   });
 
   it('returns to Group Detail only after the expense is persisted', async () => {
@@ -190,7 +187,6 @@ describe('submitExpense', () => {
       expenses: [],
       members: [{ id: 'member-a', groupId: group.id, userId: user.id, role: 'admin', joinedAt: 0, user }],
       settlements: [],
-      balances: new Map(),
       availableUsers: [],
       friendshipStatus: new Map(),
     };
@@ -248,12 +244,19 @@ describe('submitExpense', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('projects a friend expense into the friend detail and settles its optimistic id', async () => {
+  it('adds a friend expense to the friend detail list, keeps the server relationship, and invalidates it', async () => {
     const cache = createCache();
+    const serverRelationship = {
+      directBalance: 0,
+      groupBalances: [],
+      activity: [],
+      totalsByCurrency: [],
+    };
     cache.seed('friend-detail', {
       friend: { id: 'user-2', name: 'Blair', isActive: true, createdAt: 0, balance: 0 },
       expenses: [],
       activity: [],
+      relationship: serverRelationship,
     });
 
     await submitExpense({
@@ -277,12 +280,11 @@ describe('submitExpense', () => {
     expect(cache.get<{ friend: { balance: number }; expenses: Expense[] }>('friend-detail')).toMatchObject({
       friend: { balance: 15 },
       expenses: [{ id: 'friend-expense-1', description: 'Coffee' }],
-      relationship: {
-        directBalance: 15,
-        activity: [],
-        totalsByCurrency: [{ currency: 'USD', amount: 15, direction: 'you_are_owed' }],
-      },
     });
+    // Balances are not recomputed optimistically: the server relationship is
+    // kept as-is and refetched through the friend detail invalidation.
+    expect(cache.get<{ relationship: unknown }>('friend-detail')?.relationship).toBe(serverRelationship);
+    expect(cache.events).toContain('invalidate:friend-detail');
   });
 
   it('leaves unseeded friend detail cache keys undefined instead of setting them to null', async () => {

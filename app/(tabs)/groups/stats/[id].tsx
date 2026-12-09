@@ -9,10 +9,12 @@ import { usePlatformSafeAreaInsets } from '@/hooks/use-platform-safe-area-insets
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { groupDetailService } from '@/services/group-detail-service';
 import { exportGroupExpensesCsv } from '@/services/group-expense-csv';
+import { groupPairTotalsService } from '@/services/group-pair-totals-service';
 import { calculateGroupStats, type GroupBalanceStat, type GroupPayerStat } from '@/services/group-stats';
 import { queryKeys } from '@/services/query-keys';
 import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
+import { getMemberGroupBalances } from '@/utils/group-member-balance';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -75,15 +77,15 @@ function HorizontalBar({ value, maxValue, color }: { value: number; maxValue: nu
   );
 }
 
-function ContributorRow({ payer, totalSpent, avatarUri, color }: { payer: GroupPayerStat; totalSpent: number; avatarUri?: string; color: string }) {
+function ContributorRow({ payer, totalSpent, currency, avatarUri, color }: { payer: GroupPayerStat; totalSpent: number; currency: string; avatarUri?: string; color: string }) {
   const percentage = totalSpent > 0 ? payer.total / totalSpent : 0;
   return (
-    <View accessible accessibilityRole="summary" accessibilityLabel={`${payer.name} paid ${formatCurrency(payer.total)}, ${Math.round(percentage * 100)} percent`} style={styles.contributorRow}>
+    <View accessible accessibilityRole="summary" accessibilityLabel={`${payer.name} paid ${formatCurrency(payer.total, currency)}, ${Math.round(percentage * 100)} percent`} style={styles.contributorRow}>
       <Avatar name={payer.name} uri={avatarUri} />
       <View style={styles.contributorMain}>
         <View style={styles.rowHeader}>
           <ThemedText style={styles.rowName} numberOfLines={1}>{payer.name}</ThemedText>
-          <ThemedText style={[styles.rowAmount, { color }]}>{formatCurrency(payer.total)}</ThemedText>
+          <ThemedText style={[styles.rowAmount, { color }]}>{formatCurrency(payer.total, currency)}</ThemedText>
         </View>
         <View style={styles.contributorBarRow}>
           <HorizontalBar value={payer.total} maxValue={totalSpent} color={color} />
@@ -102,10 +104,10 @@ function BalanceColumn({ title, members, color, avatarById, surface, maxVisible 
     <View style={styles.balanceColumn}>
       <ThemedText style={[styles.balanceColumnTitle, { color }]}>{title}</ThemedText>
       {visible.map(member => (
-        <View key={member.userId} style={styles.balanceRow} accessible accessibilityLabel={`${member.name}, ${title} ${formatCurrency(Math.abs(member.balance))}`}>
+        <View key={member.userId} style={styles.balanceRow} accessible accessibilityLabel={`${member.name}, ${title} ${formatCurrency(Math.abs(member.balance), member.currency)}`}>
           <Avatar name={member.name} uri={avatarById.get(member.userId)} size={28} />
           <ThemedText style={styles.balanceName} numberOfLines={1}>{member.name}</ThemedText>
-          <ThemedText style={[styles.balanceAmount, { color }]}>{formatCurrency(Math.abs(member.balance))}</ThemedText>
+          <ThemedText style={[styles.balanceAmount, { color }]}>{formatCurrency(Math.abs(member.balance), member.currency)}</ThemedText>
         </View>
       ))}
       {remaining > 0 && (
@@ -122,17 +124,27 @@ export default function GroupStatsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const insets = usePlatformSafeAreaInsets();
-  useCurrency();
+  const { currency: preferredCurrency } = useCurrency();
   const { colors, gradients, friendDetail: theme, isDark } = useThemeColors();
   const [isExporting, setIsExporting] = useState(false);
   const [showAllContributors, setShowAllContributors] = useState(false);
   const currentUserId = user?.id || '';
   const queryKey = queryKeys.groups.detail(currentUserId, id);
-  const { data, error, isLoading, refetch } = useQuery({
+  const { data, error: detailError, isLoading: isDetailLoading, refetch: refetchDetail } = useQuery({
     queryKey,
     enabled: !!currentUserId && !!id,
     queryFn: () => groupDetailService.getDetail(currentUserId, id),
   });
+  // Balances come from the server pair totals, the same source as the Group page.
+  const pairTotalsQuery = useQuery({
+    queryKey: queryKeys.groups.pairTotals(currentUserId, id),
+    enabled: !!currentUserId && !!id,
+    queryFn: () => groupPairTotalsService.getByGroup(id),
+  });
+  const pairTotals = pairTotalsQuery.data;
+  const isLoading = isDetailLoading || pairTotalsQuery.isLoading;
+  const error = detailError ?? pairTotalsQuery.error;
+  const refetch = () => Promise.all([refetchDetail(), pairTotalsQuery.refetch()]);
 
   if (isLoading) {
     return (
@@ -145,7 +157,7 @@ export default function GroupStatsScreen() {
     );
   }
 
-  if (error || !data) {
+  if (error || !data || !pairTotals) {
     return (
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
@@ -156,7 +168,12 @@ export default function GroupStatsScreen() {
     );
   }
 
-  const stats = calculateGroupStats(data);
+  const memberBalances = getMemberGroupBalances({
+    pairTotals,
+    memberUserIds: data.members.map(member => member.userId),
+    preferredCurrency,
+  });
+  const stats = calculateGroupStats(data, memberBalances, preferredCurrency);
   const avatarById = new Map(data.members.map(member => [member.userId, member.user?.avatar]));
   const topContributors = stats.payerTotals.slice(0, 3);
   const visibleContributors = showAllContributors ? stats.payerTotals : topContributors;
@@ -240,11 +257,16 @@ export default function GroupStatsScreen() {
           </View>
           <View style={styles.snapshotHero}>
             <ThemedText style={[styles.snapshotTotalLabel, !isDark && { color: colors.textSecondary }]}>Total spent</ThemedText>
-            <ThemedText style={[styles.snapshotTotalValue, { color: theme.actionIcon }]}>{formatCurrency(stats.totalSpent)}</ThemedText>
+            <ThemedText style={[styles.snapshotTotalValue, { color: theme.actionIcon }]}>{formatCurrency(stats.totalSpent, stats.spendCurrency)}</ThemedText>
+            {stats.otherCurrencyExpenseCount > 0 ? (
+              <ThemedText testID="group-stats-other-currency-note" style={[styles.snapshotTotalLabel, !isDark && { color: colors.textSecondary }]}>
+                {`Excludes ${stats.otherCurrencyExpenseCount} ${stats.otherCurrencyExpenseCount === 1 ? 'expense' : 'expenses'} in other currencies`}
+              </ThemedText>
+            ) : null}
           </View>
           <View style={[styles.snapshotFooter, { borderTopColor: theme.surfaceBorder }]}>
             <View style={styles.snapshotMetric}>
-              <ThemedText style={[styles.snapshotMetricValue, !isDark && { color: colors.text }]}>{formatCurrency(averagePerPerson)}</ThemedText>
+              <ThemedText style={[styles.snapshotMetricValue, !isDark && { color: colors.text }]}>{formatCurrency(averagePerPerson, stats.spendCurrency)}</ThemedText>
               <ThemedText style={[styles.snapshotMetricLabel, !isDark && { color: colors.textSecondary }]}>per person</ThemedText>
             </View>
             <View style={[styles.snapshotMetricDivider, { backgroundColor: theme.surfaceBorder }]} />
@@ -284,7 +306,7 @@ export default function GroupStatsScreen() {
             ))}
           </View>
           {visibleContributors.map((payer, index) => (
-            <ContributorRow key={payer.userId} payer={payer} totalSpent={stats.totalSpent} avatarUri={avatarById.get(payer.userId)} color={stackedColors[index % stackedColors.length]} />
+            <ContributorRow key={payer.userId} payer={payer} totalSpent={stats.totalSpent} currency={stats.spendCurrency} avatarUri={avatarById.get(payer.userId)} color={stackedColors[index % stackedColors.length]} />
           ))}
           {topContributors.length === 0 && <ThemedText style={styles.emptyText}>No expenses recorded yet.</ThemedText>}
         </View>

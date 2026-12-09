@@ -124,7 +124,6 @@ describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
     };
     const result = buildGroupSettlementOperationActivity({
       settlements: [committed],
-      scopeTransfers: [],
       operations: [{ operationId: 'op-new', status: 'committed', createdAt: t0 } as const],
       groupId,
       currentUserId: you,
@@ -143,18 +142,16 @@ describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
     // Production group reads return only this group's rows (getByGroup) plus
     // group-local lifecycle metadata (never requestedPaymentAmount). A $7 net
     // friendship payment made outside this group is therefore invisible here:
-    // this group only carries its $8 adjustment.
+    // this group only carries its $8 cancellation.
     const result = buildGroupSettlementOperationActivity({
       settlements: [],
-      scopeTransfers: [
+      cancellations: [
         {
-          id: 't-local',
+          id: 'c-local',
           operationId: 'op-net',
           groupId,
-          fromUserId: avee,
-          toUserId: you,
+          amount: 8,
           currency: 'USD',
-          signedGroupBalanceDelta: -8,
           createdAt: t0,
         },
       ],
@@ -166,35 +163,13 @@ describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
     expect(result.operations).toHaveLength(1);
     const projection = result.operations[0];
     // Group-local view is a clearing: no payment wording, no private $7 total.
-    // With transfers visible but no cash rows and no authoritative total, the
+    // With cancellations visible but no cash rows and no authoritative total, the
     // operation stays cash-unknown (never a false zero-payment).
     expect(projection.authoritativeCashTotal).toBeUndefined();
     expect(projection.hasKnownPayment).toBe(false);
     expect(projection.isZeroPayment).toBe(false);
     expect(projection.cashUnknown).toBe(true);
     expect(canDeleteGroupOperation(projection, groupId, outsider)).toBe(false);
-  });
-
-  it('truly historical legacy payments stay readable with no operation Delete', () => {
-    const legacy = {
-      id: 's-legacy',
-      operationId: undefined,
-      groupId,
-      fromUserId: avee,
-      toUserId: you,
-      amount: 12,
-      currency: 'USD',
-      date: t0,
-      createdAt: t0,
-    };
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [legacy],
-      scopeTransfers: [],
-      groupId,
-      currentUserId: you,
-    });
-    expect(result.operations).toHaveLength(0);
-    expect(result.legacySettlements).toEqual([legacy]);
   });
 });
 
@@ -234,7 +209,6 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
       operationId: 'op-new',
       mode: 'group',
       affectedGroupIds: ['group-1'],
-      transfers: [],
     });
 
     const receipt = await commitGroupSettlement({
@@ -284,7 +258,6 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
       operationId: 'op-new',
       mode: 'group',
       affectedGroupIds: ['group-1'],
-      transfers: [],
     });
 
     const receipt = await commitGroupSettlement({
@@ -320,7 +293,6 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
       operationId: 'op-cancel',
       mode: 'group',
       affectedGroupIds: ['group-1'],
-      transfers: [],
       cancellations: [{
         id: 'c-1',
         operationId: 'op-cancel',
@@ -362,10 +334,8 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
       expenses: [],
       members: [],
       settlements: [],
-      scopeTransfers: [],
       cancellations: [],
       settlementOperations: [],
-      balances: new Map<string, number>(),
     } as unknown as GroupDetailReadModel;
     const updater = (setDataCall as unknown[])[1] as (current: GroupDetailReadModel | undefined) => GroupDetailReadModel | null;
     const next = updater(seed);

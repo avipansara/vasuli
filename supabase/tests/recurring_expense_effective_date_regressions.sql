@@ -134,10 +134,10 @@ BEGIN
     OR projected_occurrence->>'scheduledFor' IS DISTINCT FROM '2026-01-02' THEN
     RAISE EXCEPTION 'Friend RPC omitted occurrence effective calendar metadata';
   END IF;
-  IF position('backfilledTransferId' IN pg_get_functiondef(
+  IF position('operationId' IN pg_get_functiondef(
     'public.get_friend_detail_read_model(uuid)'::regprocedure
   )) = 0 THEN
-    RAISE EXCEPTION 'Date projection patch replaced the later backfilled transfer field';
+    RAISE EXCEPTION 'Date projection patch replaced the later settlement operation field';
   END IF;
 END;
 $$;

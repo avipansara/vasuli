@@ -1,10 +1,5 @@
 import { supabase } from '@/lib/supabase';
 import type { Group, GroupMember, GroupWithMembers } from '@/types/database';
-import { calculateGroupBalances, isGroupSettled, SETTLED_BALANCE_THRESHOLD } from './group-balance';
-import { expenseService } from './expense-service';
-import { settlementService } from './settlement-service';
-import { scopeTransferService } from './scope-transfer-service';
-import { settlementCancellationService } from './settlement-cancellation-service';
 import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import { mapGroupMemberRow, mapGroupRow } from './database-row-mappers';
 
@@ -17,6 +12,21 @@ type GroupHomeRow = {
   updated_at: string;
   your_balance: number;
 };
+
+// Stable messages raised by the group balance guard triggers
+// (supabase/pending_migrations/20261209120000_group_balance_guards.sql).
+const GROUP_OUTSTANDING_BALANCES_CODE = 'GROUP_HAS_OUTSTANDING_BALANCES';
+const MEMBER_OUTSTANDING_BALANCES_CODE = 'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES';
+
+function mapGroupBalanceGuardError(error: { message?: string }): unknown {
+  if (error.message === GROUP_OUTSTANDING_BALANCES_CODE) {
+    return new Error('Group cannot be deleted until all balances are settled.');
+  }
+  if (error.message === MEMBER_OUTSTANDING_BALANCES_CODE) {
+    return new Error('This member cannot be removed until their group balance is settled.');
+  }
+  return error;
+}
 
 function mapGroupHomeRow(row: GroupHomeRow): GroupWithMembers {
   return {
@@ -168,25 +178,14 @@ export const groupService = {
   },
 
   async delete(id: string, currentUserId: string): Promise<void> {
-    const expenses = await expenseService.getByGroup(id);
-    const [splits, settlements] = await Promise.all([
-      expenseService.getSplitsForExpenses(expenses.map(expense => expense.id)),
-      settlementService.getByGroup(id),
-    ]);
-    const scopeTransfers = await scopeTransferService.getByGroup(id);
-    const cancellations = await settlementCancellationService.getByGroup(id);
-
-    if (!isGroupSettled(expenses, splits, settlements, scopeTransfers, cancellations)) {
-      throw new Error('Group cannot be deleted until all balances are settled.');
-    }
-
+    // The outstanding-balance rule is enforced by a database trigger.
     const { error } = await supabase
       .from('groups')
       .update({ deleted_at: new Date().toISOString(), deleted_by: currentUserId })
       .eq('id', id)
       .is('deleted_at', null);
 
-    if (error) throw error;
+    if (error) throw mapGroupBalanceGuardError(error);
   },
 
   async restore(id: string): Promise<void> {
@@ -229,25 +228,13 @@ export const groupService = {
   },
 
   async removeMember(groupId: string, userId: string): Promise<void> {
-    const expenses = await expenseService.getByGroup(groupId);
-    const [splits, settlements] = await Promise.all([
-      expenseService.getSplitsForExpenses(expenses.map(expense => expense.id)),
-      settlementService.getByGroup(groupId),
-    ]);
-    const cancellations = await settlementCancellationService.getByGroup(groupId);
-    const scopeTransfers = await scopeTransferService.getByGroup(groupId);
-    const balance = calculateGroupBalances(expenses, splits, settlements, scopeTransfers, cancellations).get(userId) ?? 0;
-
-    if (Math.abs(balance) >= SETTLED_BALANCE_THRESHOLD) {
-      throw new Error('This member cannot be removed until their group balance is settled.');
-    }
-
+    // The outstanding-balance rule is enforced by a database trigger.
     const { error } = await supabase
       .from('group_members')
       .delete()
       .eq('group_id', groupId)
       .eq('user_id', userId);
 
-    if (error) throw error;
+    if (error) throw mapGroupBalanceGuardError(error);
   },
 };

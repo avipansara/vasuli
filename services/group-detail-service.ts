@@ -3,7 +3,6 @@ import { friendshipService } from './friendship-service';
 import { groupService } from './group-service';
 import { settlementService } from './settlement-service';
 import { userService } from './user-service';
-import { scopeTransferService } from './scope-transfer-service';
 import { settlementCancellationService } from './settlement-cancellation-service';
 import { settlementOperationMetadataService } from './settlement-operation-metadata-service';
 import {
@@ -19,7 +18,6 @@ export type GroupDetailDataSource = {
   getExpenses(groupId: string): ReturnType<typeof expenseService.getByGroup>;
   getMembers(groupId: string): ReturnType<typeof groupService.getMembers>;
   getSettlements(groupId: string): ReturnType<typeof settlementService.getByGroup>;
-  getScopeTransfers?(groupId: string): ReturnType<typeof scopeTransferService.getByGroup>;
   getCancellations?(groupId: string): ReturnType<typeof settlementCancellationService.getByGroup>;
   getSettlementOperations?(groupId: string): ReturnType<typeof settlementOperationMetadataService.getByGroup>;
   getUserFriends(userId: string): ReturnType<typeof userService.getUserFriends>;
@@ -33,7 +31,6 @@ const defaultDataSource: GroupDetailDataSource = {
   getExpenses: expenseService.getByGroup,
   getMembers: groupService.getMembers,
   getSettlements: settlementService.getByGroup,
-  getScopeTransfers: scopeTransferService.getByGroup,
   getCancellations: settlementCancellationService.getByGroup,
   getSettlementOperations: settlementOperationMetadataService.getByGroup,
   getUserFriends: userService.getUserFriends,
@@ -73,24 +70,25 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
         return null;
       }
 
-      const [expenses, members, settlements, scopeTransfers, cancellations, settlementOperations, userFriends, friendships] = await Promise.all([
-        dataSource.getExpenses(groupId),
-        dataSource.getMembers(groupId),
+      const expensesRequest = dataSource.getExpenses(groupId);
+      const membersRequest = dataSource.getMembers(groupId);
+      const splitsRequest = expensesRequest.then(expenses => dataSource.getSplits(expenses.map(expense => expense.id)));
+      const usersRequest = Promise.all([membersRequest, expensesRequest]).then(([members, expenses]) =>
+        dataSource.getUsers([
+          ...members.map(member => member.userId),
+          ...expenses.map(expense => expense.paidBy),
+        ]),
+      );
+      const [expenses, members, settlements, cancellations, settlementOperations, userFriends, friendships, users, splits] = await Promise.all([
+        expensesRequest,
+        membersRequest,
         dataSource.getSettlements(groupId),
-        dataSource.getScopeTransfers?.(groupId) ?? Promise.resolve([]),
         dataSource.getCancellations?.(groupId) ?? Promise.resolve([]),
         dataSource.getSettlementOperations?.(groupId) ?? Promise.resolve([]),
         dataSource.getUserFriends(currentUserId),
         dataSource.getFriendships(currentUserId),
-      ]);
-
-      const userIds = [
-        ...members.map(member => member.userId),
-        ...expenses.map(expense => expense.paidBy),
-      ];
-      const [users, splits] = await Promise.all([
-        dataSource.getUsers(userIds),
-        dataSource.getSplits(expenses.map(expense => expense.id)),
+        usersRequest,
+        splitsRequest,
       ]);
 
       const readModel = buildGroupDetailReadModel({
@@ -103,7 +101,6 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
         friendships,
         splits,
         settlements,
-        scopeTransfers,
         cancellations,
         settlementOperations,
       });
@@ -129,16 +126,7 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
             fromUserId: settlement.fromUserId,
             toUserId: settlement.toUserId,
           })),
-          scopeTransferCount: scopeTransfers.length,
           cancellationCount: cancellations.length,
-          scopeTransfers: scopeTransfers.map(transfer => ({
-            id: transfer.id,
-            signedGroupBalanceDelta: transfer.signedGroupBalanceDelta,
-            fromUserId: transfer.fromUserId,
-            toUserId: transfer.toUserId,
-            isReversal: transfer.isReversal,
-          })),
-          balances: [...readModel.balances.entries()],
         });
       }
 

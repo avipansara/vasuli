@@ -48,17 +48,6 @@ export function trackGroupCreated(
   );
 }
 
-export function trackGroupJoined(
-  service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null },
-): void {
-  fire(
-    (async () => {
-      await service.track('group joined', await groupProps(service, params.groupId, params.memberCount));
-    })(),
-  );
-}
-
 export function trackInviteSent(service: AnalyticsService, inviteType: InviteType): void {
   fire(service.track('invite sent', { invite_type: inviteType }));
 }

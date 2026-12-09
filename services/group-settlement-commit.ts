@@ -8,10 +8,10 @@ import type { User } from '@/types/database';
 // ADR-0001: Group Settle creates `group`-mode settlement operations so every
 // new group payment receives an operation ID and gains whole-operation Delete.
 // Group creation stays group-only: exactly one cash allocation in this group
-// and never any scope transfer. Truly historical legacy payments (no
-// operation_id) keep their existing presentation and never gain operation
-// deletion. The mutation boundary for deletion stays settlementModule.reverse;
-// commit RPC contracts are unchanged.
+// and never any other scope's rows. Payments that predate operations were
+// converted to operations on 2026-12-09, so every payment deletes the same way.
+// The mutation boundary for deletion stays settlementModule.reverse; commit
+// RPC contracts are unchanged.
 
 export type GroupSettlementCommitRequestInput = {
   paymentIntentId: string;
@@ -132,10 +132,6 @@ export async function commitGroupSettlement(
     ...receipt.settlements.flatMap(item => (item.groupId ? [item.groupId] : [])),
     ...(receipt.cancellations ?? []).map(cancellation => cancellation.groupId),
   ])];
-  // Receipt cancellations always belong to this commit's operation between
-  // the committing pair, so the cache projection scopes them to that pair
-  // explicitly rather than resolving through possibly-stale metadata.
-  const receiptPair: [string, string] = [params.currentUserId, params.friendId];
   for (const affectedGroupId of affectedGroupIds) {
     const groupSettlements = receipt.settlements.filter(item => item.groupId === affectedGroupId);
     const groupCancellations = (receipt.cancellations ?? []).filter(cancellation => cancellation.groupId === affectedGroupId);
@@ -149,7 +145,7 @@ export async function commitGroupSettlement(
             current,
           );
           return groupCancellations.reduce(
-            (model, cancellation) => (model ? applyCancellationToGroupReadModel(model, cancellation, () => receiptPair) : model),
+            (model, cancellation) => (model ? applyCancellationToGroupReadModel(model, cancellation) : model),
             withSettlements,
           );
         },

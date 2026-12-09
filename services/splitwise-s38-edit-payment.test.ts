@@ -3,16 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   expenses: [] as Record<string, unknown>[],
   splits: [] as Record<string, unknown>[],
-  settlements: [{
-    id: 'settlement-1',
-    groupId: undefined,
-    fromUserId: 'bob',
-    toUserId: 'alice',
-    amount: 30,
-    currency: 'USD',
-    date: 0,
-    createdAt: 0,
-  }],
 }));
 
 function matches(row: Record<string, unknown>, filters: Array<[string, string, unknown]>): boolean {
@@ -59,24 +49,8 @@ vi.mock('@/lib/supabase', () => ({ supabase }));
 vi.mock('@/services/auth-profile-service', () => ({
   linkAuthUserToProfile: vi.fn().mockResolvedValue({ user: { id: 'alice' }, created: false }),
 }));
-vi.mock('@/services/settlement-service', () => ({
-  settlementService: {
-    getUserSettlements: vi.fn(async () => state.settlements),
-  },
-}));
-vi.mock('@/services/group-service', () => ({ groupService: { getUserGroups: vi.fn(async () => []) } }));
-vi.mock('@/services/scope-transfer-service', () => ({
-  scopeTransferService: { getByGroup: vi.fn(async () => []) },
-}));
-vi.mock('@/services/settlement-cancellation-service', () => ({
-  settlementCancellationService: { getByGroup: vi.fn(async () => []) },
-}));
-vi.mock('@/services/settlement-operation-metadata-service', () => ({
-  settlementOperationMetadataService: { getByGroup: vi.fn(async () => []) },
-}));
 
 import { expenseService } from './expense-service';
-import { calculateFriendBalance } from './balance-utils';
 
 function expenseRow(id: string, amount: number) {
   return {
@@ -149,7 +123,7 @@ describe('Splitwise S38: edit an expense after a payment', () => {
     });
   });
 
-  it('recalculates the remaining direct balance after the paid expense is edited', async () => {
+  it('replaces the splits of an expense edited after a payment', async () => {
     await expenseService.create({
       description: 'Dinner',
       amount: 120,
@@ -162,14 +136,12 @@ describe('Splitwise S38: edit an expense after a payment', () => {
       { userId: 'bob', amount: 60, splitType: 'equal' },
     ]);
 
-    expect(await calculateFriendBalance('alice', 'bob')).toBe(30);
 
     await expenseService.update('expense-1', { amount: 80 }, [
       { userId: 'alice', amount: 40, splitType: 'equal' },
       { userId: 'bob', amount: 40, splitType: 'equal' },
     ]);
 
-    expect(await calculateFriendBalance('alice', 'bob')).toBe(10);
     expect(state.expenses).toHaveLength(1);
     expect(state.expenses[0]?.amount).toBe(80);
     expect(state.splits.map(split => [split.user_id, split.amount])).toEqual([

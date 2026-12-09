@@ -129,10 +129,8 @@ function projection(overrides: Partial<SettlementOperationProjection> & { operat
     isZeroPayment: false,
     cashUnknown: false,
     allocations: [],
-    adjustments: [],
     cancellations: [],
     reversalSettlements: [],
-    reversalTransfers: [],
     reversalCancellations: [],
     ...overrides,
   };
@@ -221,39 +219,6 @@ describe('FriendSettlementOperationActivity', () => {
     expect(screen.getByText(/No payment was made/)).toBeTruthy();
     expect(screen.queryByText('You paid $0.00')).toBeNull();
     expect(screen.queryByText('$0.00 · Aug 20, 2026')).toBeNull();
-  });
-
-  it('expands Balance details with per-group adjustments and no per-adjustment Delete', () => {
-    const onOpenGroup = vi.fn();
-    renderActivity(
-      item({
-        operationId: 'op-details',
-        projection: projection({
-          operationId: 'op-details',
-          adjustments: [{
-            id: 't-1',
-            operationId: 'op-details',
-            groupId: 'group-1',
-            fromUserId: 'user-avee',
-            toUserId: 'user-you',
-            currency: 'USD',
-            signedGroupBalanceDelta: 8,
-            createdAt: t0,
-          }],
-        }),
-        groupNames: { 'group-1': 'Trip' },
-      }),
-      { onOpenGroup },
-    );
-
-    expect(screen.queryByText('Balance adjustment')).toBeNull();
-    fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-details'));
-    expect(screen.getByText('Balance adjustment')).toBeTruthy();
-    expect(screen.getByText('$8.00')).toBeTruthy();
-    expect(screen.getByText('No additional payment')).toBeTruthy();
-    fireEvent.click(screen.getByText('Trip'));
-    expect(onOpenGroup).toHaveBeenCalledWith('group-1');
-    expect(screen.queryByTestId('delete-settlement-adjustment-t-1')).toBeNull();
   });
 
   it('lists cleared balances with the actual cash headline and no extra payment row', () => {
@@ -490,22 +455,15 @@ describe.each([{ isDark: false }, { isDark: true }])(
       expect(onDelete).not.toHaveBeenCalled();
     });
 
-    it('reads converted history with per-group entries and plain copy', () => {
+    it('reads cleared balances with per-group entries and plain copy', () => {
       renderActivity(
         item({
           operationId: 'op-history',
           projection: projection({
             operationId: 'op-history',
-            adjustments: [{
-              id: 't-history',
-              operationId: 'op-history',
-              groupId: 'group-1',
-              fromUserId: 'user-avee',
-              toUserId: 'user-you',
-              currency: 'USD',
-              signedGroupBalanceDelta: 8,
-              createdAt: t0,
-            }],
+            cancellations: [
+              { id: 'c-history', operationId: 'op-history', groupId: 'group-1', amount: 8, currency: 'USD', createdAt: t0 },
+            ],
           }),
           groupNames: { 'group-1': 'Test Group' },
         }),

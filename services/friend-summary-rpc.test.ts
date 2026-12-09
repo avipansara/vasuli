@@ -13,7 +13,6 @@ vi.mock('@/lib/supabase', () => ({
 // The mocked Supabase boundary must be registered before importing the service.
 // eslint-disable-next-line import/first
 import { friendSummaryService } from '@/services/friend-summary-service';
-import { projectFriendRelationship } from '@/services/friend-detail-service';
 import { createFriendDetailModule } from '@/services/friend-detail-module';
 import type { FriendExpenseWithSplit, FriendGroupBalanceSummary } from '@/services/friend-detail-service';
 
@@ -132,9 +131,17 @@ describe('Friends home read model', () => {
       amount: -467.5,
       direction: 'you_owe',
     }];
-    const relationship = projectFriendRelationship({ friend, expenses, activity: [], groupBalances });
+    const relationship = {
+      directBalance: 1449.12,
+      directCurrency: 'USD',
+      groupBalances,
+      activity: [],
+      totalsByCurrency: [{ currency: 'USD', amount: 981.62, direction: 'you_are_owed' as const }],
+      settleableTotal: { currency: 'USD', amount: 981.62, direction: 'you_are_owed' as const },
+    };
 
-    mocks.rpc.mockResolvedValueOnce({
+    // Home and the default Friend detail relationship read the same RPC.
+    mocks.rpc.mockResolvedValue({
       data: [
         {
           id: 'friend-2',
@@ -159,9 +166,6 @@ describe('Friends home read model', () => {
     const friendDetail = await createFriendDetailModule({
       readAdapter: {
         getDetail: async () => ({ friend, expenses, activity: [], groupBalances, relationship }),
-      },
-      groupBalanceAdapter: {
-        getSharedGroupBalances: async () => groupBalances,
       },
     }).getDetail('current-user', 'friend-2');
 

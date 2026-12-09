@@ -94,46 +94,6 @@ export function getRecurringDueDates({
   return dates;
 }
 
-interface MissedDueDatesBaseInput {
-  nextDueDate: LocalDate;
-  asOfDate: LocalDate;
-  cadence: RecurrenceCadence;
-  lastDueDate?: LocalDate;
-  paused?: boolean;
-}
-
-export type MissedDueDatesInput =
-  | (Omit<MissedDueDatesBaseInput, 'cadence'> & { cadence: 'weekly'; anchorDay?: number })
-  | (Omit<MissedDueDatesBaseInput, 'cadence'> & { cadence: 'monthly'; anchorDay: number });
-
-export interface MissedDueDates {
-  automatic: LocalDate[];
-  review: LocalDate[];
-}
-
-/** Splits missed dates into at most two automatic posts and later owner-review dates. */
-export function classifyMissedDueDates({
-  nextDueDate,
-  asOfDate,
-  cadence,
-  anchorDay,
-  lastDueDate,
-  paused = false,
-}: MissedDueDatesInput): MissedDueDates {
-  if (cadence === 'monthly' && anchorDay === undefined) {
-    throw new Error('Monthly catch-up requires its original anchor day');
-  }
-  if (paused) return { automatic: [], review: [] };
-  const missed = getRecurringDueDates({
-    firstDueDate: nextDueDate,
-    throughDate: asOfDate,
-    cadence,
-    anchorDay,
-    lastDueDate,
-  });
-  return { automatic: missed.slice(0, 2), review: missed.slice(2) };
-}
-
 export interface InitialPostingStateInput {
   dueDate: LocalDate;
   timeZone: string;
@@ -169,40 +129,4 @@ export function getInitialPostingState({
   if (local.date > dueDate) return 'due';
   if (local.date < dueDate) return 'future';
   return local.hour >= 9 ? 'due' : 'waiting';
-}
-
-interface ResumeDueDateBaseInput {
-  nextDueDate: LocalDate;
-  cadence: RecurrenceCadence;
-  lastDueDate?: LocalDate;
-  timeZone: string;
-  resumedAt: Date;
-}
-
-export type ResumeDueDateInput =
-  | (Omit<ResumeDueDateBaseInput, 'cadence'> & { cadence: 'weekly'; anchorDay?: number })
-  | (Omit<ResumeDueDateBaseInput, 'cadence'> & { cadence: 'monthly'; anchorDay: number });
-
-/** Finds the first date after a deliberate pause, without backfilling skipped dates. */
-export function getNextDueDateAfterResume({
-  nextDueDate,
-  cadence,
-  anchorDay,
-  lastDueDate,
-  timeZone,
-  resumedAt,
-}: ResumeDueDateInput): LocalDate | null {
-  const local = getLocalDateTimeParts(resumedAt, timeZone);
-  const resumedDate = local.date;
-  if (cadence === 'monthly' && anchorDay === undefined) {
-    throw new Error('Monthly resume requires its original anchor day');
-  }
-  const effectiveAnchorDay = anchorDay;
-  let candidate = nextDueDate;
-
-  while (candidate < resumedDate || (candidate === resumedDate && local.hour >= 9)) {
-    candidate = getNextRecurringDate(candidate, cadence, effectiveAnchorDay);
-  }
-  if (lastDueDate && candidate > lastDueDate) return null;
-  return candidate;
 }

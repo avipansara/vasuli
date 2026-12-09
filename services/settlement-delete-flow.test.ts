@@ -207,43 +207,14 @@ describe('loadSettlementDeleteConfirmationDetails', () => {
         currency: 'USD',
         direction: 'friend_paid_you',
       },
-      {
-        id: 'scope-transfer:t-1',
-        type: 'scope_transfer',
-        date: t0,
-        transferId: 't-1',
-        operationId: 'op-1',
-        groupId: 'group-1',
-        groupName: 'Trip',
-        amount: 8,
-        currency: 'USD',
-        fromUserId: friendId,
-        toUserId: currentUserId,
-        direction: 'you_paid_friend',
-      },
     ];
   }
 
   function clearingActivity(): FriendActivityItem[] {
-    return [
-      {
-        id: 'scope-transfer:t-1',
-        type: 'scope_transfer',
-        date: t0,
-        transferId: 't-1',
-        operationId: 'op-1',
-        groupId: 'group-1',
-        groupName: 'Trip',
-        amount: 8,
-        currency: 'USD',
-        fromUserId: friendId,
-        toUserId: currentUserId,
-        direction: 'you_paid_friend',
-      },
-    ];
+    return [];
   }
 
-  it('loads the original operation cash, never the clicked adjustment amount', async () => {
+  it('loads the original operation cash, never a cancellation amount', async () => {
     const getDetail = vi.fn(async () => detailWith({ activity: paymentActivity(), operations: [operationRecord()] }));
     const details = await loadSettlementDeleteConfirmationDetails({
       operationId: 'op-1',

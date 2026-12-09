@@ -264,8 +264,7 @@ async function main() {
   }
 
   // Group deletion goes through the development-only purge_e2e_groups fixture
-  // because settlement scope transfers and settlement operations restrict
-  // direct group deletes. The fixture only sees prefixed Groups where the
+  // because settlement operations restrict direct group deletes. The fixture only sees prefixed Groups where the
   // authenticated, allowlisted E2E actor is a member.
   const { data: deletedCount, error: purgeError } = await supabase.rpc('purge_e2e_groups', {
     group_prefix: GROUP_PREFIX,

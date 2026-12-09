@@ -58,7 +58,7 @@ export function FriendSettlementOperationActivity({
   const formattedCash = formatCurrency(cashAmount, currency);
 
   // ADR-0001: one activity per operation. A payment leads with the actual
-  // cash; a clearing never invents a cash amount from adjustments.
+  // cash; a clearing never invents a cash amount from cancellations.
   const title = isPayment
     ? item.direction === undefined
       ? `Settlement with ${firstName}`
@@ -78,21 +78,9 @@ export function FriendSettlementOperationActivity({
     : 'Undoes this balance clearing and linked balance adjustments after confirmation';
 
   const cancellations = projection.cancellations;
-  const hasDetails = projection.adjustments.length > 0 || cancellations.length > 0 || isDeleted;
+  const hasDetails = cancellations.length > 0 || isDeleted;
 
   const detailRows: SettlementDetailRow[] = [
-    ...projection.adjustments.map(adjustment => {
-      const groupName = item.groupNames?.[adjustment.groupId] ?? 'Shared group';
-      return {
-        id: adjustment.id,
-        title: groupName,
-        label: 'Balance adjustment',
-        note: 'No additional payment',
-        amount: formatCurrency(Math.abs(adjustment.signedGroupBalanceDelta), adjustment.currency),
-        onPressTitle: onOpenGroup ? () => onOpenGroup(adjustment.groupId) : undefined,
-        accessibilityTitleLabel: `Open ${groupName} group`,
-      };
-    }),
     ...cancellations.map(cancellation => {
       const groupName = item.groupNames?.[cancellation.groupId] ?? 'Shared group';
       return {

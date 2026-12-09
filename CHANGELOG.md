@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+- 2026-12-09 · Retire scope transfers: balances, settlement history, and reversal no longer read or write them. Requires the scope transfer removal migration; a later release drops the compatibility functions and table once older app versions age out.
+- 2026-12-09 · Delete older payments the same way as newer ones. Requires the legacy payment conversion migration.
+- 2026-12-09 · Group stats no longer add expenses in different currencies together. Total spent, per person, and top payers use one currency and note any expenses left out.
+- 2026-12-09 · Deleting a group or removing a member is faster and the outstanding-balance rule is now enforced by the server, so it can no longer be bypassed. Requires the group balance guards migration.
+- 2026-12-09 · Open friend details faster: the screen no longer downloads every shared group's full history to compute balances it already gets from the server.
+- 2026-12-09 · Group balances, the settled badge, and group stats show each currency separately instead of adding different currencies together, and update live when other members add expenses or payments.
+- 2026-12-09 · Group Settle Up shows only what each member owes you directly in the group, instead of their overall group balance when you have no shared expenses, and opens instantly from the group page.
+- 2026-12-09 · Removing a friend checks the full balance, including group balances, adjustments, and every currency, and explains which balance blocks removal.
+- 2026-12-06 · Load group details and render long group and friend activity histories faster.
 - Upgrade to Expo SDK 58, React Native 0.88, and React 19.3. Rebuild development clients and ship a new native binary before publishing updates; SDK 57 binaries cannot load this runtime.
 - Preserve input focus and friend-detail return navigation, and keep browser controls clear of device safe areas.
 - Remove routine production logs containing user and notification details.

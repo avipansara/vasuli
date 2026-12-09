@@ -1,4 +1,4 @@
-import { projectFriendRelationship, type FriendDetailData } from './friend-detail-service';
+import type { FriendDetailData } from './friend-detail-service';
 import {
   addExpenseToGroupReadModel,
   removeExpenseFromGroupReadModel,
@@ -124,18 +124,15 @@ function updateFriendDetail(
     paidByName: expense.paidBy === currentUserId ? 'You' : current.friend.name,
   };
 
-  const nextDetail = {
+  // Balances are not recomputed here: the relationship keeps its server totals
+  // until the friend detail invalidation after the save refetches them.
+  return {
     ...current,
     friend: {
       ...current.friend,
       balance: normalizeBalance(current.friend.balance + balanceDelta),
     },
     expenses: [expenseWithSplit, ...current.expenses.filter(item => item.id !== expense.id)],
-  };
-
-  return {
-    ...nextDetail,
-    relationship: projectFriendRelationship(nextDetail),
   };
 }
 

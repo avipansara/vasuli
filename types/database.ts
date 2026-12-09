@@ -127,8 +127,6 @@ export interface ExpenseSplit {
 export interface Settlement {
   id: string;
   operationId?: string;
-  /** Source transfer ID for a historical backfill row; it is projection-neutral cash. */
-  backfilledTransferId?: string;
   groupId?: string;
   fromUserId: string;
   toUserId: string;
@@ -136,27 +134,6 @@ export interface Settlement {
   currency: string;
   date: number;
   notes?: string;
-  createdAt: number;
-}
-
-/**
- * A non-cash reclassification between the Group and direct ledgers.
- *
- * signedGroupBalanceDelta is the change to the transfer from-user's Group
- * balance (ticket 09 shared orientation, matching the backfill conversion
- * and every balance reader). The direct-ledger projection applies the
- * inverse change so the relationship total remains unchanged.
- */
-export interface SettlementScopeTransfer {
-  id: string;
-  operationId: string;
-  groupId: string;
-  fromUserId: string;
-  toUserId: string;
-  currency: string;
-  signedGroupBalanceDelta: number;
-  note?: string;
-  isReversal?: boolean;
   createdAt: number;
 }
 

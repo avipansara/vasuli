@@ -1,11 +1,9 @@
 import { supabase } from '@/lib/supabase';
 import type { SettlementCancellation } from '@/types/database';
 
-// Task 4 cancellation read surface. The row shape mirrors
-// `SettlementScopeTransfer` minus participants and signed delta: a
-// cancellation names the cleared scope, amount, and immutable signed effect. This is an alias
-// for the canonical `SettlementCancellation` type in `types/database.ts`
-// (Task 5 unification); the name is kept for existing import sites.
+// Task 4 cancellation read surface. A cancellation names the cleared scope,
+// amount, and immutable signed effect. This is an alias for the
+// canonical `SettlementCancellation` type in `types/database.ts` (Task 5 unification); the name is kept for existing import sites.
 export type SettlementCancellationRecord = SettlementCancellation;
 
 type CancellationRpcRow = {

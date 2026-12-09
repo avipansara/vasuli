@@ -13,7 +13,6 @@
 export const ANALYTICS_EVENT_NAMES = [
   'account created',
   'group created',
-  'group joined',
   'invite sent',
   'invite accepted',
   'expense started',
@@ -58,10 +57,6 @@ export interface AnalyticsBaseProperties {
 export type AnalyticsEventPropertiesMap = {
   'account created': Pick<AnalyticsBaseProperties, 'platform' | 'app_version'>;
   'group created': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  >;
-  'group joined': Pick<
     AnalyticsBaseProperties,
     'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
   >;
@@ -136,7 +131,6 @@ export type AnalyticsEvent<N extends AnalyticsEventName = AnalyticsEventName> = 
 const EVENT_PROPERTY_ALLOWLIST: Record<AnalyticsEventName, readonly string[]> = {
   'account created': ['platform', 'app_version'],
   'group created': ['platform', 'app_version', 'group_key', 'group_size_bucket'],
-  'group joined': ['platform', 'app_version', 'group_key', 'group_size_bucket'],
   'invite sent': ['platform', 'app_version', 'group_key', 'invite_type'],
   'invite accepted': ['platform', 'app_version', 'group_key', 'invite_type'],
   'expense started': [
@@ -218,7 +212,6 @@ export const RELEASE_CONTEXT_KEYS = [
 export const WEEKLY_ACTIVE_EVENTS: readonly AnalyticsEventName[] = [
   'account created',
   'group created',
-  'group joined',
   'invite sent',
   'invite accepted',
   'expense created',
