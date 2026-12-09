@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { calculateGroupBalances } from '@/services/group-balance';
 import { projectFriendRelationship } from '@/services/friend-detail-service';
 import { applyCancellationToGroupReadModel, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
 import {
@@ -75,34 +74,6 @@ const decoyMembers: GroupMember[] = [
 ];
 
 describe('cancellation parity (decoy fixture, no transfer row)', () => {
-  it('reads the decoy plus cancellation as settled in calculateGroupBalances', () => {
-    const balances = calculateGroupBalances(decoyExpenses, decoySplits, decoyCash, [], [decoyCancellation]);
-
-    expect(balances.get(currentUserId)).toBe(0);
-    expect(balances.get(friendId)).toBe(0);
-  });
-
-  it('scopes the cancellation to the operation pair so other members never change', () => {
-    const otherExpense: Expense = {
-      id: 'other-expense', groupId, description: 'Other', amount: 60, currency: 'USD',
-      paidBy: otherId, date: 3, createdAt: 3, updatedAt: 3,
-    };
-    const balances = calculateGroupBalances(
-      [...decoyExpenses, otherExpense],
-      [
-        ...decoySplits,
-        { id: 'split-other-other', expenseId: 'other-expense', userId: otherId, amount: 30, splitType: 'equal' },
-        { id: 'split-other-friend', expenseId: 'other-expense', userId: friendId, amount: 30, splitType: 'equal' },
-      ],
-      decoyCash,
-      [],
-      [decoyCancellation],
-      () => [currentUserId, friendId],
-    );
-
-    expect(balances.get(currentUserId)).toBe(0);
-    expect(balances.get(otherId)).toBe(30);
-  });
 
   it('reads the decoy plus cancellation as settled in friend-detail projection', () => {
     const relationship = projectFriendRelationship({
@@ -170,38 +141,9 @@ describe('cancellation parity (decoy fixture, no transfer row)', () => {
     ]);
     expect(relationship.zeroNetCurrency).toBe('USD');
   });
-
 });
 
 describe('cancellation reversal netting', () => {
-  it('negates when a reversal mirrors the original in calculateGroupBalances', () => {
-    const balances = calculateGroupBalances(
-      [
-        { id: 'dinner', groupId, description: 'Dinner', amount: 31, currency: 'USD', paidBy: currentUserId, date: 1, createdAt: 1, updatedAt: 1 },
-        { id: 'taxi', groupId, description: 'Taxi', amount: 10, currency: 'USD', paidBy: currentUserId, date: 2, createdAt: 2, updatedAt: 2 },
-      ],
-      [
-        { id: 'split-dinner-current', expenseId: 'dinner', userId: currentUserId, amount: 15.5, splitType: 'equal' },
-        { id: 'split-dinner-friend', expenseId: 'dinner', userId: friendId, amount: 15.5, splitType: 'equal' },
-        { id: 'split-taxi-current', expenseId: 'taxi', userId: currentUserId, amount: 5, splitType: 'equal' },
-        { id: 'split-taxi-friend', expenseId: 'taxi', userId: friendId, amount: 5, splitType: 'equal' },
-      ],
-      [
-        {
-          id: 'group-cash', groupId, fromUserId: friendId, toUserId: currentUserId,
-          amount: 36, currency: 'USD', date: 4, createdAt: 4,
-        },
-      ],
-      [],
-      [
-        cancellation({ id: 'cancellation-orig' }),
-        cancellation({ id: 'cancellation-rev', isReversal: true, createdAt: 6 }),
-      ],
-    );
-
-    expect(balances.get(currentUserId)).toBe(-15.5);
-    expect(balances.get(friendId)).toBe(15.5);
-  });
 
   it('negates reversals in the friend-detail netting', () => {
     const relationship = projectFriendRelationship({
@@ -269,60 +211,6 @@ describe('cancellation operation projection', () => {
     expect(projection.reversalCancellations.map(row => row.id)).toEqual(['cancellation-rev']);
     expect(projection.isDeleted).toBe(true);
   });
-});
-
-describe('cancellation row-carried operation pair (fix round 1)', () => {
-  const otherExpense: Expense = {
-    id: 'other-expense', groupId, description: 'Other', amount: 60, currency: 'USD',
-    paidBy: otherId, date: 3, createdAt: 3, updatedAt: 3,
-  };
-  const otherSplits: ExpenseSplit[] = [
-    ...decoySplits,
-    { id: 'split-other-other', expenseId: 'other-expense', userId: otherId, amount: 30, splitType: 'equal' },
-    { id: 'split-other-friend', expenseId: 'other-expense', userId: friendId, amount: 30, splitType: 'equal' },
-  ];
-  // Pre-cancellation ledger: current 20.5 - 36 = -15.5, friend -50.5 + 36 =
-  // -14.5, other 30.
-  const pairedCancellation = cancellation({
-    id: 'cancellation-paired',
-    actorUserId: currentUserId,
-    friendUserId: friendId,
-  });
-
-  it('scopes a row-carried pair with no resolver so other members never change', () => {
-    const balances = calculateGroupBalances(
-      [...decoyExpenses, otherExpense],
-      otherSplits,
-      decoyCash,
-      [],
-      [pairedCancellation],
-    );
-
-    expect(balances.get(currentUserId)).toBe(0);
-    expect(balances.get(friendId)).toBe(0);
-    expect(balances.get(otherId)).toBe(30);
-  });
-
-  it('keeps the unscoped fallback for legacy rows without pair attribution', () => {
-    const balances = calculateGroupBalances(
-      [...decoyExpenses, otherExpense],
-      otherSplits,
-      decoyCash,
-      [],
-      [
-        cancellation({ id: 'cancellation-paired-10', amount: 10, actorUserId: currentUserId, friendUserId: friendId }),
-        cancellation({ id: 'cancellation-legacy', amount: 2 }),
-      ],
-    );
-
-    // Paired 10 moves only current/friend (-15.5 -> -5.5, -14.5 -> -4.5);
-    // the unattributed 2 still applies to every balance (documented
-    // single-pair fallback).
-    expect(balances.get(currentUserId)).toBe(-3.5);
-    expect(balances.get(friendId)).toBe(-2.5);
-    expect(balances.get(otherId)).toBe(28);
-  });
-
 });
 
 describe('cancellation group cache projection', () => {

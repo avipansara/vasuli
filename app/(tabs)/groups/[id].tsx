@@ -750,7 +750,7 @@ export default function GroupDetailScreen() {
       return;
     }
 
-    if (memberBalances.get(member.userId)?.settled === false) {
+    if (memberBalances.get(member.userId)?.hasOpenPairs) {
       Alert.alert(
         'Settle Balance First',
         `${member.user?.name || 'This member'} has an outstanding group balance. Record the settlement before removing them.`,

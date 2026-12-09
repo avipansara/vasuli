@@ -114,7 +114,7 @@ describe('getMemberGroupBalances', () => {
   it('settles members with no pair activity', () => {
     const balances = getMemberGroupBalances({ pairTotals: [], memberUserIds: members, preferredCurrency: 'USD' });
 
-    expect(balances.get('casey')).toMatchObject({ amount: 0, currency: 'USD', settled: true });
+    expect(balances.get('casey')).toMatchObject({ amount: 0, currency: 'USD', settled: true, hasOpenPairs: false });
     expect(areMemberGroupBalancesSettled(balances)).toBe(true);
   });
 
@@ -130,13 +130,26 @@ describe('getMemberGroupBalances', () => {
     expect(areMemberGroupBalancesSettled(balances)).toBe(false);
   });
 
-  it('nets circular debts to zero without float drift', () => {
+  it('nets circular debts to zero without float drift but keeps the open pairs', () => {
     const balances = getMemberGroupBalances({
       pairTotals: [total('alex', 'blair', 0.1), total('blair', 'casey', 0.1), total('casey', 'alex', 0.1)],
       memberUserIds: members,
       preferredCurrency: 'USD',
     });
 
+    expect(balances.get('alex')).toMatchObject({ amount: 0, settled: true, hasOpenPairs: true });
+    // The server blocks group delete and member removal while any pair is open.
+    expect(areMemberGroupBalancesSettled(balances)).toBe(false);
+  });
+
+  it('clears open pairs once every pair is settled', () => {
+    const balances = getMemberGroupBalances({
+      pairTotals: [total('alex', 'blair', 0), total('alex', 'casey', 0.004)],
+      memberUserIds: members,
+      preferredCurrency: 'USD',
+    });
+
+    expect(balances.get('alex')).toMatchObject({ settled: true, hasOpenPairs: false });
     expect(areMemberGroupBalancesSettled(balances)).toBe(true);
   });
 });

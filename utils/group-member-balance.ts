@@ -49,8 +49,15 @@ export type MemberGroupBalance = {
   /** Display entry: the preferred currency when outstanding there, else the first outstanding currency. */
   amount: number;
   currency: string;
-  /** True only when every currency is settled. */
+  /** True only when every currency nets to zero. */
   settled: boolean;
+  /**
+   * True when any pair involving the member is still outstanding in any
+   * currency. A member can net to zero (owed by one member, owing another)
+   * and still have open pairs; the server's delete-group and remove-member
+   * guards use this pair rule, so gate those actions on it.
+   */
+  hasOpenPairs: boolean;
 };
 
 /**
@@ -68,6 +75,7 @@ export function getMemberGroupBalances(input: {
   const centsByMember = new Map<string, Map<string, number>>(
     input.memberUserIds.map(userId => [userId, new Map<string, number>()]),
   );
+  const membersWithOpenPairs = new Set<string>();
   const add = (userId: string, currency: string, cents: number) => {
     const byCurrency = centsByMember.get(userId) ?? new Map<string, number>();
     byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + cents);
@@ -78,6 +86,8 @@ export function getMemberGroupBalances(input: {
     // user_a perspective: positive means user_b owes user_a.
     const cents = Math.round(total.groupAmount * 100);
     if (cents === 0) continue;
+    membersWithOpenPairs.add(total.userA);
+    membersWithOpenPairs.add(total.userB);
     add(total.userA, total.currency, cents);
     add(total.userB, total.currency, -cents);
   }
@@ -96,14 +106,16 @@ export function getMemberGroupBalances(input: {
       amount: byCurrency.get(currency) ?? 0,
       currency,
       settled: byCurrency.size === 0,
+      hasOpenPairs: membersWithOpenPairs.has(userId),
     });
   }
   return balances;
 }
 
+/** Every pair in every currency is settled: the server's delete-group rule. */
 export function areMemberGroupBalancesSettled(balances: ReadonlyMap<string, MemberGroupBalance>): boolean {
   for (const balance of balances.values()) {
-    if (!balance.settled) return false;
+    if (!balance.settled || balance.hasOpenPairs) return false;
   }
   return true;
 }

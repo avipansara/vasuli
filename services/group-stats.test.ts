@@ -9,6 +9,7 @@ function balances(entries: [string, number][]): Map<string, MemberGroupBalance> 
     amount,
     currency: 'USD',
     settled: amount === 0,
+    hasOpenPairs: amount !== 0,
   }]));
 }
 
@@ -67,8 +68,8 @@ describe('calculateGroupStats', () => {
 
   it('never adds outstanding amounts across currencies', () => {
     const stats = calculateGroupStats(detail(), new Map([
-      ['user-a', { byCurrency: new Map([['USD', 20], ['INR', 500]]), amount: 20, currency: 'USD', settled: false }],
-      ['user-b', { byCurrency: new Map([['USD', -20], ['INR', -500]]), amount: -20, currency: 'USD', settled: false }],
+      ['user-a', { byCurrency: new Map([['USD', 20], ['INR', 500]]), amount: 20, currency: 'USD', settled: false, hasOpenPairs: true }],
+      ['user-b', { byCurrency: new Map([['USD', -20], ['INR', -500]]), amount: -20, currency: 'USD', settled: false, hasOpenPairs: true }],
     ]), 'USD');
 
     expect(stats.totalOutstanding).toBe(20);

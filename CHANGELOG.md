@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-09 · Deleting a group or removing a member is faster and the outstanding-balance rule is now enforced by the server, so it can no longer be bypassed. Requires the group balance guards migration.
 - 2026-12-09 · Open friend details faster: the screen no longer downloads every shared group's full history to compute balances it already gets from the server.
 - 2026-12-09 · Group balances, the settled badge, and group stats show each currency separately instead of adding different currencies together, and update live when other members add expenses or payments.
 - 2026-12-09 · Group Settle Up shows only what each member owes you directly in the group, instead of their overall group balance when you have no shared expenses, and opens instantly from the group page.

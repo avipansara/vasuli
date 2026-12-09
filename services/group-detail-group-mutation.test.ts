@@ -8,6 +8,7 @@ function memberBalance(amount: number): MemberGroupBalance {
     amount,
     currency: 'USD',
     settled: amount === 0,
+    hasOpenPairs: amount !== 0,
   };
 }
 

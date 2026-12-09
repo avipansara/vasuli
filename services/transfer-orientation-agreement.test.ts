@@ -1,91 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { calculateGroupBalances } from '@/services/group-balance';
 
-// Ticket 09: server transfer-orientation agreement.
-//
-// The dev-proven shape: reviewer paid two group expenses ($31 + $10, even
-// splits), one group cash payment friend -> reviewer ($36), one
-// from-user-oriented transfer row (delta -15.50, from friend -> reviewer),
-// all in one group. The group ledger engine below is the client side of the
-// agreement: participant-symmetric application (from += delta,
-// to -= delta) reads reviewer 0 / friend 0. The server side of the same
-// agreement is proven by
-// supabase/tests/settlement_transfer_orientation_regressions.sql, which
-// asserts the identical shape through get_friend_home_relationships,
-// get_groups_home_summaries, and get_group_pair_totals (0/0, not -31),
-// reversal neutrality, and simulated-backfill parity.
-
-const reviewerId = 't09-reviewer';
-const friendId = 't09-friend';
-
-function decoyTransfer() {
-  return {
-    id: 'transfer-decoy',
-    operationId: 'operation-decoy',
-    groupId: 'group-decoy',
-    fromUserId: friendId,
-    toUserId: reviewerId,
-    currency: 'USD',
-    signedGroupBalanceDelta: -15.5,
-    createdAt: 3,
-  };
-}
+// Ticket 09: server transfer-orientation agreement. Transfer rows are
+// from-user oriented; the server side is proven by
+// supabase/tests/settlement_transfer_orientation_regressions.sql. These
+// checks keep the client types and the migration anchored to that shape.
 
 describe('transfer orientation agreement (ticket 09)', () => {
-  it('reads the from-user-oriented decoy row as settled for both parties', () => {
-    const balances = calculateGroupBalances(
-      [
-        { id: 'dinner', groupId: 'group-decoy', description: 'Dinner', amount: 31, currency: 'USD', paidBy: reviewerId, date: 1, createdAt: 1, updatedAt: 1 },
-        { id: 'taxi', groupId: 'group-decoy', description: 'Taxi', amount: 10, currency: 'USD', paidBy: reviewerId, date: 2, createdAt: 2, updatedAt: 2 },
-      ],
-      [
-        { id: 'split-dinner-reviewer', expenseId: 'dinner', userId: reviewerId, amount: 15.5, splitType: 'equal' },
-        { id: 'split-dinner-friend', expenseId: 'dinner', userId: friendId, amount: 15.5, splitType: 'equal' },
-        { id: 'split-taxi-reviewer', expenseId: 'taxi', userId: reviewerId, amount: 5, splitType: 'equal' },
-        { id: 'split-taxi-friend', expenseId: 'taxi', userId: friendId, amount: 5, splitType: 'equal' },
-      ],
-      [
-        {
-          id: 'group-cash',
-          groupId: 'group-decoy',
-          fromUserId: friendId,
-          toUserId: reviewerId,
-          amount: 36,
-          currency: 'USD',
-          date: 4,
-          createdAt: 4,
-        },
-      ],
-      [decoyTransfer()],
-    );
-
-    expect(balances.get(reviewerId)).toBe(0);
-    expect(balances.get(friendId)).toBe(0);
-  });
-
-  it('keeps a transfer-free pair exactly where it is', () => {
-    const balances = calculateGroupBalances(
-      [
-        { id: 'control', groupId: 'group-decoy', description: 'Control', amount: 20, currency: 'USD', paidBy: reviewerId, date: 1, createdAt: 1, updatedAt: 1 },
-      ],
-      [
-        { id: 'split-control-reviewer', expenseId: 'control', userId: reviewerId, amount: 10, splitType: 'equal' },
-        { id: 'split-control-third', expenseId: 'control', userId: 't09-third', amount: 10, splitType: 'equal' },
-      ],
-      [],
-      [],
-    );
-
-    expect(balances.get(reviewerId)).toBe(10);
-    expect(balances.get('t09-third')).toBe(-10);
-  });
-
-  it('documents the shared from-user orientation in the group balance engine', () => {
-    const groupBalance = readFileSync(
-      new URL('./group-balance.ts', import.meta.url),
-      'utf8',
-    );
+  it('documents the shared from-user orientation in the transfer type and settlement service', () => {
     const transferType = readFileSync(
       new URL('../types/database.ts', import.meta.url),
       'utf8',
@@ -95,7 +17,7 @@ describe('transfer orientation agreement (ticket 09)', () => {
       'utf8',
     );
 
-    for (const source of [groupBalance, transferType, settlementService]) {
+    for (const source of [transferType, settlementService]) {
       expect(source).toContain('signedGroupBalanceDelta is the change to the transfer');
       expect(source).not.toContain("change to the transfer actor's group");
       expect(source).not.toContain('Change to the current user');
