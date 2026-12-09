@@ -17,17 +17,48 @@ function runSimctl(args, options = {}) {
   return result.stdout;
 }
 
-function findSimulator(simctlJson, name = SIMULATOR_NAME) {
+function parseVersion(text) {
+  return (text.match(/\d+/g) ?? []).map(Number);
+}
+
+function compareVersions(a, b) {
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+// Runner images ship several iOS runtimes, and the device order in the simctl
+// JSON is not stable. Prefer a booted device, then the newest iOS runtime the
+// active Xcode SDK supports, so xcodebuild can always target the simulator.
+function findSimulator(simctlJson, name = SIMULATOR_NAME, sdkVersion = null) {
   const runtimes = JSON.parse(simctlJson).devices ?? {};
-  const matches = Object.values(runtimes)
-    .flat()
-    .filter(device => device.name === name && device.isAvailable !== false);
+  const maxVersion = sdkVersion ? parseVersion(sdkVersion) : null;
+  const matches = Object.entries(runtimes)
+    .map(([runtime, devices]) => ({
+      version: parseVersion(runtime.match(/iOS-([\d-]+)$/)?.[1] ?? ''),
+      devices: devices.filter(device => device.name === name && device.isAvailable !== false),
+    }))
+    .filter(entry => entry.version.length > 0 && entry.devices.length > 0)
+    .filter(entry => !maxVersion || compareVersions(entry.version, maxVersion) <= 0)
+    .sort((a, b) => compareVersions(b.version, a.version))
+    .flatMap(entry => entry.devices);
 
   return matches.find(device => device.state === 'Booted') ?? matches[0];
 }
 
+function readSimulatorSdkVersion() {
+  const result = spawnSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version'], { encoding: 'utf8' });
+  return result.status === 0 ? result.stdout.trim() || null : null;
+}
+
 function prepareSimulator({ githubEnv = process.env.GITHUB_ENV } = {}) {
-  const simulator = findSimulator(runSimctl(['list', 'devices', 'available', '-j']));
+  const simulator = findSimulator(
+    runSimctl(['list', 'devices', 'available', '-j']),
+    SIMULATOR_NAME,
+    readSimulatorSdkVersion(),
+  );
   if (!simulator) {
     throw new Error(`No available ${SIMULATOR_NAME} simulator was found.`);
   }
@@ -41,7 +72,7 @@ function prepareSimulator({ githubEnv = process.env.GITHUB_ENV } = {}) {
   });
 
   if (githubEnv) {
-    appendFileSync(githubEnv, `DETOX_DEVICE_UDID=${simulator.udid}\nE2E_IOS_DEVICE=${simulator.udid}\n`);
+    appendFileSync(githubEnv, `E2E_IOS_DEVICE=${simulator.udid}\n`);
   }
 
   process.stdout.write(`[e2e-simulator] ${SIMULATOR_NAME} ${simulator.udid} is booted and ready.\n`);

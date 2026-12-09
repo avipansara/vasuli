@@ -1,6 +1,6 @@
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
-import { fixtures, friendCard, openSignedInApp, openTab, replaceText } from './helpers';
+import { fixtures, friendCard, openSignedInApp, openTab, replaceText, tapUntilVisible } from './helpers';
 
 const testKey = 'tester-army-direct-expense';
 
@@ -17,12 +17,10 @@ test('a friend expense appears on both the friend and Activity screens', async (
         await settledAccordion.tap();
       }
     }
-    await friend.tap();
-    await expect(screen.getByLabel('Activity filter')).toBeVisible();
+    await tapUntilVisible(screen, friend, screen.getByRole('button', 'Updates'));
 
     const description = `TesterArmy direct ${process.env.E2E_RUN_ID} ${Date.now()}`;
-    await screen.getByLabel('Add expense').tap();
-    await expect(screen.getByTestId('expense-amount-input')).toBeVisible();
+    await tapUntilVisible(screen, screen.getByLabel('Add expense'), screen.getByTestId('expense-amount-input'));
     await screen.getByTestId('expense-amount-input').tap();
     await screen.getByTestId('expense-amount-input').pressSequentially('18.00');
     await screen.scrollUntilVisible(screen.getByTestId('expense-description-input'));

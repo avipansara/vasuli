@@ -26,6 +26,36 @@ export async function dismissNotificationPrompt(screen: Screen) {
   }
 }
 
+type Locator = ReturnType<Screen['getByTestId']>;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Taps `target` until `expected` shows. The notification sheet can open a
+ * moment after sign-in, and while it or its dimming overlay is up it swallows
+ * taps, so dismiss it before every attempt. Each tap gets a few seconds to
+ * land before the next one, so a retry never hits the incoming screen while
+ * its transition is still running.
+ */
+export async function tapUntilVisible(screen: Screen, target: Locator, expected: Locator, timeout = 20_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    await dismissNotificationPrompt(screen);
+    if (await expected.isVisible()) return;
+    if (await target.isVisible()) {
+      await target.tap();
+      const settleBy = Math.min(Date.now() + 5_000, deadline);
+      while (Date.now() < settleBy) {
+        if (await expected.isVisible()) return;
+        await sleep(500);
+      }
+    } else {
+      await sleep(500);
+    }
+  }
+  await expect(expected).toBeVisible();
+}
+
 export async function openSignedInApp(
   app: { open(): Promise<void> },
   screen: Screen,

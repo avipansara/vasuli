@@ -24,8 +24,7 @@ through Git; coordinate another way when a collaborator needs them.
   shared-worktree implementation tasks from dispatching writers concurrently;
   acquire it with an atomic create that fails if the file already exists
 - Performance efforts store a summarized `report.json` and raw run evidence
-  under `.scratch/<feature-slug>/results/`. The E2E workflows write CI timing to
-  `.scratch/detox-e2e-performance/measurements/` despite the legacy name
+  under `.scratch/<feature-slug>/results/`
 - Comments and conversation history append under a `## Comments` heading
 
 ## When a skill says "publish to the issue tracker"

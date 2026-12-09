@@ -743,8 +743,6 @@ DECLARE
   v_expense_ids uuid[];
   v_operation_ids uuid[];
   v_ui_operation_ids uuid[];
-  v_legacy_settlement_ids uuid[];
-  v_legacy_activity_ids uuid[];
   v_payment_intent_ids uuid[];
   v_recurring_rule_ids uuid[];
   v_recurring_expense_ids uuid[];
@@ -806,52 +804,6 @@ BEGIN
       )
   );
   v_operation_ids := v_operation_ids || v_ui_operation_ids;
-
-  -- The legacy group-settle UI writes a direct settlement without the newer
-  -- operation/group/commitment links. Its only fixture-owned link is the
-  -- settlement_created Activity, so discover exactly those rows before the
-  -- fixture Group is removed (activities.group_id would otherwise be nulled).
-  SELECT coalesce(array_agg(DISTINCT settlement.id), '{}'),
-         coalesce(array_agg(DISTINCT activity.id), '{}')
-    INTO v_legacy_settlement_ids, v_legacy_activity_ids
-  FROM public.e2e_fixture_runs run
-  JOIN public.groups fixture_group
-    ON fixture_group.id = run.group_id
-  JOIN public.activities activity
-    ON (
-      activity.group_id = run.group_id
-      OR activity.group_name = fixture_group.name
-    )
-   AND activity.type = 'settlement_created'
-  JOIN public.settlements settlement
-    ON settlement.id = activity.target_id
-  WHERE run.actor_user_id = v_actor_id
-    AND run.run_id = p_run_id
-    AND (p_worker_id IS NULL OR run.worker_id = p_worker_id)
-    AND (p_test_key IS NULL OR run.test_key = p_test_key)
-    AND (
-      settlement.group_id = run.group_id
-      OR settlement.group_id IS NULL
-    )
-    AND settlement.operation_id IS NULL
-    AND settlement.commitment_id IS NULL
-    AND (
-      (settlement.from_user_id = run.actor_user_id
-       AND settlement.to_user_id = run.friend_user_id)
-      OR (settlement.from_user_id = run.friend_user_id
-          AND settlement.to_user_id = run.actor_user_id)
-    );
-
-  -- Activities do not own their target settlement, so remove the activity
-  -- first and then the legacy settlement while the fixture pair is known.
-  IF coalesce(array_length(v_legacy_activity_ids, 1), 0) > 0 THEN
-    DELETE FROM public.activities
-    WHERE id = ANY(v_legacy_activity_ids);
-  END IF;
-  IF coalesce(array_length(v_legacy_settlement_ids, 1), 0) > 0 THEN
-    DELETE FROM public.settlements
-    WHERE id = ANY(v_legacy_settlement_ids);
-  END IF;
 
   IF coalesce(array_length(v_operation_ids, 1), 0) > 0 THEN
     SELECT coalesce(array_agg(operation.payment_intent_id), '{}')
@@ -1723,8 +1675,6 @@ DECLARE
   v_expense_ids uuid[];
   v_operation_ids uuid[];
   v_ui_operation_ids uuid[];
-  v_legacy_settlement_ids uuid[];
-  v_legacy_activity_ids uuid[];
   v_payment_intent_ids uuid[];
   v_recurring_rule_ids uuid[];
   v_recurring_expense_ids uuid[];
@@ -1786,52 +1736,6 @@ BEGIN
       )
   );
   v_operation_ids := v_operation_ids || v_ui_operation_ids;
-
-  -- The legacy group-settle UI writes a direct settlement without the newer
-  -- operation/group/commitment links. Its only fixture-owned link is the
-  -- settlement_created Activity, so discover exactly those rows before the
-  -- fixture Group is removed (activities.group_id would otherwise be nulled).
-  SELECT coalesce(array_agg(DISTINCT settlement.id), '{}'),
-         coalesce(array_agg(DISTINCT activity.id), '{}')
-    INTO v_legacy_settlement_ids, v_legacy_activity_ids
-  FROM public.e2e_fixture_runs run
-  JOIN public.groups fixture_group
-    ON fixture_group.id = run.group_id
-  JOIN public.activities activity
-    ON (
-      activity.group_id = run.group_id
-      OR activity.group_name = fixture_group.name
-    )
-   AND activity.type = 'settlement_created'
-  JOIN public.settlements settlement
-    ON settlement.id = activity.target_id
-  WHERE run.actor_user_id = v_actor_id
-    AND run.run_id = p_run_id
-    AND (p_worker_id IS NULL OR run.worker_id = p_worker_id)
-    AND (p_test_key IS NULL OR run.test_key = p_test_key)
-    AND (
-      settlement.group_id = run.group_id
-      OR settlement.group_id IS NULL
-    )
-    AND settlement.operation_id IS NULL
-    AND settlement.commitment_id IS NULL
-    AND (
-      (settlement.from_user_id = run.actor_user_id
-       AND settlement.to_user_id = run.friend_user_id)
-      OR (settlement.from_user_id = run.friend_user_id
-          AND settlement.to_user_id = run.actor_user_id)
-    );
-
-  -- Activities do not own their target settlement, so remove the activity
-  -- first and then the legacy settlement while the fixture pair is known.
-  IF coalesce(array_length(v_legacy_activity_ids, 1), 0) > 0 THEN
-    DELETE FROM public.activities
-    WHERE id = ANY(v_legacy_activity_ids);
-  END IF;
-  IF coalesce(array_length(v_legacy_settlement_ids, 1), 0) > 0 THEN
-    DELETE FROM public.settlements
-    WHERE id = ANY(v_legacy_settlement_ids);
-  END IF;
 
   IF coalesce(array_length(v_operation_ids, 1), 0) > 0 THEN
     SELECT coalesce(array_agg(operation.payment_intent_id), '{}')
@@ -2102,7 +2006,7 @@ REVOKE EXECUTE ON FUNCTION public.purge_e2e_groups(text) FROM PUBLIC, anon, serv
 GRANT EXECUTE ON FUNCTION public.purge_e2e_groups(text) TO authenticated;
 -- END inlined supabase/fixtures/e2e-purge-groups.sql
 
-SELECT plan(88);
+SELECT plan(85);
 
 CREATE TEMP TABLE fixture_test_users (
   auth_id uuid PRIMARY KEY,
@@ -2452,8 +2356,6 @@ DECLARE
   v_group_id uuid := ((SELECT payload->>'groupId' FROM fixture_results WHERE key = 'run-a-first'))::uuid;
   v_group_name text;
   v_operation_id uuid;
-  v_legacy_settlement_id uuid;
-  v_legacy_activity_id uuid;
 BEGIN
   SELECT name INTO v_group_name FROM public.groups WHERE id = v_group_id;
 
@@ -2486,47 +2388,7 @@ BEGIN
   UPDATE fixture_results
   SET payload = payload || jsonb_build_object('uiOperationId', v_operation_id)
   WHERE key = 'run-a-first';
-
-  -- Model the legacy Group-settle path: the settlement has no modern
-  -- operation/commitment links, while its group and activity retain the
-  -- fixture Group and settlement target used by run-scoped cleanup.
-  INSERT INTO public.settlements (
-    group_id, from_user_id, to_user_id, amount, currency, date, notes
-  )
-  VALUES (
-    v_group_id, v_friend_id, v_actor_id, 12.00, 'USD', now(), 'legacy UI fixture settlement'
-  )
-  RETURNING id INTO v_legacy_settlement_id;
-
-  INSERT INTO public.activities (
-    type, user_id, user_name, target_id, group_id, group_name, description, amount
-  )
-  VALUES (
-    'settlement_created', v_actor_id, 'Fixture Actor', v_legacy_settlement_id,
-    v_group_id, v_group_name, 'Legacy UI settlement', 12.00
-  )
-  RETURNING id INTO v_legacy_activity_id;
-
-  UPDATE fixture_results
-  SET payload = payload || jsonb_build_object(
-    'legacySettlementId', v_legacy_settlement_id,
-    'legacyActivityId', v_legacy_activity_id
-  )
-  WHERE key = 'run-a-first';
 END $$;
-SELECT is(
-  (SELECT activity.group_id = fixture_group.id
-      AND activity.group_name = fixture_group.name
-      AND settlement.group_id = fixture_group.id
-   FROM public.activities activity
-   JOIN public.e2e_fixture_runs run
-     ON run.run_id = 'run-a' AND run.test_key = 'guards'
-   JOIN public.groups fixture_group ON fixture_group.id = run.group_id
-   JOIN public.settlements settlement ON settlement.id = activity.target_id
-   WHERE activity.id = ((SELECT payload->>'legacyActivityId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
-  true,
-  'legacy settlement and activity retain the exact fixture Group before deletion'
-);
 SELECT is(
   (SELECT settlement_operation_id IS NULL
    FROM public.e2e_fixture_runs
@@ -2667,18 +2529,6 @@ SELECT is(
    WHERE operation_id = ((SELECT payload->>'uiOperationId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
   0,
   'cleanup removes UI-style settlement allocations before deleting the group'
-);
-SELECT is(
-  (SELECT count(*)::integer FROM public.activities
-   WHERE id = ((SELECT payload->>'legacyActivityId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
-  0,
-  'cleanup removes the legacy settlement activity before deleting the fixture group'
-);
-SELECT is(
-  (SELECT count(*)::integer FROM public.settlements
-   WHERE id = ((SELECT payload->>'legacySettlementId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
-  0,
-  'cleanup removes the legacy settlement discovered through its fixture activity'
 );
 SELECT is((SELECT count(*)::integer FROM public.e2e_fixture_runs WHERE run_id = 'run-b'), 1, 'cleanup leaves the other run metadata intact');
 SELECT is((SELECT count(*)::integer FROM public.groups WHERE name LIKE 'Detox Group run-b%'), 1, 'cleanup leaves the other run group intact');

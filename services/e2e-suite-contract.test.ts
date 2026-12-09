@@ -22,11 +22,11 @@ describe('E2E workflow contract', () => {
       expect(workflow).toContain('npm run e2e:build:ios');
       expect(workflow).toContain('node scripts/e2e-prepare-ios-simulator.cjs');
       expect(workflow).toContain(suiteCommand);
-      expect(workflow).toContain('Collect ');
-      expect(workflow).toContain('ci-artifacts/timing');
-      expect(workflow).toContain("find \"$timing_dir\" -type f -name '*.json'");
-      const uploadPath = workflow.slice(workflow.lastIndexOf('path: |'));
-      expect(uploadPath).not.toContain('.scratch/detox-e2e-performance/measurements/ci-');
+      expect(workflow).toContain('Collect runner diagnostics for upload');
+      expect(workflow).toContain('ci-artifacts/agent-device');
+      expect(workflow).toContain('ci-artifacts/environment.txt');
+      // Detox wrote per-test timing JSON; nothing produces it under Tester Army.
+      expect(workflow).not.toContain('detox-e2e-performance');
       expect(workflow).toContain('actions/upload-artifact@v4');
       expect(workflow).toContain('if: always()');
       expect(workflow).toContain('retention-days:');

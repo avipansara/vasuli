@@ -25,7 +25,6 @@ jobs:
       EXPO_PUBLIC_SUPABASE_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ secrets.E2E_TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_TEST_ACCOUNT_OTP: ${{ secrets.E2E_TEST_ACCOUNT_OTP }}
-      E2E_MEASUREMENT_SCOPE: ci-smoke
       E2E_RUN_ID: ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}
       E2E_WORKER_ID: ci-worker-0
     steps:
@@ -94,7 +93,20 @@ jobs:
           # that startup does not fit the boot request budget. Prepare it here,
           # then release the daemon so the suite takes the runner lease. It runs
           # before the app build so a runner failure surfaces in minutes.
-          node_modules/.bin/agent-device prepare ios-runner --platform ios --udid "$E2E_IOS_DEVICE" --timeout 600000
+          # Runner startup intermittently fails on hosted macOS runners with
+          # "Runner did not accept connection (xcodebuild exited early)". Retry
+          # once from a clean runner build before failing the job.
+          for attempt in 1 2; do
+            if node_modules/.bin/agent-device prepare ios-runner --platform ios --udid "$E2E_IOS_DEVICE" --timeout 600000; then
+              break
+            fi
+            if [[ "$attempt" == 2 ]]; then
+              exit 1
+            fi
+            echo "::warning::iOS runner startup failed; retrying from a clean runner build."
+            node_modules/.bin/agent-device daemon stop || true
+            rm -rf "$HOME/.agent-device/apple-runner/derived"
+          done
           node_modules/.bin/agent-device daemon stop
 
       - name: Build the release app once
@@ -116,15 +128,10 @@ jobs:
           set -o pipefail
           npm run e2e:ios:smoke 2>&1 | tee ci-artifacts/e2e-smoke.log
 
-      - name: Collect smoke timing JSON for upload
+      - name: Collect runner diagnostics for upload
         if: always()
         shell: bash
         run: |
-          timing_dir=.scratch/detox-e2e-performance/measurements/ci-smoke
-          mkdir -p ci-artifacts/timing
-          if [[ -d "$timing_dir" ]]; then
-            find "$timing_dir" -type f -name '*.json' -exec cp {} ci-artifacts/timing/ \;
-          fi
           # The agent-device session logs carry the runner build and daemon
           # output, which is the only place a device-layer failure explains
           # itself.
@@ -139,7 +146,7 @@ jobs:
             df -h / /Users/runner 2>/dev/null || true
           } > ci-artifacts/environment.txt
 
-      - name: Upload smoke timing, logs, and E2E artifacts
+      - name: Upload logs and E2E artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
