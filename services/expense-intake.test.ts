@@ -245,12 +245,19 @@ describe('submitExpense', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('projects a friend expense into the friend detail and settles its optimistic id', async () => {
+  it('adds a friend expense to the friend detail list, keeps the server relationship, and invalidates it', async () => {
     const cache = createCache();
+    const serverRelationship = {
+      directBalance: 0,
+      groupBalances: [],
+      activity: [],
+      totalsByCurrency: [],
+    };
     cache.seed('friend-detail', {
       friend: { id: 'user-2', name: 'Blair', isActive: true, createdAt: 0, balance: 0 },
       expenses: [],
       activity: [],
+      relationship: serverRelationship,
     });
 
     await submitExpense({
@@ -274,12 +281,11 @@ describe('submitExpense', () => {
     expect(cache.get<{ friend: { balance: number }; expenses: Expense[] }>('friend-detail')).toMatchObject({
       friend: { balance: 15 },
       expenses: [{ id: 'friend-expense-1', description: 'Coffee' }],
-      relationship: {
-        directBalance: 15,
-        activity: [],
-        totalsByCurrency: [{ currency: 'USD', amount: 15, direction: 'you_are_owed' }],
-      },
     });
+    // Balances are not recomputed optimistically: the server relationship is
+    // kept as-is and refetched through the friend detail invalidation.
+    expect(cache.get<{ relationship: unknown }>('friend-detail')?.relationship).toBe(serverRelationship);
+    expect(cache.events).toContain('invalidate:friend-detail');
   });
 
   it('leaves unseeded friend detail cache keys undefined instead of setting them to null', async () => {

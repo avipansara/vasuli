@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { projectFriendRelationship } from '@/services/friend-detail-service';
 import { applyCancellationToGroupReadModel, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
 import {
   getGroupLocalCancellations,
@@ -72,96 +71,6 @@ const decoyMembers: GroupMember[] = [
   { id: 'member-current', groupId, userId: currentUserId, role: 'admin', joinedAt: 1 },
   { id: 'member-friend', groupId, userId: friendId, role: 'member', joinedAt: 1 },
 ];
-
-describe('cancellation parity (decoy fixture, no transfer row)', () => {
-
-  it('reads the decoy plus cancellation as settled in friend-detail projection', () => {
-    const relationship = projectFriendRelationship({
-      friend: { ...friendUser, balance: 0 },
-      expenses: [],
-      activity: [{
-        id: 'direct-settlement-context',
-        type: 'settlement',
-        date: 1,
-        settlementId: 'settlement-context',
-        amount: 0,
-        currency: 'USD',
-        direction: 'you_paid_friend',
-      }],
-      groupBalances: [{
-        groupId,
-        groupName: 'Decoy',
-        currency: 'USD',
-        amount: -15.5,
-        direction: 'you_owe',
-      }],
-      cancellations: [decoyCancellation],
-    });
-
-    // The group scope clears to 0/settled; the signed amount removed moves to
-    // the direct leg (transfer-convention inverse leg, matching the server
-    // helper), so the relationship total is conserved at -15.5.
-    expect(relationship.groupBalances).toMatchObject([{ groupId, amount: 0, direction: 'settled' }]);
-    expect(relationship.directBalance).toBe(-15.5);
-    expect(relationship.totalsByCurrency).toEqual([
-      { currency: 'USD', amount: -15.5, direction: 'you_owe' },
-    ]);
-  });
-
-  it('clears every direct and group balance on the full-settlement pin (0/0/0)', () => {
-    const relationship = projectFriendRelationship({
-      friend: { ...friendUser, balance: -7 },
-      expenses: [],
-      activity: [{
-        id: 'direct-settlement-context',
-        type: 'settlement',
-        date: 1,
-        settlementId: 'settlement-context',
-        amount: 0,
-        currency: 'USD',
-        direction: 'you_paid_friend',
-      }],
-      groupBalances: [
-        { groupId: 'group-one', groupName: 'One', currency: 'USD', amount: 10, direction: 'you_are_owed' },
-        { groupId: 'group-two', groupName: 'Two', currency: 'USD', amount: -3, direction: 'you_owe' },
-      ],
-      cancellations: [
-        cancellation({ id: 'cancellation-g1', operationId: 'operation-full', groupId: 'group-one', amount: 10 }),
-        cancellation({ id: 'cancellation-g2', operationId: 'operation-full', groupId: 'group-two', amount: 3 }),
-      ],
-    });
-
-    expect(relationship.directBalance).toBe(0);
-    expect(relationship.groupBalances).toMatchObject([
-      { groupId: 'group-one', amount: 0, direction: 'settled' },
-      { groupId: 'group-two', amount: 0, direction: 'settled' },
-    ]);
-    expect(relationship.totalsByCurrency).toEqual([
-      { currency: 'USD', amount: 0, direction: 'settled' },
-    ]);
-    expect(relationship.zeroNetCurrency).toBe('USD');
-  });
-});
-
-describe('cancellation reversal netting', () => {
-
-  it('negates reversals in the friend-detail netting', () => {
-    const relationship = projectFriendRelationship({
-      friend: { id: friendId, name: 'Friend', isActive: true, createdAt: 1, balance: 0 },
-      expenses: [],
-      activity: [],
-      groupBalances: [{
-        groupId, groupName: 'Decoy', currency: 'USD', amount: -15.5, direction: 'you_owe',
-      }],
-      cancellations: [
-        cancellation({ id: 'cancellation-orig' }),
-        cancellation({ id: 'cancellation-rev', isReversal: true, createdAt: 6 }),
-      ],
-    });
-
-    expect(relationship.groupBalances).toMatchObject([{ groupId, amount: -15.5, direction: 'you_owe' }]);
-  });
-});
 
 describe('cancellation operation projection', () => {
   it('groups a cancellation-only operation and marks the group affected', () => {

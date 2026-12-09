@@ -23,7 +23,7 @@ import {
   groupFriendActivityByMonth,
   type FriendActivityFilter,
 } from '@/services/friend-detail-module';
-import { projectFriendRelationship, type FriendDetailData } from '@/services/friend-detail-service';
+import type { FriendDetailData } from '@/services/friend-detail-service';
 import type { Expense, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { normalizeBalance } from '@/utils/currency';
@@ -228,20 +228,25 @@ export default function FriendDetailScreen() {
 
                 queryClient.setQueryData<FriendDetailData | null>(friendDetailQueryKey, current => {
                   if (!current) return current;
-                  const nextDetail = {
+                  // Balances are not recomputed here: the relationship keeps its
+                  // server totals until the invalidation below refetches them.
+                  const nextActivity = current.activity.filter(activityItem => (
+                    activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
+                  ));
+                  return {
                     ...current,
                     friend: {
                       ...current.friend,
                       balance: normalizeBalance(current.friend.balance + balanceDelta),
                     },
                     expenses: current.expenses.filter(expense => expense.id !== expenseId),
-                    activity: current.activity.filter(activityItem => (
-                      activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
-                    )),
-                  };
-                  return {
-                    ...nextDetail,
-                    relationship: projectFriendRelationship(nextDetail),
+                    activity: nextActivity,
+                    relationship: {
+                      ...current.relationship,
+                      activity: current.relationship.activity.filter(activityItem => (
+                        activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
+                      )),
+                    },
                   };
                 });
               }

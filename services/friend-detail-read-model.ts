@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { ActivityType, type User } from '@/types/database';
-import { projectFriendRelationship, type FriendActivityItem, type FriendDetailData } from './friend-detail-service';
+import type { FriendActivityItem, FriendDetailData } from './friend-detail-service';
+import type { FriendDetailReadResult } from './friend-detail-module';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 
 type FriendDetailRpcClient = {
@@ -228,7 +229,7 @@ function buildActivity(
 
 export function createFriendDetailReadModel(rpcClient: FriendDetailRpcClient = defaultRpcClient) {
   return {
-    async getDetail(friendId: string): Promise<FriendDetailData | null> {
+    async getDetail(friendId: string): Promise<FriendDetailReadResult | null> {
       const startedAt = Date.now();
       const { data, error } = await rpcClient.rpc('get_friend_detail_read_model', {
         p_friend_id: friendId,
@@ -287,16 +288,17 @@ export function createFriendDetailReadModel(rpcClient: FriendDetailRpcClient = d
       }
 
       const settlementOperations = mapSettlementOperations(row.settlementOperations);
-      const detail: Omit<FriendDetailData, 'relationship'> = {
+      const activity = buildActivity(expenses, groupExpenses, settlements, groupSettlements, activities);
+
+      // Balances are never derived here; the friend detail module attaches
+      // the server relationship (`get_friend_home_relationships`). Only the
+      // date-ordered activity list is carried for it to reuse.
+      return {
         friend,
         expenses,
-        activity: buildActivity(expenses, groupExpenses, settlements, groupSettlements, activities),
+        activity,
         ...(settlementOperations !== undefined ? { settlementOperations } : {}),
-      };
-
-      return {
-        ...detail,
-        relationship: projectFriendRelationship(detail),
+        relationship: { activity: [...activity].sort((a, b) => b.date - a.date) },
       };
     },
   };

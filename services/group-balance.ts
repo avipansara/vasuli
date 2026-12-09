@@ -13,13 +13,3 @@ export function cancellationPairFromRow(
   if (!cancellation.actorUserId || !cancellation.friendUserId) return undefined;
   return [cancellation.actorUserId, cancellation.friendUserId];
 }
-
-/**
- * Move one outstanding balance toward zero by the cancellation net, never
- * below zero (the client mirror of the server
- * `combined - SIGN(combined) * LEAST(ABS(combined), net)` projection).
- */
-export function moveBalanceTowardZero(balance: number, net: number): number {
-  if (net <= 0 || balance === 0) return balance;
-  return balance - Math.sign(balance) * Math.min(Math.abs(balance), net);
-}

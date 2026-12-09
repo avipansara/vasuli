@@ -16,8 +16,16 @@ import { settlementOperationMetadataService } from './settlement-operation-metad
 import { formatDate } from '@/utils/date';
 import { formatCalendarDateString } from '@/utils/expense-date';
 
+/**
+ * Pair detail lists without balances. `relationship` may carry only the
+ * activity list; balances come from the server relationship adapter.
+ */
+export type FriendDetailReadResult = Omit<FriendDetailData, 'relationship'> & {
+  relationship?: Pick<FriendRelationshipProjection, 'activity'>;
+};
+
 export type FriendDetailReadAdapter = {
-  getDetail(friendId: string): Promise<FriendDetailData | null>;
+  getDetail(friendId: string): Promise<FriendDetailReadResult | null>;
 };
 
 export type FriendRelationshipAdapter = {
@@ -168,7 +176,7 @@ export function createFriendDetailModule(
       const mergedOperations = mergeSettlementOperations(detail.settlementOperations, operationMetadata);
       const relationship = {
         ...(await relationshipAdapter.getRelationship(friendId)),
-        activity: detail.relationship.activity.length > 0
+        activity: detail.relationship && detail.relationship.activity.length > 0
           ? detail.relationship.activity
           : detail.activity,
       };
