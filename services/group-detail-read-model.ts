@@ -1,4 +1,4 @@
-import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, SettlementCancellation, SettlementScopeTransfer, User } from '@/types/database';
+import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, SettlementCancellation, User } from '@/types/database';
 import type { Friendship } from './friendship-service';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { normalizeBalance } from '@/utils/currency';
@@ -25,7 +25,6 @@ export interface GroupDetailReadModel {
   availableUsers: User[];
   friendshipStatus: Map<string, FriendshipStatus>;
   settlements: Settlement[];
-  scopeTransfers: SettlementScopeTransfer[];
   cancellations: SettlementCancellation[];
   // ADR-0001: additive operation lifecycle metadata for the one-activity
   // Group view. Group responses expose group-visible facts only (identity,
@@ -47,7 +46,6 @@ export type GroupDetailReadModelInput = {
   friendships: Friendship[];
   splits: ExpenseSplit[];
   settlements: Settlement[];
-  scopeTransfers?: SettlementScopeTransfer[];
   cancellations?: SettlementCancellation[];
   settlementOperations?: SettlementOperationStatusRecord[];
 };
@@ -105,7 +103,6 @@ export function buildGroupDetailReadModel(input: GroupDetailReadModelInput): Gro
     availableUsers: input.userFriends.filter(user => !memberIds.has(user.id)),
     friendshipStatus: buildFriendshipStatus(input.currentUserId, input.friendships),
     settlements: input.settlements,
-    scopeTransfers: input.scopeTransfers ?? [],
     cancellations: input.cancellations ?? [],
     ...(input.settlementOperations ? { settlementOperations: input.settlementOperations } : {}),
   };
@@ -132,14 +129,6 @@ export function applySettlementToGroupReadModel(
 ): GroupDetailReadModel {
   if (model.settlements.some(existing => existing.id === settlement.id)) return model;
   return { ...model, settlements: [...model.settlements, settlement] };
-}
-
-export function applyScopeTransferToGroupReadModel(
-  model: GroupDetailReadModel,
-  transfer: SettlementScopeTransfer,
-): GroupDetailReadModel {
-  if (model.scopeTransfers.some(existing => existing.id === transfer.id)) return model;
-  return { ...model, scopeTransfers: [...model.scopeTransfers, transfer] };
 }
 
 export function applyCancellationToGroupReadModel(

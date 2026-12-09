@@ -69,8 +69,7 @@ describe('submitExpense', () => {
         { id: 'member-2', groupId: group.id, userId: 'user-2', role: 'member', joinedAt: 0, user: { id: 'user-2', name: 'Blair', isActive: true, createdAt: 0 } },
       ],
       settlements: [],
-      scopeTransfers: [],
-      availableUsers: [],
+        availableUsers: [],
       friendshipStatus: new Map(),
     });
 

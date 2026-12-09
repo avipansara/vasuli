@@ -49,7 +49,6 @@ type FriendDetailReadModelRow = {
   settlements: {
     id: string;
     operationId?: string;
-    backfilledTransferId?: string;
     groupId?: string;
     amount: number;
     currency: string;
@@ -61,7 +60,6 @@ type FriendDetailReadModelRow = {
   groupSettlements?: {
     id: string;
     operationId?: string;
-    backfilledTransferId?: string;
     groupId: string;
     groupName?: string;
     amount: number;
@@ -185,7 +183,6 @@ function buildActivity(
       date: toTimestamp(settlement.date),
       settlementId: settlement.id,
       operationId: settlement.operationId,
-      ...(settlement.backfilledTransferId ? { backfilledTransferId: settlement.backfilledTransferId } : {}),
       createdAt: toTimestamp(settlement.createdAt),
       amount: settlement.amount,
       currency: settlement.currency,
@@ -199,7 +196,6 @@ function buildActivity(
       date: toTimestamp(settlement.date),
       settlementId: settlement.id,
       operationId: settlement.operationId,
-      ...(settlement.backfilledTransferId ? { backfilledTransferId: settlement.backfilledTransferId } : {}),
       createdAt: toTimestamp(settlement.createdAt),
       amount: settlement.amount,
       currency: settlement.currency,

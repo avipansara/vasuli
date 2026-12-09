@@ -25,7 +25,7 @@ import {
 } from '@/services/group-settlement-operation-view';
 import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
 import { queryKeys } from '@/services/query-keys';
-import type { Expense, GroupMember, Settlement, SettlementCancellation, SettlementScopeTransfer, User } from '@/types/database';
+import type { Expense, GroupMember, Settlement, SettlementCancellation, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
@@ -70,7 +70,6 @@ const CATEGORY_MAP: Record<string, { icon: any, lightBg: string, darkBg: string,
 const MIN_TOUCH_HIT_SLOP = { top: 8, right: 8, bottom: 8, left: 8 };
 const EMPTY_EXPENSES: GroupExpenseView[] = [];
 const EMPTY_SETTLEMENTS: Settlement[] = [];
-const EMPTY_SCOPE_TRANSFERS: SettlementScopeTransfer[] = [];
 const EMPTY_CANCELLATIONS: SettlementCancellation[] = [];
 const EMPTY_PAIR_TOTALS: GroupPairTotal[] = [];
 
@@ -149,28 +148,6 @@ export default function GroupDetailScreen() {
   const invalidateGroupDetail = useDebouncedQueryInvalidation(groupDetailQueryKey, 500);
   const queryCache = useMemo(() => createReactQueryCacheAdapter(queryClient), [queryClient]);
 
-  const cardStyle = useMemo(
-    () => (isDark ? {
-      backgroundColor: '#000000',
-      borderWidth: 0,
-      borderColor: 'rgba(255, 255, 255, 0.08)',
-      shadowColor: '#64748b',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 4,
-      elevation: 1,
-    } : {
-      backgroundColor: '#ffffff',
-      borderWidth: 0,
-      shadowColor: '#475569',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.09,
-      shadowRadius: 0,
-      elevation: 1,
-    }),
-    [isDark]
-  );
-
   const tabItems = useMemo(() => [
     { type: 'tab' as const, id: 'all' as SectionTab, label: 'All', icon: 'person.3.fill' as const },
     { type: 'tab' as const, id: 'expenses' as SectionTab, label: 'Expenses', icon: 'dollarsign.circle.fill' as const },
@@ -213,10 +190,8 @@ export default function GroupDetailScreen() {
       });
     }, [analytics, id]),
   );
-  const scopeTransfers = groupDetail?.scopeTransfers ?? EMPTY_SCOPE_TRANSFERS;
   const cancellations = groupDetail?.cancellations ?? EMPTY_CANCELLATIONS;
   const settlementOperations = groupDetail?.settlementOperations;
-  const expenseSplits = useMemo(() => expenses.flatMap(expense => expense.splits), [expenses]);
   const availableUsers = groupDetail?.availableUsers ?? [];
   const friendshipStatus = groupDetail?.friendshipStatus ?? new Map();
   // Combined (direct + group) pair totals for the Balances tab: the full
@@ -277,13 +252,11 @@ export default function GroupDetailScreen() {
   }, [expenseSearch, expenses]);
   const timelineItems = useMemo(() => {
     // ADR-0001: one activity per settlement operation affecting this group.
-    // Group-local cash and adjustments merge into a single entry; legacy
-    // payments without an operation ID keep their existing presentation.
+    // Group-local cash and cancellations merge into a single entry.
     // Receipt cancellations merge as cleared-balance details; cash stays
     // counted once (group-local cash only).
-    const { operations, legacySettlements } = buildGroupSettlementOperationActivity({
+    const { operations } = buildGroupSettlementOperationActivity({
       settlements,
-      scopeTransfers,
       cancellations,
       operations: settlementOperations,
       groupId: id,
@@ -292,9 +265,8 @@ export default function GroupDetailScreen() {
     return [
       ...filteredExpenses.map(expense => ({ type: 'expense' as const, date: expense.date, expense })),
       ...operations.map(operation => ({ type: 'group_operation' as const, date: operation.originalDate, operation })),
-      ...legacySettlements.map(settlement => ({ type: 'settlement' as const, date: settlement.date, settlement })),
     ].sort((a, b) => b.date - a.date);
-  }, [cancellations, filteredExpenses, settlements, scopeTransfers, settlementOperations, id, currentUserId]);
+  }, [cancellations, filteredExpenses, settlements, settlementOperations, id, currentUserId]);
   const expenseItems = useMemo(
     () => filteredExpenses.map(expense => ({ type: 'expense' as const, date: expense.date, expense })),
     [filteredExpenses],
@@ -344,7 +316,6 @@ export default function GroupDetailScreen() {
     const request = getGroupSettlementDeleteRequest({
       operationId,
       settlements,
-      scopeTransfers,
       cancellations,
       operations: settlementOperations,
       groupId: id,
@@ -352,7 +323,7 @@ export default function GroupDetailScreen() {
       namesById,
     });
     if (request) void settlementDeleteFlow.requestDelete(request);
-  }, [cancellations, currentUserId, id, namesById, settlementDeleteFlow, settlementOperations, scopeTransfers, settlements]);
+  }, [cancellations, currentUserId, id, namesById, settlementDeleteFlow, settlementOperations, settlements]);
 
   useEffect(() => {
     if (groupDetail === null && !isFetching && !error && !deletingGroupRef.current) {
@@ -388,12 +359,6 @@ export default function GroupDetailScreen() {
   });
   useRealtime({
     table: 'settlements',
-    filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupLedger,
-    enabled: !!id,
-  });
-  useRealtime({
-    table: 'settlement_scope_transfers',
     filter: id ? `group_id=eq.${id}` : undefined,
     onChange: invalidateGroupLedger,
     enabled: !!id,
@@ -549,13 +514,10 @@ export default function GroupDetailScreen() {
               setDeletingExpenseId(expenseId);
               expenseSwipeableRefs.current.get(expenseId)?.close();
 
-              const deletedExpenseSplits = expenseToDelete
-                ? expenseSplits.filter(split => split.expenseId === expenseId)
-                : [];
               await groupDetailMutationController.deleteExpense({
                 expenseId,
                 expense: expenseToDelete,
-                splits: deletedExpenseSplits,
+                splits: expenseToDelete?.splits ?? [],
                 currentUser: { id: currentUserId, name: user?.name || 'Unknown' },
                 groupName: group?.name,
                 groupDetailKey: groupDetailQueryKey,
@@ -681,29 +643,6 @@ export default function GroupDetailScreen() {
           </View>
         </TouchableOpacity>
       </ReanimatedSwipeable>
-    );
-  }
-
-  function renderSettlement({ item }: { item: Settlement }) {
-    const fromUserName = members.find(member => member.userId === item.fromUserId)?.user?.name || 'Someone';
-    const toUserName = members.find(member => member.userId === item.toUserId)?.user?.name || 'Someone';
-    const fromUser = getFirstName(fromUserName);
-    const toUser = getFirstName(toUserName);
-    const dateStr = formatDate(item.date);
-
-    return (
-      <View style={[styles.transferRow, cardStyle]}>
-        <View style={[styles.expenseIcon, { backgroundColor: friendDetailTheme.positiveSurface }]}>
-          <IconSymbol size={20} name="checkmark.circle.fill" color={friendDetailTheme.positive} />
-        </View>
-        <View style={styles.transferCopy}>
-          <ThemedText type="defaultSemiBold" style={{ color: colors.text }}>Settlement</ThemedText>
-          <ThemedText style={{ color: colors.textSecondary }}>{fromUser} paid {toUser}{'\n'}{dateStr}</ThemedText>
-        </View>
-        <ThemedText type="defaultSemiBold" style={{ color: isDark ? '#6EE7B7' : '#047857' }}>
-          {formatCurrency(item.amount, item.currency)}
-        </ThemedText>
-      </View>
     );
   }
 
@@ -1235,7 +1174,18 @@ export default function GroupDetailScreen() {
         </View>
       </View>
 
-      <Animated.ScrollView
+      <Animated.FlatList<(typeof displayItems)[number]>
+        data={displayItems}
+        keyExtractor={item => item.type === 'expense'
+          ? `expense:${item.expense.id}`
+          : `operation:${item.operation.operationId}`}
+        renderItem={({ item }) => (
+          <View style={styles.activityRow}>
+            {item.type === 'expense'
+              ? renderExpense({ item: item.expense })
+              : renderGroupOperation(item.operation)}
+          </View>
+        )}
         style={styles.content}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -1243,7 +1193,8 @@ export default function GroupDetailScreen() {
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           { useNativeDriver: true }
-        )}>
+        )}
+        ListHeaderComponent={<>
 
         {/* Summary Card */}
         <View style={styles.summarySection}>
@@ -1407,7 +1358,6 @@ export default function GroupDetailScreen() {
             </View>
             {members.map(member => {
               const expanded = expandedMemberId === member.userId;
-              const memberLines = linesForMember(member.userId);
               return (
                 <View key={member.id} style={styles.balancesMemberContainer}>
                   {renderMember({ item: member }, {
@@ -1419,7 +1369,7 @@ export default function GroupDetailScreen() {
                   {expanded && (
                     <View style={styles.expandedLines}>
                       <MemberBilateralLines
-                        lines={memberLines}
+                        lines={linesForMember(member.userId)}
                         namesById={namesById}
                         currentUserId={currentUserId}
                         memberUserId={member.userId}
@@ -1435,7 +1385,7 @@ export default function GroupDetailScreen() {
         )}
 
         {/* Expenses Section */}
-        <View style={styles.section}>
+        <View style={styles.activityHeader}>
           <View style={styles.sectionHeader}>
             <ThemedText type="subtitle" style={[styles.sectionTitle, { color: isDark ? '#F8FAFC' : colors.text }]}>
               {sectionTab === 'all' ? 'Activity' : 'Expenses'}
@@ -1496,19 +1446,10 @@ export default function GroupDetailScreen() {
                 Try a different description or person
               </ThemedText>
             </View>
-          ) : (
-            displayItems.map(item => (
-              <View key={item.type === 'expense' ? item.expense.id : item.type === 'group_operation' ? item.operation.operationId : item.settlement.id}>
-                {item.type === 'expense'
-                  ? renderExpense({ item: item.expense })
-                  : item.type === 'group_operation'
-                    ? renderGroupOperation(item.operation)
-                    : renderSettlement({ item: item.settlement })}
-              </View>
-            ))
-          )}
+          ) : null}
         </View>
-      </Animated.ScrollView>
+        </>}
+      />
 
       <AddMemberModal
         visible={memberModalVisible}
@@ -1594,7 +1535,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 84,
+    paddingBottom: 102,
   },
   summarySection: {
     paddingHorizontal: 16,
@@ -1778,6 +1719,13 @@ const styles = StyleSheet.create({
   section: {
     paddingHorizontal: 16,
     marginVertical: 18,
+  },
+  activityHeader: {
+    paddingHorizontal: 16,
+    marginTop: 18,
+  },
+  activityRow: {
+    paddingHorizontal: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1963,19 +1911,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 1,
-  },
-  transferRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 8,
-    borderRadius: 12,
-  },
-  transferCopy: {
-    flex: 1,
-    gap: 2,
   },
   expenseIcon: {
     width: 40,

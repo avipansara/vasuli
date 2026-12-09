@@ -1,4 +1,4 @@
-import { ActivityType, type Expense, type SettlementCancellation, type SettlementScopeTransfer, type User } from '@/types/database';
+import { ActivityType, type Expense, type SettlementCancellation, type User } from '@/types/database';
 import type {
   SettlementOperationProjection,
   SettlementOperationStatusRecord,
@@ -45,7 +45,6 @@ export type FriendActivityItem =
     date: number;
     settlementId: string;
     operationId?: string;
-    backfilledTransferId?: string;
     createdAt?: number;
     amount: number;
     currency: string;
@@ -71,22 +70,6 @@ export type FriendActivityItem =
     isUpdated: boolean;
   }
   | {
-    id: string;
-    type: 'scope_transfer';
-    date: number;
-    transferId: string;
-    operationId: string;
-    groupId: string;
-    groupName?: string;
-    amount: number;
-    currency: string;
-    fromUserId: string;
-    toUserId: string;
-    direction: FriendSettlementDirection;
-    isReversal?: boolean;
-    notes?: string;
-  }
-  | {
     // ADR-0001: one settlement operation renders as one Friend activity.
     // The projection carries the grouped cash/adjustment records; balance
     // math still consumes the original plus compensating rows exactly as
@@ -101,6 +84,14 @@ export type FriendActivityItem =
   };
 
 export type FriendSettlementOperationItem = Extract<FriendActivityItem, { type: 'settlement_operation' }>;
+
+/**
+ * What the Friend detail timeline renders. The read model emits one raw
+ * `settlement` item per payment row; `buildFriendSettlementOperationActivity`
+ * folds them into one `settlement_operation` item per operation, so no raw
+ * `settlement` item reaches the screen.
+ */
+export type FriendTimelineItem = Exclude<FriendActivityItem, { type: 'settlement' }>;
 
 export type FriendRelationshipTotal = {
   currency: string;
@@ -123,7 +114,6 @@ export interface FriendDetailData {
   expenses: FriendExpenseWithSplit[];
   activity: FriendActivityItem[];
   groupBalances?: FriendGroupBalanceSummary[];
-  scopeTransfers?: SettlementScopeTransfer[];
   cancellations?: SettlementCancellation[];
   // Authoritative per-operation status for the settlement-operation
   // projection. Absent until the read model exposes it; the Friend

@@ -384,14 +384,14 @@ describe('settlementModule.reverse', () => {
     })).rejects.toMatchObject({ code: 'stale_balance' });
   });
 
-  it('maps a frozen-transfer rejection to invalid_input with user-safe copy', async () => {
+  it('maps a cancellation-plan rejection to invalid_input with user-safe copy', async () => {
     rpc.mockResolvedValueOnce({
       data: null,
-      error: { message: 'SETTLEMENT_TRANSFERS_FROZEN: p_transfers must be empty' },
+      error: { message: 'SETTLEMENT_TRANSFER_INVALID' },
     });
 
     const error = await settlementService.commit({
-      paymentIntentId: 'intent-frozen',
+      paymentIntentId: 'intent-cancellation-invalid',
       friendId: 'friend-a',
       amount: 30,
       currency: 'USD',
@@ -401,7 +401,7 @@ describe('settlementModule.reverse', () => {
     }).then(() => null, (failure: unknown) => failure);
 
     expect(error).toMatchObject({ code: 'invalid_input' });
-    expect(error instanceof Error ? error.message : String(error)).toMatch(/fresh confirmation/i);
+    expect(error instanceof Error ? error.message : String(error)).toMatch(/balance cancellation/i);
   });
 
   it('passes a zero expected balance through to the RPC', async () => {
@@ -512,7 +512,6 @@ describe('settlementModule.commit', () => {
       ],
       mode: 'all_balances',
       affectedGroupIds: ['group-1'],
-      transfers: [],
       cancellations: [],
     });
 
@@ -850,7 +849,7 @@ describe('settlementModule.commit', () => {
     expect(logSettlementCreated).not.toHaveBeenCalled();
   });
 
-  it('rejects a zero-net settlement instead of using the transfer-only RPC', async () => {
+  it('rejects a zero-net settlement instead of committing an operation', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await expect(settlementModule.commit({
@@ -877,7 +876,7 @@ describe('settlementModule.commit', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('commits a group-mode full plan without transfers when the group is the only scope', async () => {
+  it('commits a group-mode full plan when the group is the only scope', async () => {
     rpc.mockResolvedValueOnce({ data: {
       paymentIntentId: 'intent-group', reused: false, committedAt: '2026-08-18T03:00:00.000Z',
       totalAmount: 20, currency: 'USD', direction: 'you_paid_friend', settlements: [],

@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
-import { ActivityType } from '@/types/database';
+import type { FriendActivityItem, FriendDetailData, FriendTimelineItem } from '@/services/friend-detail-service';
+import { ActivityType, type SettlementCancellation } from '@/types/database';
 import {
   createFriendDetailModule,
   filterFriendActivity,
   groupFriendActivityByMonth,
 } from '@/services/friend-detail-module';
-import type { SettlementScopeTransfer } from '@/types/database';
 
 const detail: FriendDetailData = {
   friend: {
@@ -69,7 +68,7 @@ describe('Friend detail module', () => {
     });
   });
 
-  it('uses the injected authoritative relationship adapter for production parity', async () => {
+  it('starts the relationship read while cancellations are still pending', async () => {
     const authoritativeRelationship = {
       directBalance: 120,
       directCurrency: 'USD',
@@ -78,12 +77,21 @@ describe('Friend detail module', () => {
       totalsByCurrency: [{ currency: 'USD', amount: 120, direction: 'you_are_owed' as const }],
       settleableTotal: { currency: 'USD', amount: 120, direction: 'you_are_owed' as const },
     };
+    const cancellations = Promise.withResolvers<SettlementCancellation[]>();
+    const getRelationship = vi.fn(async () => authoritativeRelationship);
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
-      relationshipAdapter: { getRelationship: async () => authoritativeRelationship },
+      cancellationAdapter: { getByFriend: () => cancellations.promise },
+      relationshipAdapter: { getRelationship },
     });
 
-    await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
+    const detailRequest = module.getDetail('current-user', 'friend-a');
+    try {
+      await vi.waitFor(() => expect(getRelationship).toHaveBeenCalledWith('friend-a'));
+    } finally {
+      cancellations.resolve([]);
+    }
+    await expect(detailRequest).resolves.toMatchObject({
       relationship: authoritativeRelationship,
     });
   });
@@ -182,13 +190,12 @@ describe('Friend detail module', () => {
         expense: { id: 'later' } as FriendDetailData['expenses'][number],
       },
       {
-        id: 'settlement:older',
-        type: 'settlement' as const,
+        id: 'operation:older',
+        type: 'settlement_operation' as const,
         date: new Date('2026-01-20T12:00:00Z').getTime(),
-        settlementId: 'older',
-        amount: 10,
-        currency: 'USD',
+        operationId: 'older',
         direction: 'friend_paid_you' as const,
+        projection: {},
       },
       {
         id: 'activity:update',
@@ -202,16 +209,24 @@ describe('Friend detail module', () => {
         isDeleted: false,
         isUpdated: true,
       },
-    ] as unknown as FriendActivityItem[];
+    ] as unknown as FriendTimelineItem[];
 
     expect(filterFriendActivity(activity, 'expenses').map(item => item.id)).toEqual(['expense:later']);
     expect(filterFriendActivity(activity, 'updates').map(item => item.id)).toEqual([
       'activity:update',
-      'settlement:older',
+      'operation:older',
     ]);
-    expect(groupFriendActivityByMonth(activity)).toMatchObject([
-      { monthKey: '2026-02', items: [{ id: 'expense:later' }, { id: 'activity:update' }] },
-      { monthKey: '2026-01', items: [{ id: 'settlement:older' }] },
+    expect(groupFriendActivityByMonth([
+      ...activity,
+      {
+        id: 'expense:recurring',
+        type: 'expense',
+        date: Date.parse('2026-02-02T12:00:00Z'),
+        expense: { id: 'recurring', effectiveDate: '2026-01-31' } as FriendDetailData['expenses'][number],
+      },
+    ])).toMatchObject([
+      { monthKey: '2026-02', monthYear: 'February 2026', items: [{ id: 'expense:later' }, { id: 'activity:update' }] },
+      { monthKey: '2026-01', monthYear: 'January 2026', items: [{ id: 'expense:recurring' }, { id: 'operation:older' }] },
     ]);
   });
 });

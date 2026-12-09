@@ -1,6 +1,5 @@
 import { FriendExpenseActivity } from '@/components/friends/friend-expense-activity';
 import { FriendExpenseActivityEvent } from '@/components/friends/friend-expense-activity-event';
-import { FriendSettlementActivity } from '@/components/friends/friend-settlement-activity';
 import { FriendSettlementOperationActivity } from '@/components/friends/friend-settlement-operation-activity';
 import { SettlementDeleteDialogs } from '@/components/settlements/settlement-delete-dialogs';
 import { ThemedText } from '@/components/themed-text';
@@ -22,8 +21,9 @@ import {
   friendDetailModule,
   groupFriendActivityByMonth,
   type FriendActivityFilter,
+  type FriendActivityMonth,
 } from '@/services/friend-detail-module';
-import type { FriendDetailData } from '@/services/friend-detail-service';
+import { type FriendDetailData, type FriendTimelineItem } from '@/services/friend-detail-service';
 import type { Expense, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { normalizeBalance } from '@/utils/currency';
@@ -107,7 +107,6 @@ export default function FriendDetailScreen() {
     expenses,
     activity,
     groupBalances,
-    scopeTransfers,
     cancellations,
     settlementOperations,
     relationship,
@@ -120,9 +119,8 @@ export default function FriendDetailScreen() {
   const loadError = error ? getFetchErrorMessage(error) : null;
 
   // ADR-0001: one chronological activity per settlement operation. Cash
-  // allocations and linked balance adjustments from the same operation fold
-  // into a single entry; legacy payments without an operation ID keep their
-  // existing presentation. Receipt cancellations fold into the same operation
+  // allocations and balance cancellations from the same operation fold
+  // into a single entry. Receipt cancellations fold into the same operation
   // as cleared-balance details; cleared scopes are named from the
   // relationship group balances.
   const settlementGroupNames = useMemo(
@@ -131,14 +129,16 @@ export default function FriendDetailScreen() {
   );
   const operationActivity = useMemo(() => buildFriendSettlementOperationActivity({
     activity: relationship?.activity ?? activity,
-    scopeTransfers,
     cancellations,
     operations: settlementOperations,
     currentUserId,
     friendId: id,
     groupNames: settlementGroupNames,
-  }), [activity, cancellations, currentUserId, id, relationship?.activity, scopeTransfers, settlementGroupNames, settlementOperations]);
-  const filteredActivity = filterFriendActivity(operationActivity, activityFilter);
+  }), [activity, cancellations, currentUserId, id, relationship?.activity, settlementGroupNames, settlementOperations]);
+  const filteredActivity = useMemo(
+    () => filterFriendActivity(operationActivity, activityFilter),
+    [operationActivity, activityFilter],
+  );
   const expenseActivityCount = filteredActivity.filter(item => item.type === 'expense' || item.type === 'group_expense').length;
   const updateActivityCount = filteredActivity.length - expenseActivityCount;
   const activityCountLabel = activityFilter === 'expenses'
@@ -146,7 +146,14 @@ export default function FriendDetailScreen() {
     : activityFilter === 'updates'
       ? `${updateActivityCount} ${updateActivityCount === 1 ? 'update' : 'updates'}`
       : `${filteredActivity.length} items`;
-  const groupedActivity = groupFriendActivityByMonth(filteredActivity);
+  const activitySections = useMemo(
+    () => groupFriendActivityByMonth(filteredActivity).map(({ monthKey, monthYear, items }) => ({
+      key: monthKey,
+      monthYear,
+      data: items,
+    })),
+    [filteredActivity],
+  );
   const sharedExpensesCount = expenses.length;
   const outstandingGroupBalances = groupBalances.filter(summary => summary.direction !== 'settled');
 
@@ -166,8 +173,7 @@ export default function FriendDetailScreen() {
   // loading, pending, reused/stale/failure, and invalidation outcomes live
   // in the hook. The mutation boundary stays settlementModule.reverse
   // (`reverse_settlement_operation`), which has no Reverse UI call site on
-  // this surface. Legacy payments without an operation ID are readable
-  // only; scope-transfer records fold into their operation's details.
+  // this surface.
   const settlementDeleteFlow = useSettlementDeleteFlow({ currentUserId, analytics, queryClient, refetch });
 
   const handleActivityFilterChange = useCallback((nextFilter: ActivityFilter) => {
@@ -285,7 +291,7 @@ export default function FriendDetailScreen() {
 
   // Whole-operation Delete entry point (ADR-0004 ticket 05): the shared
   // flow confirms with the original operation cash and deletes through
-  // settlementModule.reverse. One path serves backfilled and new rows alike.
+  // settlementModule.reverse. One path serves every operation.
   const handleDeleteOperation = useCallback((operationId: string, currency: string) => {
     void settlementDeleteFlow.requestDelete({
       operationId,
@@ -510,7 +516,64 @@ export default function FriendDetailScreen() {
         </View>
       </View>
 
-      <Animated.ScrollView
+      <Animated.SectionList<FriendTimelineItem, Pick<FriendActivityMonth, 'monthYear'>>
+        sections={activitySections}
+        keyExtractor={item => item.id}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.activityRow}>
+            <View style={styles.monthHeaderContainer}>
+              <ThemedText style={[styles.monthHeaderText, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
+                {section.monthYear}
+              </ThemedText>
+            </View>
+          </View>
+        )}
+        renderSectionFooter={() => <View style={styles.monthSpacing} />}
+        renderItem={({ item }) => (
+          <View style={styles.activityRow}>
+            {item.type === 'expense' || item.type === 'group_expense'
+              ? <FriendExpenseActivity
+                item={item}
+                currentUserId={currentUserId}
+                colors={colors as Record<string, string>}
+                friendDetailTheme={friendDetailTheme as Record<string, string>}
+                isDark={isDark}
+                swipeableRefs={swipeableRefs}
+                deletingExpenseId={deletingExpenseId}
+                onEditExpense={handleEditExpense}
+                onDeleteExpense={handleDeleteExpense}
+                onOpenExpense={handleOpenExpense}
+                friendName={friend.name}
+                readOnly={item.type === 'group_expense'}
+              />
+              : item.type === 'settlement_operation'
+                ? <FriendSettlementOperationActivity
+                  item={item}
+                  friendName={friend.name}
+                  colors={colors as Record<string, string>}
+                  friendDetailTheme={friendDetailTheme as Record<string, string>}
+                  isDark={isDark}
+                  formatDate={formatDate}
+                  canDelete={!item.projection.isDeleted && !settlementDeleteFlow.isDeletedLocally(item.operationId)}
+                  isDeleting={settlementDeleteFlow.isDeletePending(item.operationId)}
+                  isDeletedOverride={settlementDeleteFlow.isDeletedLocally(item.operationId)}
+                  onDelete={() => handleDeleteOperation(item.operationId, item.projection.currency ?? preferredCurrency)}
+                  onOpenGroup={(groupId) => router.push(`/groups/${groupId}` as any)}
+                  swipeableRefs={swipeableRefs}
+                />
+                : <FriendExpenseActivityEvent
+                  item={item}
+                  currentUserId={currentUserId}
+                  friendName={friend.name}
+                  colors={colors as Record<string, string>}
+                  friendDetailTheme={friendDetailTheme as Record<string, string>}
+                  isDark={isDark}
+                  formatDate={formatDate}
+                  onOpenExpense={handleOpenExpense}
+                />}
+          </View>
+        )}
         style={styles.content}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -518,8 +581,8 @@ export default function FriendDetailScreen() {
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
           { useNativeDriver: true }
-        )}>
-
+        )}
+        ListHeaderComponent={<>
         <View style={styles.summarySection}>
           <LinearGradient
             colors={
@@ -694,97 +757,24 @@ export default function FriendDetailScreen() {
             </ThemedText>
           </View>
 
-          <View>
-            {groupedActivity.length === 0 ? (
-              <View style={styles.emptyHistory}>
-                <View style={[styles.emptyIconWrapper, { backgroundColor: friendDetailTheme.avatarSurface }]}>
-                  <IconSymbol size={32} name="doc.text" color={friendDetailTheme.actionIcon} />
-                </View>
-                <ThemedText style={[styles.emptyTitle, { color: colors.text }]}>
-                  {activityFilter === 'updates' ? 'No updates yet' : 'No expenses yet'}
-                </ThemedText>
-                <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  {activityFilter === 'updates'
-                    ? `Changes and settlements with ${getFirstName(friend.name)} will show here`
-                    : `Add an expense to start tracking with ${getFirstName(friend.name)}`}
-                </ThemedText>
+          {activitySections.length === 0 && (
+            <View style={styles.emptyHistory}>
+              <View style={[styles.emptyIconWrapper, { backgroundColor: friendDetailTheme.avatarSurface }]}>
+                <IconSymbol size={32} name="doc.text" color={friendDetailTheme.actionIcon} />
               </View>
-            ) : (
-              groupedActivity.map((group) => (
-                <View key={group.monthKey} style={styles.monthSection}>
-                  <View style={styles.monthHeaderContainer}>
-                    <ThemedText style={[styles.monthHeaderText, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
-                      {group.monthYear}
-                    </ThemedText>
-                  </View>
-                  {group.items.map(item => (
-                    <View key={item.id}>
-                      {item.type === 'expense' || item.type === 'group_expense'
-                        ? <FriendExpenseActivity
-                          item={item}
-                          currentUserId={currentUserId}
-                          colors={colors as Record<string, string>}
-                          friendDetailTheme={friendDetailTheme as Record<string, string>}
-                          isDark={isDark}
-                          swipeableRefs={swipeableRefs}
-                          deletingExpenseId={deletingExpenseId}
-                          onEditExpense={handleEditExpense}
-                          onDeleteExpense={handleDeleteExpense}
-                          onOpenExpense={handleOpenExpense}
-                          friendName={friend.name}
-                          readOnly={item.type === 'group_expense'}
-                        />
-                        : item.type === 'settlement_operation'
-                          ? <FriendSettlementOperationActivity
-                            item={item}
-                            friendName={friend.name}
-                            colors={colors as Record<string, string>}
-                            friendDetailTheme={friendDetailTheme as Record<string, string>}
-                            isDark={isDark}
-                            formatDate={formatDate}
-                            canDelete={!item.projection.isDeleted && !settlementDeleteFlow.isDeletedLocally(item.operationId)}
-                            isDeleting={settlementDeleteFlow.isDeletePending(item.operationId)}
-                            isDeletedOverride={settlementDeleteFlow.isDeletedLocally(item.operationId)}
-                            onDelete={() => handleDeleteOperation(item.operationId, item.projection.currency ?? preferredCurrency)}
-                            onOpenGroup={(groupId) => router.push(`/groups/${groupId}` as any)}
-                            swipeableRefs={swipeableRefs}
-                          />
-                          : item.type === 'settlement'
-                            ? <FriendSettlementActivity
-                              item={item}
-                              friendName={friend.name}
-                              colors={colors as Record<string, string>}
-                              friendDetailTheme={friendDetailTheme as Record<string, string>}
-                              isDark={isDark}
-                              formatDate={formatDate}
-                            />
-                            // ADR-0004 ticket 05: no transfer card exists.
-                            // buildFriendSettlementOperationActivity folds every
-                            // scope-transfer record into its operation's
-                            // details, so this branch is unreachable at
-                            // runtime and only narrows the union for the
-                            // expense-event branch below.
-                            : item.type === 'scope_transfer'
-                              ? null
-                              : <FriendExpenseActivityEvent
-                              item={item}
-                              currentUserId={currentUserId}
-                              friendName={friend.name}
-                              colors={colors as Record<string, string>}
-                              friendDetailTheme={friendDetailTheme as Record<string, string>}
-                              isDark={isDark}
-                              formatDate={formatDate}
-                              onOpenExpense={handleOpenExpense}
-                            />}
-                    </View>
-                  ))}
-                </View>
-              ))
-            )}
-          </View>
+              <ThemedText style={[styles.emptyTitle, { color: colors.text }]}>
+                {activityFilter === 'updates' ? 'No updates yet' : 'No expenses yet'}
+              </ThemedText>
+              <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
+                {activityFilter === 'updates'
+                  ? `Changes and settlements with ${getFirstName(friend.name)} will show here`
+                  : `Add an expense to start tracking with ${getFirstName(friend.name)}`}
+              </ThemedText>
+            </View>
+          )}
         </View>
-
-      </Animated.ScrollView>
+        </>}
+      />
 
       {/* Floating Add Expense Button */}
       <View
@@ -962,8 +952,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  monthSection: {
-    marginBottom: 16,
+  monthSpacing: {
+    height: 16,
   },
   monthHeaderContainer: {
     paddingVertical: 8,
@@ -1020,11 +1010,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 96,
+    paddingBottom: 116,
   },
   historySection: {
     paddingHorizontal: 16,
-    marginBottom: 20,
+  },
+  activityRow: {
+    paddingHorizontal: 16,
   },
   groupBalancesSection: {
     paddingHorizontal: 16,

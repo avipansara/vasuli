@@ -2,6 +2,7 @@ import type {
   FriendActivityItem,
   FriendSettlementDirection,
   FriendSettlementOperationItem,
+  FriendTimelineItem,
 } from './friend-detail-service';
 import {
   projectSettlementOperations,
@@ -9,7 +10,7 @@ import {
   type SettlementOperationProjection,
   type SettlementOperationStatusRecord,
 } from './settlement-operation-projection';
-import type { Settlement, SettlementCancellation, SettlementScopeTransfer } from '@/types/database';
+import type { Settlement, SettlementCancellation } from '@/types/database';
 
 export type { FriendSettlementOperationItem };
 
@@ -17,7 +18,6 @@ export type FriendOperationDisplayKind = 'payment' | 'clearing';
 
 export type FriendSettlementOperationViewInput = {
   activity: FriendActivityItem[];
-  scopeTransfers?: SettlementScopeTransfer[];
   /** Committed balance cancellations for these operations (dedicated surface, Task 8). */
   cancellations?: SettlementCancellation[];
   operations?: SettlementOperationStatusRecord[];
@@ -37,11 +37,11 @@ export type FriendSettlementOperationViewInput = {
  *
  * Authoritative zero-payment operations are clearings; anything with known
  * cash (visible allocations or operation metadata) is a payment. A
- * transfers-only operation without metadata is also a clearing: the Friend
+ * cancellation-only operation without metadata is also a clearing: the Friend
  * detail read returns every pair-relevant settlement with no pagination, so
  * absent cash rows mean no payment was made rather than an off-page payment.
  * Paginated consumers must consult `cashUnknown` on the projection instead of
- * this helper. Cash amounts are never invented by adding adjustments.
+ * this helper.
  */
 export function getFriendOperationDisplayKind(projection: SettlementOperationProjection): FriendOperationDisplayKind {
   if (projection.isZeroPayment) return 'clearing';
@@ -76,7 +76,6 @@ function settlementRowForActivityItem(
   return {
     id: item.settlementId,
     ...(item.operationId ? { operationId: item.operationId } : {}),
-    ...(item.backfilledTransferId ? { backfilledTransferId: item.backfilledTransferId } : {}),
     ...(item.groupId ? { groupId: item.groupId } : {}),
     fromUserId: item.direction === 'you_paid_friend' ? currentUserId : friendId,
     toUserId: item.direction === 'you_paid_friend' ? friendId : currentUserId,
@@ -88,66 +87,34 @@ function settlementRowForActivityItem(
   };
 }
 
-function transferRowForActivityItem(
-  item: Extract<FriendActivityItem, { type: 'scope_transfer' }>,
-): SettlementScopeTransfer {
-  return {
-    id: item.transferId,
-    operationId: item.operationId,
-    groupId: item.groupId,
-    fromUserId: item.fromUserId,
-    toUserId: item.toUserId,
-    currency: item.currency,
-    signedGroupBalanceDelta: item.direction === 'you_paid_friend' ? item.amount : -item.amount,
-    ...(item.notes ? { note: item.notes } : {}),
-    ...(item.isReversal !== undefined ? { isReversal: item.isReversal } : {}),
-    createdAt: item.date,
-  };
-}
-
 /**
- * Replace per-record settlement/scope-transfer rows with one
- * `settlement_operation` activity per operation (ADR-0001). Legacy cash rows
- * without an operation ID and every non-settlement item pass through
- * untouched with their existing presentation and keys.
+ * Replace per-record settlement rows with one
+ * `settlement_operation` activity per operation (ADR-0001). Every
+ * non-settlement item passes through untouched with its existing
+ * presentation and keys. Every payment row carries an operation ID since the
+ * 2026-12-09 legacy payment conversion; a row without one is not shown.
  *
- * ADR-0004 ticket 05: backfill converts transfer history into plain
- * per-scope payments, so grouping stays a plain-payment fold — one activity
- * per operation with original cash leading. Transfer rows that remain are
- * never rendered alone; every operation deletes through the single shared
+ * Grouping is a plain-payment fold — one activity per operation with
+ * original cash leading; every operation deletes through the single shared
  * Delete flow.
  */
-export function buildFriendSettlementOperationActivity(input: FriendSettlementOperationViewInput): FriendActivityItem[] {
+export function buildFriendSettlementOperationActivity(input: FriendSettlementOperationViewInput): FriendTimelineItem[] {
   const { activity, currentUserId, friendId } = input;
 
   const settlements: Settlement[] = [];
-  const transfersById = new Map<string, SettlementScopeTransfer>();
   const groupNames: Record<string, string> = {};
-  const passthrough: FriendActivityItem[] = [];
+  const passthrough: FriendTimelineItem[] = [];
 
   for (const item of activity) {
     if (item.type === 'settlement') {
-      if (!item.operationId) {
-        passthrough.push(item);
-        continue;
-      }
+      if (!item.operationId) continue;
       settlements.push(settlementRowForActivityItem(item, currentUserId, friendId));
       if (item.groupId && item.groupName) groupNames[item.groupId] = item.groupName;
-      continue;
-    }
-    if (item.type === 'scope_transfer') {
-      const row = transferRowForActivityItem(item);
-      if (!transfersById.has(row.id)) transfersById.set(row.id, row);
-      if (item.groupName) groupNames[item.groupId] = item.groupName;
       continue;
     }
     passthrough.push(item);
   }
 
-  for (const row of input.scopeTransfers ?? []) {
-    if (!transfersById.has(row.id)) transfersById.set(row.id, row);
-  }
-  const transfers = [...transfersById.values()];
   const cancellations = [...(input.cancellations ?? [])];
 
   const explicit = new Map<string, SettlementOperationStatusRecord>();
@@ -155,20 +122,16 @@ export function buildFriendSettlementOperationActivity(input: FriendSettlementOp
     explicit.set(record.operationId, record);
   }
 
-  const { operations, legacySettlements } = projectSettlementOperations({
+  const { operations } = projectSettlementOperations({
     settlements,
-    transfers,
     cancellations,
-    operations: [...explicit.values(), ...synthesizeReversedOperations(settlements, transfers, cancellations, explicit)],
+    operations: [...explicit.values(), ...synthesizeReversedOperations(settlements, cancellations, explicit)],
   });
 
-  // The projection only sees rows with an operation ID, so legacy output
-  // should always be empty; keep the guard for contract safety.
-  void legacySettlements;
 
-  const operationItems: FriendActivityItem[] = operations.map((projection): FriendSettlementOperationItem => {
+  const operationItems: FriendTimelineItem[] = operations.map((projection): FriendSettlementOperationItem => {
     const names: Record<string, string> = {};
-    for (const row of [...projection.allocations, ...projection.adjustments]) {
+    for (const row of projection.allocations) {
       const name = groupNames[row.groupId ?? ''];
       if (row.groupId && name) names[row.groupId] = name;
     }

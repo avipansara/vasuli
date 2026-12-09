@@ -17,7 +17,7 @@ import type {
 
 // Task 7 parity: the decoy fixture (reviewer paid $31 + $10 with even splits,
 // one $36 group cash payment friend -> reviewer) plus one
-// `{group: decoy, amount: 15.5}` cancellation and NO transfer row must read
+// `{group: decoy, amount: 15.5}` cancellation must read
 // 0/0 for both parties in every balance function. Reversal rows negate.
 
 const currentUserId = 'current-user';
@@ -76,7 +76,6 @@ describe('cancellation operation projection', () => {
   it('groups a cancellation-only operation and marks the group affected', () => {
     const result = projectSettlementOperations({
       settlements: [],
-      transfers: [],
       cancellations: [cancellation({ id: 'cancellation-1' })],
       operations: [{
         operationId: 'operation-cancellation',
@@ -101,7 +100,6 @@ describe('cancellation operation projection', () => {
   it('folds compensating cancellation rows into deletion history', () => {
     const result = projectSettlementOperations({
       settlements: [],
-      transfers: [],
       cancellations: [
         cancellation({ id: 'cancellation-orig' }),
         cancellation({ id: 'cancellation-rev', isReversal: true, createdAt: 6 }),

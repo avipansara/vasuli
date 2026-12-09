@@ -288,7 +288,7 @@ export const friendshipService = {
    */
   async remove(userId: string, friendId: string): Promise<void> {
     // The server relationship projection is authoritative: direct and group
-    // balances, scope transfers, and cancellations, per currency.
+    // balances and cancellations, per currency.
     const relationship = (await friendSummaryService.getHomeSummaries())
       .find(summary => summary.id === friendId)?.relationship;
     const outstanding = relationship?.totalsByCurrency.find(total => total.direction !== 'settled');

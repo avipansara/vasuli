@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, SettlementScopeTransfer, User } from '@/types/database';
+import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, User } from '@/types/database';
 import {
   addExpenseToGroupReadModel,
-  applyScopeTransferToGroupReadModel,
   applySettlementToGroupReadModel,
   buildGroupDetailReadModel,
   removeExpenseFromHomeFriends,
@@ -89,23 +88,6 @@ describe('group detail read model', () => {
 
     expect(next.settlements).toHaveLength(1);
     expect(applySettlementToGroupReadModel(next, settlement('settlement-1'))).toBe(next);
-  });
-
-  it('applies a scope transfer exactly once', () => {
-    const transfer: SettlementScopeTransfer = {
-      id: 'transfer-1',
-      operationId: 'operation-1',
-      groupId: group.id,
-      fromUserId: blair.id,
-      toUserId: alex.id,
-      currency: 'USD',
-      signedGroupBalanceDelta: 15,
-      createdAt: 1,
-    };
-    const next = applyScopeTransferToGroupReadModel(readModel(), transfer);
-
-    expect(next.scopeTransfers).toEqual([transfer]);
-    expect(applyScopeTransferToGroupReadModel(next, transfer)).toBe(next);
   });
 
   it('removes an expense', () => {

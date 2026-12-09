@@ -12,7 +12,6 @@ describe('friend relationship freshness contract', () => {
       'expenses',
       'expense_splits',
       'settlements',
-      'settlement_scope_transfers',
       'settlement_cancellations',
       'groups',
       'group_members',
