@@ -1,7 +1,10 @@
 # Bilateral Pair Group Balances Implementation Plan
 
-> Historical plan from 2026-09-04. Do not execute these steps as current work;
-> reassess the present code and settlement ADRs before planning changes.
+> **Archived — implemented.** Shipped in `0a3abe9` (2026-09-04) via
+> `supabase/migrations/20260904220000_bilateral_pair_group_balances.sql`, with
+> follow-ups merged in PR #39. The unchecked boxes below are the original plan,
+> not outstanding work. Later settlement behavior is governed by
+> [ADR-0004](../adr/0004-settle-each-scope-where-it-lives.md).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -19,7 +22,7 @@
 - New/changed SQL keeps `SECURITY DEFINER`, `SET search_path = public, private, pg_temp`, and existing `REVOKE ALL ... FROM PUBLIC, anon` / `GRANT EXECUTE ... TO authenticated` blocks verbatim.
 - Amounts round to cents; `|x| < 0.01` normalizes to 0 with `settled` direction (existing convention).
 - Never `DROP TABLE`; never drop `reverse_settlement_operation` (see `services/settlement-rpc-migration-contract.test.ts`).
-- Verification queries against prod are SELECT-only. `supabase db push --linked` only on explicit user confirmation of target (currently linked: prod `avi's Project`).
+- Verification queries against prod are SELECT-only. `supabase db push --linked` only on explicit user confirmation of target (check `supabase projects list` for the linked target first).
 - No version-skew handling needed: plan arithmetic is client-pure on server-provided numbers, so old builds stay consistent with new RPCs.
 
 ---

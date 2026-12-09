@@ -45,3 +45,12 @@ it is applied to while leaving opposing balances unchanged.
 **Settlement deletion**:
 Undoing one settlement operation's payment and linked balance adjustments
 while retaining its history and preserving other financial activity.
+
+**Connected AI agent**:
+An external AI client (such as Codex, Claude, or Muse) that a user has
+authorized to draft expenses on their behalf. The user can disconnect it
+from Profile at any time.
+
+**Expense draft**:
+A proposed expense prepared by a connected AI agent. It does not change
+balances until the user reviews it in Vasuli and explicitly saves it.

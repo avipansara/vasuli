@@ -32,7 +32,8 @@ moment feel lighter than a spreadsheet or debt-collection tool.
 
 Users typically record expenses on iOS or Android during trips, outings, or
 shared household activity. They can add an expense from the home, friend, or
-group flow, review balances, receive manually initiated reminders, and record
+group flow, or review and save an expense drafted by a connected AI agent.
+They can review balances, receive manually initiated reminders, and record
 settlements only after the real payment is confirmed. A web tab layout supports
 web development and inspection.
 
@@ -49,7 +50,8 @@ web development and inspection.
 - Balances should be direct and respectful, for example: “Sam owes you $200.”
   Reminders are manual, and settlement records represent confirmed payments.
 - Budgets, bank/card integrations, automatic payment collection, chat/social
-  feeds, and expense categories are outside the current focused iteration.
+  feeds, and user-managed expense categories are outside the current focused
+  iteration. Existing expense categories are stored and displayed only.
 
 ## Brand Commitments
 

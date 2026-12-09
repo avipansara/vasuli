@@ -1,8 +1,10 @@
 # Group Expense Simplification
 
-> Historical proposal from 2026-08-15, not an active implementation task.
-> Reassess it against current settlement decisions and product requirements
-> before starting work.
+> **Archived — not implemented.** Proposal from 2026-08-15. Group balances
+> went a different way: bilateral pair balances with per-line settle-up
+> (`0a3abe9`, `55ea088`). Its premise of one global net balance per member no
+> longer matches the app; rethink it against
+> [ADR-0004](../adr/0004-settle-each-scope-where-it-lives.md) before reuse.
 
 ## Problem Statement
 
@@ -203,6 +205,3 @@ settlement flow.
     settlement/activity authorization model unless product requirements change.
 - The remaining items are implementation details rather than blockers for the
   product direction.
-- This specification is marked `ready-for-agent` conceptually. The configured
-  issue-tracker connector and the `ready-for-agent` label vocabulary were not
-  available in this session, so it could not be published remotely.

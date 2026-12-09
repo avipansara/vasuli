@@ -292,7 +292,8 @@ Affected areas are the Friend/Group activity read models and components,
 shared confirmation and mutation controllers, and their tests. Read metadata
 may need additive extension under existing visibility rules; mutation
 contracts and balance calculations remain unchanged. No new dependency is
-required. This clarification records intended behavior, not completed UI work.
+required. This clarification recorded intended behavior; one activity per
+operation and whole-operation Delete shipped in `1edcb30` (2026-09-07).
 
 Verification must include authenticated database flows. The 2026-09-04
 bilateral-balance migration notes a pre-existing stale-guard limitation for
@@ -321,6 +322,8 @@ The original implementation-path list is historical. The current public client
 boundary is `settlementModule` in `services/settlement-service.ts`; the current
 database command boundaries are `commit_settlement_operation`,
 `commit_zero_net_settlement_operation`, and `reverse_settlement_operation`.
+Since ADR-0004, a naturally zero balance creates no write, so the app no
+longer calls `commit_zero_net_settlement_operation`.
 
 ### Implementation and review follow-up — 2026-08-18
 
@@ -350,7 +353,9 @@ ledger covering every financial event.
 ### Supersession proposal — 2026-09-05 (accepted same day)
 
 [ADR-0004](0004-settle-each-scope-where-it-lives.md) replaces scope
-transfers with per-scope payments plus combined display. This ADR is now
+transfers. As finally accepted, it keeps partial payments within their
+scopes and cancels opposing balances only when the full overall amount is
+paid (stored in `settlement_cancellations`). This ADR is now
 `superseded`: its transfer semantics stop governing new writes. Its
 problem analysis remains valid historical context. This note replaces the
 earlier proposal-only wording upon acceptance.

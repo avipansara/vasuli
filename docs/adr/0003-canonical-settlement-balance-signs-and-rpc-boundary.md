@@ -80,7 +80,8 @@ For a current-user Group balance of `+20`, a transfer with delta `-20`
 produces a projected Group balance of `0` and applies an inverse `+20` change
 to the direct balance. Transfer signs must be oriented by the settlement
 operation’s actor/friend relationship when a projection needs to determine the
-current user’s perspective.
+current user’s perspective. *(Superseded by the 2026-09-06 amendment above:
+stored signs are relative to the `from` user.)*
 
 The system will have one public settlement-commit RPC boundary. Private
 database helpers may remain behind it, but authorization, current-balance
@@ -105,7 +106,8 @@ separate public entry point but must share canonical validation and sign rules.
 * Bad: The rollout requires additive migrations and live verification against
   the deployed function definitions.
 * Bad: Existing legacy RPC layers must remain temporarily for compatibility
-  until all consumers are migrated and verified.
+  until all consumers are migrated and verified. *(Removed in
+  `20260818310000_remove_legacy_settlement_rpc_access.sql`.)*
 * Neutral: This does not require a general double-entry accounting system.
 
 ## Implementation Plan
@@ -130,8 +132,9 @@ separate public entry point but must share canonical validation and sign rules.
   * Use the existing fake RPC and query-client test seams before adding new
     abstractions.
 * **Patterns to avoid**:
-  * Do not derive transfer sign from `fromUserId` alone when projecting a
-    relationship.
+  * ~~Do not derive transfer sign from `fromUserId` alone when projecting a
+    relationship.~~ Superseded by the 2026-09-06 amendment: the sign is
+    relative to the `from` user.
   * Do not weaken server validation to accommodate an incorrect client
     projection.
   * Do not maintain independent sign or balance formulas in Home, Friend
@@ -188,7 +191,8 @@ The positive settlement path now has one authoritative public
 `commit_settlement_operation` implementation. Zero-net transfer-only commits
 retain `commit_zero_net_settlement_operation` because they contain no cash
 allocation but share the same sign, authorization, idempotency, and transfer
-contracts. Reversal remains a separate command. The obsolete internal and
+contracts. *(Since ADR-0004, a naturally zero balance creates no write and
+the app no longer calls this function.)* Reversal remains a separate command. The obsolete internal and
 combined positive commit functions have been retired through additive
 migrations.
 

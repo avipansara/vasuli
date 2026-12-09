@@ -1,7 +1,7 @@
 # TesterArmy E2E Suite Coverage and Gap Matrix
 
-This document tracks the TesterArmy (`@e2e-dev/mobile`) suite authored for
-Codex task 7.
+This document tracks the TesterArmy (`@e2e-dev/mobile`) suite in
+[`tester-e2e/`](../tester-e2e/).
 
 The runner now uses `e2e@0.23.0` and `@e2e-dev/mobile@0.12.6`. It fails the run
 when a test skips after a soft assertion failure; clean precondition skips
@@ -21,8 +21,8 @@ dialog buttons in uppercase, so a dialog action matches a case-insensitive
 pattern. The Profile screen labels its settings section "Settings" and only
 iOS exposes the "Account" header, so route markers use the settings heading.
 
-Upgrade verification on 2026-10-06 passed strict TypeScript checking, all 906
-Vitest tests, and the focused malformed-email validation test on iPhone 18 Pro.
+Upgrade verification on 2026-10-06 passed strict TypeScript checking, the Vitest
+suite, and the focused malformed-email validation test on iPhone 18 Pro.
 No Android device was connected for an upgrade smoke run. Keep only one iOS
 simulator booted for tests using `app.clearState()`: the mobile engine's reset
 operation can select ambiguously with multiple booted simulators even when
@@ -37,6 +37,12 @@ stats, and the group, friend, and settlement reversal flows. The iOS state-reset
 case stays excluded from simulator runs because the mobile engine's reset can
 pick the wrong booted simulator. A disposable development-only friend profile
 supports the balance tests.
+
+The "Passed" results below are from that 2026-11-12 run. Since then
+`d551121` (2026-11-23) changed the direct expense, group lifecycle, split, and
+recurring tests and moved split editing to `/expense-split`; no newer full run
+is recorded here. Re-run the suite and update this section before relying on
+those results.
 
 ## Test suite and scenario matrix
 
@@ -87,6 +93,7 @@ uncovered by this TesterArmy suite and need a manual or future automated check.
 | `/create-group` | **Verified** (iOS Simulator, Android Emulator): exercised inside group lifecycle case |
 | `/edit-group/[id]` | **Verified** (iOS Simulator, Android Emulator): exercised inside group lifecycle case |
 | `/add-expense` | **Verified** (iOS Simulator, Android Emulator): weekly recurring expense review, cancel sheet, unequal splits, and payer selection |
+| `/expense-split` | Source only: `group-expense-splits.e2e.ts` opens it via `expense-split-button` for unequal splits and payer selection (added after the 2026-11-12 run) |
 | `/edit-expense/[id]` | **Verified** (iOS Simulator, Android Emulator): group expense edit amount to `$24.50` |
 | `/expense-detail/[id]` | **Verified** (iOS Simulator, Android Emulator): detail view, edit button, delete confirmation, and payer label |
 | `/friend-settle/[id]` | **Verified** (iOS Simulator, Android Emulator): friend settlement commit |
@@ -102,6 +109,9 @@ uncovered by this TesterArmy suite and need a manual or future automated check.
 | `/recurring-expenses/edit/[id]` | Uncovered: persisted schedule edits |
 | `/scan-qr` | Manual: camera permission, live scan and second-device QR input |
 | `/settlement-detail/[id]` | Uncovered: operation detail/reversal |
+| `/connected-ai-agents` | Uncovered: AI agent connection list |
+| `/connect-ai-agent` | Uncovered: AI agent setup instructions |
+| `/expense-draft/[id]` | Uncovered: requires a draft created by a connected MCP client |
 
 Native notification delivery, invitation email/share sheets, successful QR
 camera scan, permission-denied UI, offline/service errors, keyboard/safe-area

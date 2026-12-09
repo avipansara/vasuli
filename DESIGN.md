@@ -29,6 +29,12 @@ typography:
     fontWeight: 800
     lineHeight: 1.15
     letterSpacing: "-0.5px"
+  header:
+    fontFamily: "Manrope, system-ui, sans-serif"
+    fontSize: "30px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.5px"
   title:
     fontFamily: "Manrope, system-ui, sans-serif"
     fontSize: "24px"
@@ -37,7 +43,7 @@ typography:
     letterSpacing: "-0.3px"
   subtitle:
     fontFamily: "Manrope, system-ui, sans-serif"
-    fontSize: "17px"
+    fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.3
   body:
@@ -68,18 +74,44 @@ spacing:
   screen: "20px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent-mint}"
+    backgroundColor: "linear-gradient(135deg, #22C55E, #0F4C3A)"
+    textColor: "#0A0A0F"
+    rounded: "{rounded.lg}"
+    height: "52px"
+    padding: "16px"
+  button-primary-dark:
+    backgroundColor: "linear-gradient(135deg, #2DD4BF, #14B8A6)"
+    textColor: "#0A0A0F"
+    rounded: "{rounded.lg}"
+    height: "52px"
+    padding: "16px"
+  button-settle:
+    backgroundColor: "#003527"
     textColor: "#FFFFFF"
     rounded: "{rounded.md}"
     height: "52px"
-    padding: "0 16px"
-  button-secondary:
-    backgroundColor: "transparent"
-    textColor: "{colors.accent-mint}"
-    borderColor: "{colors.dark-border}"
+  button-settle-dark:
+    backgroundColor: "#4EDEA3"
+    textColor: "#003824"
     rounded: "{rounded.md}"
+    height: "52px"
+  button-floating-add:
+    backgroundColor: "linear-gradient(135deg, #22C55E, #0F4C3A)"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.pill}"
     height: "44px"
-    padding: "0 16px"
+  button-secondary:
+    backgroundColor: "#F3F4F6"
+    textColor: "{colors.light-text}"
+    rounded: "{rounded.lg}"
+    height: "52px"
+    padding: "16px"
+  button-secondary-dark:
+    backgroundColor: "#1E293B"
+    textColor: "#DAE2FD"
+    rounded: "{rounded.lg}"
+    height: "52px"
+    padding: "16px"
   card:
     backgroundColor: "{colors.dark-card}"
     borderColor: "{colors.dark-border}"
@@ -105,7 +137,7 @@ components:
 
 Vasuli treats expense tracking as a calm, social coordination moment rather than an intimidating finance dashboard. The visual system is compact, friendly, and trustworthy: Manrope keeps typography approachable and legible, while restrained mint, teal, and green accents make primary actions and balance states effortless to distinguish at a glance.
 
-The app is built mobile-first using native navigation and interaction patterns, featuring subtle tonal layering, pitch-black dark mode surfaces (`#000000`), deep navy space backgrounds (`#05080e`), and diffuse elevation rather than stark borders or loud gradients.
+The app is built mobile-first using native navigation and interaction patterns, featuring subtle tonal layering, pitch-black dark mode surfaces (`#000000`), deep navy space backgrounds (`#05080e`), and diffuse elevation rather than stark borders. Gradients are reserved for a few places: primary buttons, the floating Add Expense button, a subtle navy-to-black screen fade in dark mode, and softly tinted balance hero cards in light mode. Don't add them elsewhere.
 
 **Key Characteristics:**
 
@@ -123,9 +155,16 @@ The palette pairs a deep green anchor in light mode with an active mint in dark 
 
 ### Primary Accents
 
-- **Active Mint** (`#10B981`): dark-mode primary actions, positive balances, selected tab highlights.
-- **Brand Green** (`#005E44`): light-mode primary actions, icons, and brand anchor.
-- **Signal Teal** (`#2DD4BF`): secondary emphasis, glows, and badge accents.
+- **Active Mint** (`#10B981`): positive balances, selected tab highlights, and dark-mode Friend detail actions.
+- **Brand Green** (`#005E44`): light-mode tint for links, icons, and the brand anchor.
+- **Signal Teal** (`#2DD4BF`): dark-mode primary button gradient, glows, and badge accents.
+
+### Primary Actions
+
+- **Primary button** (`ThemedButton`): a diagonal gradient with near-black `#0A0A0F` text and a 16px radius. Light mode runs `#22C55E` → `#0F4C3A`; dark mode runs `#2DD4BF` → `#14B8A6` (`Gradients.*.buttonPrimary`).
+- **Settle Up confirm**: flat deep green `#003527` with white text in light mode, `#4EDEA3` with `#003824` text in dark mode (`SettleTheme`).
+- **Secondary button** (`ThemedButton`): flat `#F3F4F6` with primary text in light mode, `#1E293B` with `#DAE2FD` text in dark mode, same size and radius as the primary button.
+- **Floating Add Expense**: the light green gradient with white text in both modes, so it reads the same on any surface.
 
 ### Balances & Financial Semantics
 

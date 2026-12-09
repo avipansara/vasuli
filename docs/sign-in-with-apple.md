@@ -39,8 +39,9 @@ their existing login options. No Apple private key belongs in the app bundle.
   a real email. The app does not merge identities based on an unverified address.
   Use the original login method to access an existing account.
 
-Real provider verification is pending until the account configuration and a
-signed device build are available. Automated tests cover nonce binding, relay
+Apple sign-in shipped in 1.0.29 (2026-11-07). Since 2026-11-14, an Apple
+sign-in also links an existing friend profile that shares its email address.
+Automated tests cover nonce binding, relay
 email profile linking, first-login name capture, repeat login, cancellation,
 unsupported devices, and rejected/incomplete credentials.
 

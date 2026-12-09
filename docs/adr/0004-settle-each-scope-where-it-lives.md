@@ -24,7 +24,8 @@ a $12 direct payment alone leaves $10 outstanding in each direction.
 On 2026-09-06 the user approved partial-payment, full-payment, naturally zero,
 and Delete behavior, then authorized overwriting this unpublished ADR.
 The number and filename are retained to preserve links. This version replaces
-the earlier local decision; implementation is pending.
+the earlier local decision. It was implemented in commit `1edcb30`
+(2026-09-07); see [Implementation](#implementation).
 
 The user's screenshots show a $3 partial payment leaving $19 direct debt and
 a $10 group receivable, and a naturally zero overall balance with an open
@@ -94,12 +95,12 @@ a screen must never clear them or create a zero-payment settlement.
   existing transfer records are read or reused. Any replacement representation
   must prove the same projection and reversal outcomes.
 - The blanket ban on all new cross-scope effects is no longer the target
-  architecture. Existing frozen-transfer guards remain in place until a
-  validated implementation can enforce this narrower contract. Do not simply
-  remove the guard or revive unrestricted legacy transfer planning.
-- The precise cancellation storage/RPC changes remain implementation work.
-  This ADR accepts the operation contract; it does not claim an existing
-  table, migration, or planner already implements it.
+  architecture. `20260906040000_atomic_full_settlement_contract.sql` replaced
+  the frozen-transfer guard with exact full-settlement checks; do not revive
+  unrestricted legacy transfer planning.
+- Full-settlement cancellations are stored in `settlement_cancellations`
+  (`20260906060000_settlement_cancellations.sql`), which clients reach only
+  through security-definer RPCs.
 
 ### Presentation
 
@@ -148,7 +149,24 @@ absolute current overall balance. Entering more must be blocked with an error
 that states the current maximum. The old same-direction eligible-scope cap is
 superseded.
 
-## Implementation plan
+## Implementation
+
+Implemented in `1edcb30` (2026-09-07), with a float-residue fix in
+`20260912193000_tolerate_cancellation_float_residue.sql`. The main pieces are:
+
+- `supabase/migrations/20260906040000_atomic_full_settlement_contract.sql` and
+  `20260906060000_settlement_cancellations.sql`, covered by
+  `supabase/tests/settlement_cancellation_surface_regressions.sql`.
+- `settlementModule.commit` in `services/settlement-service.ts`, which sends
+  cancellations with the payment.
+- The maximum-amount error in
+  `components/settlements/friend-settlement-confirmation.tsx`.
+- One activity per operation and whole-operation Delete in
+  `components/friends/friend-settlement-operation-activity.tsx`,
+  `components/groups/group-settlement-operation-activity.tsx`, and
+  `hooks/use-settlement-delete-flow.ts`.
+
+The original plan is kept below for context.
 
 1. Reconcile any locally available tickets under `.scratch/per-scope-settlement/`.
    Scratch files are not shared in Git. Prior completion evidence remains
@@ -174,6 +192,10 @@ superseded.
    on migrated dev. Production rollout requires a separate instruction.
 
 ## Verification
+
+These are the acceptance criteria the implementation was written against.
+They have not been re-audited since `1edcb30`; check the relevant tests
+before relying on a specific item.
 
 - [ ] Every example produces the stated cash record and per-scope balances.
 - [ ] $3 then $9 clears all included balances; deleting $9 restores the state

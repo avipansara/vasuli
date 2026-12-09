@@ -15,7 +15,7 @@ Handle the export as sensitive and delete it after use.
 
 ## Deploy to each environment
 
-1. Enable Supabase Cron and pg_net, apply the pending feedback migration, and
+1. Enable Supabase Cron and pg_net, apply `supabase/migrations/20261113080000_feedback.sql`, and
    deploy `feedback` and `feedback-worker`. The former verifies user JWTs; the
    latter accepts a service-role bearer token or a one-use scheduler wake-up.
 2. Ensure `RESEND_API_KEY` is configured in the Edge Function secrets and the
