@@ -4,7 +4,6 @@ import type { FriendGroupBalanceSummary } from './friend-detail-service';
 import { activityService } from './activity-service';
 import {
   applyCancellationToGroupReadModel,
-  applyScopeTransferToGroupReadModel,
   applySettlementToGroupReadModel,
   type GroupDetailReadModel,
 } from './group-detail-read-model';
@@ -54,13 +53,9 @@ function mapCombinedSettlementError(error: unknown): unknown {
     SETTLEMENT_PAYMENT_INTENT_REUSED_WITH_DIFFERENT_PAYMENT: ['conflict', 'This payment was already submitted with different details.'],
     SETTLEMENT_MODE_INVALID: ['invalid_input', 'This settlement mode is not supported.'],
     SETTLEMENT_GROUP_REQUIRED: ['invalid_input', 'Choose a group to settle.'],
-    SETTLEMENT_TRANSFERS_INVALID: ['invalid_input', 'The settlement transfer plan is invalid.'],
-    SETTLEMENT_TRANSFERS_REQUIRED: ['invalid_input', 'Choose the balances to clear.'],
-    SETTLEMENT_TRANSFER_INVALID: ['invalid_input', 'The settlement transfer is invalid.'],
-    SETTLEMENT_TRANSFER_BALANCE_MISMATCH: ['invalid_input', 'The settlement transfer no longer matches the Group balance.'],
-    // Stale or hand-built payloads that still send the frozen transfer table
-    // surface here; the plan needs a fresh confirmation, not a raw RPC error.
-    SETTLEMENT_TRANSFERS_FROZEN: ['invalid_input', 'This settlement needs a fresh confirmation. Refresh and try again.'],
+    // Despite its legacy name, the server raises this for a malformed or
+    // mismatched balance-cancellation payload (see commit_settlement_operation).
+    SETTLEMENT_TRANSFER_INVALID: ['invalid_input', 'The balance cancellation no longer matches the current balances. Refresh and try again.'],
     SETTLEMENT_OPERATION_INVALID: ['transient', 'The settlement operation could not be confirmed. Please retry.'],
     SETTLEMENT_OPERATION_NOT_FOUND: ['invalid_input', 'This settlement operation no longer exists.'],
     SETTLEMENT_REVERSAL_UNAUTHORIZED: ['unauthorized', 'Only the people in this settlement can reverse it.'],
@@ -89,24 +84,10 @@ export type CombinedSettlementAllocation = {
   currency: string;
 };
 
-export type CombinedSettlementScopeTransfer = {
-  id: string;
-  operationId: string;
-  groupId: string;
-  fromUserId: string;
-  toUserId: string;
-  currency: string;
-  /** signedGroupBalanceDelta is the change to the transfer from-user's Group balance (ticket 09 shared orientation); the direct-ledger projection applies the inverse (-delta). */
-  signedGroupBalanceDelta: number;
-  note?: string;
-  isReversal?: boolean;
-  createdAt: number;
-};
-
 /**
  * A planned balance cancellation names the cleared scope and amount. The
  * commit RPC captures the immutable signed effect from its settled snapshot.
- * Sent as `p_cancellations`; never as `p_transfers`.
+ * Sent as `p_cancellations`.
  */
 export type PlannedSettlementCancellation = {
   groupId: string;
@@ -130,7 +111,6 @@ export type CombinedSettlementReceipt = {
   operationId?: string;
   mode?: 'all_balances' | 'group';
   affectedGroupIds?: string[];
-  transfers?: CombinedSettlementScopeTransfer[];
   cancellations?: SettlementCancellation[];
 };
 
@@ -361,7 +341,7 @@ function buildPaymentAllocations({
   });
 
   if (remainingCents !== 0) {
-    throw new Error('Settlement transfer plan could not allocate the requested amount.');
+    throw new Error('Settlement plan could not allocate the requested amount.');
   }
 
   return { allocations };
@@ -400,14 +380,13 @@ async function applyReceiptEffects({
   const settledGroupIds = [...new Set(
     receipt.settlements.flatMap(settlement => settlement.groupId ? [settlement.groupId] : [])
   )];
-  // Cancellation-only scopes record no cash and no legacy transfers, so their
+  // Cancellation-only scopes record no cash, so their
   // groups must join the invalidation/projection set explicitly — otherwise a
   // full settlement would leave cleared group, pair-total, and home caches
   // stale while friend caches refresh.
   const affectedGroupIds = [...new Set([
     ...settledGroupIds,
     ...(receipt.affectedGroupIds ?? []),
-    ...(receipt.transfers ?? []).map(transfer => transfer.groupId),
     ...(receipt.cancellations ?? []).map(cancellation => cancellation.groupId),
   ])];
 
@@ -436,10 +415,6 @@ async function applyReceiptEffects({
 
   for (const groupId of affectedGroupIds) {
     const groupSettlements = receipt.settlements.filter(settlement => settlement.groupId === groupId);
-    // Receipt cancellations always belong to this commit's operation between
-    // the committing pair, so the cache projection scopes them to that pair
-    // explicitly rather than resolving through possibly-stale metadata.
-    const receiptPair: [string, string] = [currentUserId, friend.id];
     try {
       queryClient.setQueryData<GroupDetailReadModel | null>(
         queryKeys.groups.detail(currentUserId, groupId),
@@ -448,17 +423,11 @@ async function applyReceiptEffects({
             (model, settlement) => model ? applySettlementToGroupReadModel(model, settlement) : model,
             current,
           );
-          const withTransfers = (receipt.transfers ?? [])
-            .filter(transfer => transfer.groupId === groupId)
-            .reduce(
-              (model, transfer) => model ? applyScopeTransferToGroupReadModel(model, transfer) : model,
-              withSettlements,
-            ) as GroupDetailReadModel | null;
           return (receipt.cancellations ?? [])
             .filter(cancellation => cancellation.groupId === groupId)
             .reduce(
-              (model, cancellation) => model ? applyCancellationToGroupReadModel(model, cancellation, () => receiptPair) : model,
-              withTransfers,
+              (model, cancellation) => model ? applyCancellationToGroupReadModel(model, cancellation) : model,
+              withSettlements,
             ) as GroupDetailReadModel | null;
         }
       );
@@ -653,7 +622,6 @@ function mapCombinedSettlementReceipt(data: unknown): CombinedSettlementReceipt 
     operationId?: unknown;
     mode?: unknown;
     affectedGroupIds?: unknown;
-    transfers?: unknown;
     cancellations?: unknown;
   };
 
@@ -682,9 +650,6 @@ function mapCombinedSettlementReceipt(data: unknown): CombinedSettlementReceipt 
     affectedGroupIds: Array.isArray(receipt.affectedGroupIds)
       ? receipt.affectedGroupIds.filter((value): value is string => typeof value === 'string')
       : [...new Set(receipt.settlements.flatMap(settlement => settlement.groupId ? [settlement.groupId] : []))],
-    transfers: Array.isArray(receipt.transfers)
-      ? receipt.transfers.map(mapSettlementScopeTransfer)
-      : [],
     cancellations: Array.isArray(receipt.cancellations)
       ? receipt.cancellations.map(mapSettlementCancellation)
       : [],
@@ -715,39 +680,6 @@ function mapSettlementOperationReversal(data: unknown): SettlementOperationRever
     status: 'reversed',
     reversedAt,
     reused: receipt.reused,
-  };
-}
-
-function mapSettlementScopeTransfer(value: unknown): CombinedSettlementScopeTransfer {
-  if (!value || typeof value !== 'object') {
-    throw new Error('Settlement operation returned an invalid scope transfer.');
-  }
-
-  const row = value as Record<string, unknown>;
-  if (
-    typeof row.id !== 'string'
-    || typeof row.operationId !== 'string'
-    || typeof row.groupId !== 'string'
-    || typeof row.fromUserId !== 'string'
-    || typeof row.toUserId !== 'string'
-    || typeof row.currency !== 'string'
-    || typeof row.signedGroupBalanceDelta !== 'number'
-    || typeof row.createdAt !== 'string'
-  ) {
-    throw new Error('Settlement operation returned an invalid scope transfer.');
-  }
-
-  return {
-    id: row.id,
-    operationId: row.operationId,
-    groupId: row.groupId,
-    fromUserId: row.fromUserId,
-    toUserId: row.toUserId,
-    currency: row.currency,
-    signedGroupBalanceDelta: row.signedGroupBalanceDelta,
-    note: typeof row.note === 'string' ? row.note : undefined,
-    isReversal: row.isReversal === true,
-    createdAt: new Date(row.createdAt).getTime(),
   };
 }
 

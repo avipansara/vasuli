@@ -1,6 +1,5 @@
 import { FriendExpenseActivity } from '@/components/friends/friend-expense-activity';
 import { FriendExpenseActivityEvent } from '@/components/friends/friend-expense-activity-event';
-import { FriendSettlementActivity } from '@/components/friends/friend-settlement-activity';
 import { FriendSettlementOperationActivity } from '@/components/friends/friend-settlement-operation-activity';
 import { SettlementDeleteDialogs } from '@/components/settlements/settlement-delete-dialogs';
 import { ThemedText } from '@/components/themed-text';
@@ -24,7 +23,7 @@ import {
   type FriendActivityFilter,
   type FriendActivityMonth,
 } from '@/services/friend-detail-module';
-import { projectFriendRelationship, type FriendActivityItem, type FriendDetailData } from '@/services/friend-detail-service';
+import { type FriendDetailData, type FriendTimelineItem } from '@/services/friend-detail-service';
 import type { Expense, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { normalizeBalance } from '@/utils/currency';
@@ -108,7 +107,6 @@ export default function FriendDetailScreen() {
     expenses,
     activity,
     groupBalances,
-    scopeTransfers,
     cancellations,
     settlementOperations,
     relationship,
@@ -121,9 +119,8 @@ export default function FriendDetailScreen() {
   const loadError = error ? getFetchErrorMessage(error) : null;
 
   // ADR-0001: one chronological activity per settlement operation. Cash
-  // allocations and linked balance adjustments from the same operation fold
-  // into a single entry; legacy payments without an operation ID keep their
-  // existing presentation. Receipt cancellations fold into the same operation
+  // allocations and balance cancellations from the same operation fold
+  // into a single entry. Receipt cancellations fold into the same operation
   // as cleared-balance details; cleared scopes are named from the
   // relationship group balances.
   const settlementGroupNames = useMemo(
@@ -132,13 +129,12 @@ export default function FriendDetailScreen() {
   );
   const operationActivity = useMemo(() => buildFriendSettlementOperationActivity({
     activity: relationship?.activity ?? activity,
-    scopeTransfers,
     cancellations,
     operations: settlementOperations,
     currentUserId,
     friendId: id,
     groupNames: settlementGroupNames,
-  }), [activity, cancellations, currentUserId, id, relationship?.activity, scopeTransfers, settlementGroupNames, settlementOperations]);
+  }), [activity, cancellations, currentUserId, id, relationship?.activity, settlementGroupNames, settlementOperations]);
   const filteredActivity = useMemo(
     () => filterFriendActivity(operationActivity, activityFilter),
     [operationActivity, activityFilter],
@@ -177,8 +173,7 @@ export default function FriendDetailScreen() {
   // loading, pending, reused/stale/failure, and invalidation outcomes live
   // in the hook. The mutation boundary stays settlementModule.reverse
   // (`reverse_settlement_operation`), which has no Reverse UI call site on
-  // this surface. Legacy payments without an operation ID are readable
-  // only; scope-transfer records fold into their operation's details.
+  // this surface.
   const settlementDeleteFlow = useSettlementDeleteFlow({ currentUserId, analytics, queryClient, refetch });
 
   const handleActivityFilterChange = useCallback((nextFilter: ActivityFilter) => {
@@ -239,20 +234,25 @@ export default function FriendDetailScreen() {
 
                 queryClient.setQueryData<FriendDetailData | null>(friendDetailQueryKey, current => {
                   if (!current) return current;
-                  const nextDetail = {
+                  // Balances are not recomputed here: the relationship keeps its
+                  // server totals until the invalidation below refetches them.
+                  const nextActivity = current.activity.filter(activityItem => (
+                    activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
+                  ));
+                  return {
                     ...current,
                     friend: {
                       ...current.friend,
                       balance: normalizeBalance(current.friend.balance + balanceDelta),
                     },
                     expenses: current.expenses.filter(expense => expense.id !== expenseId),
-                    activity: current.activity.filter(activityItem => (
-                      activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
-                    )),
-                  };
-                  return {
-                    ...nextDetail,
-                    relationship: projectFriendRelationship(nextDetail),
+                    activity: nextActivity,
+                    relationship: {
+                      ...current.relationship,
+                      activity: current.relationship.activity.filter(activityItem => (
+                        activityItem.type !== 'expense' || activityItem.expense.id !== expenseId
+                      )),
+                    },
                   };
                 });
               }
@@ -291,7 +291,7 @@ export default function FriendDetailScreen() {
 
   // Whole-operation Delete entry point (ADR-0004 ticket 05): the shared
   // flow confirms with the original operation cash and deletes through
-  // settlementModule.reverse. One path serves backfilled and new rows alike.
+  // settlementModule.reverse. One path serves every operation.
   const handleDeleteOperation = useCallback((operationId: string, currency: string) => {
     void settlementDeleteFlow.requestDelete({
       operationId,
@@ -516,7 +516,7 @@ export default function FriendDetailScreen() {
         </View>
       </View>
 
-      <Animated.SectionList<FriendActivityItem, Pick<FriendActivityMonth, 'monthYear'>>
+      <Animated.SectionList<FriendTimelineItem, Pick<FriendActivityMonth, 'monthYear'>>
         sections={activitySections}
         keyExtractor={item => item.id}
         stickySectionHeadersEnabled={false}
@@ -562,33 +562,16 @@ export default function FriendDetailScreen() {
                   onOpenGroup={(groupId) => router.push(`/groups/${groupId}` as any)}
                   swipeableRefs={swipeableRefs}
                 />
-                : item.type === 'settlement'
-                  ? <FriendSettlementActivity
-                    item={item}
-                    friendName={friend.name}
-                    colors={colors as Record<string, string>}
-                    friendDetailTheme={friendDetailTheme as Record<string, string>}
-                    isDark={isDark}
-                    formatDate={formatDate}
-                  />
-                  // ADR-0004 ticket 05: no transfer card exists.
-                  // buildFriendSettlementOperationActivity folds every
-                  // scope-transfer record into its operation's
-                  // details, so this branch is unreachable at
-                  // runtime and only narrows the union for the
-                  // expense-event branch below.
-                  : item.type === 'scope_transfer'
-                    ? null
-                    : <FriendExpenseActivityEvent
-                      item={item}
-                      currentUserId={currentUserId}
-                      friendName={friend.name}
-                      colors={colors as Record<string, string>}
-                      friendDetailTheme={friendDetailTheme as Record<string, string>}
-                      isDark={isDark}
-                      formatDate={formatDate}
-                      onOpenExpense={handleOpenExpense}
-                    />}
+                : <FriendExpenseActivityEvent
+                  item={item}
+                  currentUserId={currentUserId}
+                  friendName={friend.name}
+                  colors={colors as Record<string, string>}
+                  friendDetailTheme={friendDetailTheme as Record<string, string>}
+                  isDark={isDark}
+                  formatDate={formatDate}
+                  onOpenExpense={handleOpenExpense}
+                />}
           </View>
         )}
         style={styles.content}

@@ -1,7 +1,7 @@
-import type { Settlement, SettlementCancellation, SettlementScopeTransfer } from '@/types/database';
+import type { Settlement, SettlementCancellation } from '@/types/database';
 
-// ADR-0001: one settlement operation (an all-balances or group commit) may
-// create zero or more non-cash scope transfers plus zero or one actual cash
+// ADR-0004: one settlement operation (an all-balances or group commit) may
+// create zero or more balance cancellations plus zero or one actual cash
 // payment. Presentation groups those records into one activity per operation;
 // the records themselves remain the accounting source of truth and balance
 // projections must keep consuming original plus compensating rows exactly as
@@ -65,21 +65,16 @@ export type SettlementOperationProjection = {
   cashUnknown: boolean;
   /** Original (non-reversal) cash settlement rows. */
   allocations: Settlement[];
-  /** Original (non-reversal) scope transfers. */
-  adjustments: SettlementScopeTransfer[];
   /** Original (non-reversal) balance cancellations. */
   cancellations: SettlementCancellation[];
   /** Compensating cash rows folded into deletion history, never new payments. */
   reversalSettlements: Settlement[];
-  /** Compensating transfers folded into deletion history. */
-  reversalTransfers: SettlementScopeTransfer[];
   /** Compensating cancellations folded into deletion history. */
   reversalCancellations: SettlementCancellation[];
 };
 
 export type SettlementOperationProjectionInput = {
   settlements: Settlement[];
-  transfers: SettlementScopeTransfer[];
   cancellations?: SettlementCancellation[];
   operations?: SettlementOperationStatusRecord[];
 };
@@ -87,8 +82,6 @@ export type SettlementOperationProjectionInput = {
 export type SettlementOperationProjectionResult = {
   /** One entry per operation ID, newest original date first. */
   operations: SettlementOperationProjection[];
-  /** Legacy cash rows without an operation ID; readable, never operation-deleted. */
-  legacySettlements: Settlement[];
 };
 
 function groupByOperation<T extends { operationId?: string }>(rows: T[]): Map<string, T[]> {
@@ -179,7 +172,6 @@ function sumCash(rows: Settlement[]): number {
 function buildProjection(
   operationId: string,
   settlements: Settlement[],
-  transfers: SettlementScopeTransfer[],
   cancellations: SettlementCancellation[],
   record: SettlementOperationStatusRecord | undefined,
 ): SettlementOperationProjection {
@@ -189,7 +181,7 @@ function buildProjection(
 
   // Once the authorized operation read supplies lifecycle metadata, its
   // reversal timestamp is the only authoritative boundary. Mirrored-pair
-  // inference is retained solely for legacy payloads with no metadata.
+  // inference is retained solely for operations read without metadata.
   const { original: allocations, reversal: reversalSettlements } = record
     ? (status === 'reversed' && reversedAt !== undefined
       ? {
@@ -198,40 +190,32 @@ function buildProjection(
         }
       : { original: settlements, reversal: [] })
     : splitOriginalVsReversalSettlements(settlements, status, reversedAt);
-  // Scope transfers carry an explicit `is_reversal` link. A stray flagged row
-  // alone never deletes the operation; status above remains authoritative.
-  // Balance cancellations split the same way: originals clear, reversals
-  // negate through the balance netting.
-  const adjustments = transfers.filter(transfer => transfer.isReversal !== true);
-  const reversalTransfers = transfers.filter(transfer => transfer.isReversal === true);
+  // Balance cancellations carry an explicit `is_reversal` link. A stray
+  // flagged row alone never deletes the operation; status above remains
+  // authoritative. Originals clear, reversals negate through the balance netting.
   const operationCancellations = cancellations.filter(cancellation => cancellation.isReversal !== true);
   const reversalCancellations = cancellations.filter(cancellation => cancellation.isReversal === true);
 
-  // Backfill rows mirror historical scope transfers for balance compatibility;
-  // they are never new cash and must not create a second payment activity.
-  const cashAllocations = allocations.filter(row => !row.backfilledTransferId);
-  const originalCashAmount = sumCash(cashAllocations);
+  const originalCashAmount = sumCash(allocations);
   const requestedPaymentAmount = record?.requestedPaymentAmount;
   const authoritativeCashTotal = typeof requestedPaymentAmount === 'number' && Number.isFinite(requestedPaymentAmount)
     ? requestedPaymentAmount
     : undefined;
-  const hasKnownPayment = cashAllocations.length > 0 || (authoritativeCashTotal ?? 0) > 0;
+  const hasKnownPayment = allocations.length > 0 || (authoritativeCashTotal ?? 0) > 0;
   // Never derive zero-payment from missing/off-page rows: only an explicit
   // zero in operation metadata (with no visible cash) proves a clearing.
-  const isZeroPayment = cashAllocations.length === 0 && authoritativeCashTotal === 0;
-  const cashUnknown = cashAllocations.length === 0
+  const isZeroPayment = allocations.length === 0 && authoritativeCashTotal === 0;
+  const cashUnknown = allocations.length === 0
     && !isZeroPayment
     && (record
-      ? (authoritativeCashTotal === undefined ? transfers.length > 0 || cancellations.length > 0 : authoritativeCashTotal > 0)
-      : transfers.length > 0 || cancellations.length > 0);
+      ? (authoritativeCashTotal === undefined ? cancellations.length > 0 : authoritativeCashTotal > 0)
+      : cancellations.length > 0);
 
-  const firstCash = [...cashAllocations].sort((a, b) => rowTimestamp(a) - rowTimestamp(b))[0];
-  const firstTransfer = [...adjustments].sort((a, b) => a.createdAt - b.createdAt)[0];
+  const firstCash = [...allocations].sort((a, b) => rowTimestamp(a) - rowTimestamp(b))[0];
   const firstCancellation = [...operationCancellations].sort((a, b) => a.createdAt - b.createdAt)[0];
-  const currency = firstCash?.currency ?? firstTransfer?.currency ?? firstCancellation?.currency ?? record?.currency;
+  const currency = firstCash?.currency ?? firstCancellation?.currency ?? record?.currency;
   const originalDates = [
     ...allocations.map(row => row.date),
-    ...adjustments.map(transfer => transfer.createdAt),
     ...operationCancellations.map(cancellation => cancellation.createdAt),
   ].filter(value => Number.isFinite(value));
   const originalDate = record?.originalDate !== undefined
@@ -263,23 +247,20 @@ function buildProjection(
     hasKnownPayment,
     isZeroPayment,
     cashUnknown,
-    // Retain marked rows for scope identity and legacy reversal compatibility;
-    // all cash calculations use cashAllocations above.
     allocations,
-    adjustments,
     cancellations: operationCancellations,
     reversalSettlements,
-    reversalTransfers,
     reversalCancellations,
   };
 }
 
 /**
- * Group settlement and scope-transfer rows by stable operation identity.
+ * Group settlement and cancellation rows by stable operation identity.
  * Grouping keys on `operation_id` only — never names, dates, or amounts — so
  * distinct equal-amount operations stay distinct. Operations whose payment
  * rows are missing (off-page) keep `cashUnknown` instead of reading as
- * zero-payment. Legacy rows without an operation ID pass through untouched.
+ * zero-payment. Rows without an operation ID are ignored: every payment
+ * belongs to an operation since the 2026-12-09 legacy payment conversion.
  */
 export function projectSettlementOperations(input: SettlementOperationProjectionInput): SettlementOperationProjectionResult {
   const recordsByOperationId = new Map<string, SettlementOperationStatusRecord>();
@@ -287,15 +268,12 @@ export function projectSettlementOperations(input: SettlementOperationProjection
     recordsByOperationId.set(record.operationId, record);
   }
 
-  const legacySettlements = input.settlements.filter(row => !row.operationId);
   const settlementsByOperation = groupByOperation(input.settlements);
   settlementsByOperation.delete('');
-  const transfersByOperation = groupByOperation(input.transfers);
   const cancellationsByOperation = groupByOperation(input.cancellations ?? []);
 
   const operationIds = new Set<string>([
     ...settlementsByOperation.keys(),
-    ...transfersByOperation.keys(),
     ...cancellationsByOperation.keys(),
     ...recordsByOperationId.keys(),
   ]);
@@ -304,27 +282,18 @@ export function projectSettlementOperations(input: SettlementOperationProjection
     .map(operationId => buildProjection(
       operationId,
       settlementsByOperation.get(operationId) ?? [],
-      transfersByOperation.get(operationId) ?? [],
       cancellationsByOperation.get(operationId) ?? [],
       recordsByOperationId.get(operationId),
     ))
     .sort((a, b) => b.originalDate - a.originalDate);
 
-  return { operations, legacySettlements };
+  return { operations };
 }
 
 /** Cash from this operation recorded in the given group (original rows only). */
 export function getGroupLocalCashAmount(projection: SettlementOperationProjection, groupId: string): number {
-  const visible = sumCash(projection.allocations.filter(row => row.groupId === groupId && !row.backfilledTransferId));
+  const visible = sumCash(projection.allocations.filter(row => row.groupId === groupId));
   return visible > 0 || projection.groupId !== groupId ? visible : projection.localCashAmount ?? 0;
-}
-
-/** Original adjustments affecting the given group. */
-export function getGroupLocalTransfers(
-  projection: SettlementOperationProjection,
-  groupId: string,
-): SettlementScopeTransfer[] {
-  return projection.adjustments.filter(transfer => transfer.groupId === groupId);
 }
 
 /** Original cancellations clearing the given group. */
@@ -335,11 +304,10 @@ export function getGroupLocalCancellations(
   return projection.cancellations.filter(cancellation => cancellation.groupId === groupId);
 }
 
-/** Whether any original cash, adjustment, or cancellation row of the operation touches the group. */
+/** Whether any original cash or cancellation row of the operation touches the group. */
 export function operationAffectsGroup(projection: SettlementOperationProjection, groupId: string): boolean {
   return (
     projection.allocations.some(row => row.groupId === groupId)
-    || projection.adjustments.some(transfer => transfer.groupId === groupId)
     || projection.cancellations.some(cancellation => cancellation.groupId === groupId)
     || projection.groupId === groupId
   );
@@ -348,9 +316,8 @@ export function operationAffectsGroup(projection: SettlementOperationProjection,
 /**
  * Resolve the settling pair for an operation from the best available client
  * evidence: authoritative operation metadata participants first, then sibling
- * cash rows of the same operation, then sibling scope transfers. Cash
- * payer/payee and transfer participants are always the settling pair, so any
- * hit attributes the operation exactly. Returns `undefined` when nothing
+ * cash rows of the same operation. Cash payer/payee are always the
+ * settling pair, so any hit attributes the operation exactly. Returns `undefined` when nothing
  * identifies the pair (notably cancellation-only operations seen through the
  * group metadata reader, which deliberately strips participants).
  */
@@ -359,15 +326,12 @@ export function resolveOperationPair(
   sources: {
     operations?: SettlementOperationStatusRecord[];
     settlements?: Settlement[];
-    transfers?: SettlementScopeTransfer[];
   },
 ): readonly [string, string] | undefined {
   const record = sources.operations?.find(entry => entry.operationId === operationId);
   if (record?.fromUserId && record?.toUserId) return [record.fromUserId, record.toUserId];
   const settlement = sources.settlements?.find(row => row.operationId === operationId);
   if (settlement) return [settlement.fromUserId, settlement.toUserId];
-  const transfer = sources.transfers?.find(row => row.operationId === operationId);
-  if (transfer) return [transfer.fromUserId, transfer.toUserId];
   return undefined;
 }
 
@@ -400,18 +364,15 @@ export function hasMirroredCashPair(rows: Settlement[]): boolean {
  */
 export function synthesizeReversedOperations(
   settlements: Settlement[],
-  transfers: SettlementScopeTransfer[],
   cancellations: SettlementCancellation[],
   explicit: Map<string, SettlementOperationStatusRecord>,
 ): SettlementOperationStatusRecord[] {
   const settlementsByOperation = groupByOperation(settlements);
-  const transfersByOperation = groupByOperation(transfers);
   const cancellationsByOperation = groupByOperation(cancellations);
   // A settlement alone cannot establish an operation without an ID.
-  // Keep its bucket in case a transfer or cancellation references it.
+  // Keep its bucket in case a cancellation references it.
   const operationIds = new Set([
     ...Array.from(settlementsByOperation.keys()).filter(Boolean),
-    ...transfersByOperation.keys(),
     ...cancellationsByOperation.keys(),
   ]);
   const synthesized: SettlementOperationStatusRecord[] = [];
@@ -419,25 +380,6 @@ export function synthesizeReversedOperations(
   for (const operationId of operationIds) {
     if (explicit.has(operationId)) continue;
     const operationSettlements = settlementsByOperation.get(operationId) ?? [];
-    const operationTransfers = transfersByOperation.get(operationId) ?? [];
-    const originalTransfers = operationTransfers.filter(row => row.isReversal !== true);
-    const reversalTransfers = operationTransfers.filter(row => row.isReversal === true);
-    if (originalTransfers.length > 0 && reversalTransfers.length > 0) {
-      const reversedAt = Math.max(...reversalTransfers.map(row => row.createdAt));
-      const first = [...originalTransfers].sort((a, b) => a.createdAt - b.createdAt)[0];
-      synthesized.push({
-        operationId,
-        status: 'reversed',
-        createdAt: Math.min(
-          ...originalTransfers.map(row => row.createdAt),
-          ...operationSettlements.map(row => row.createdAt),
-        ),
-        reversedAt,
-        currency: first.currency,
-      });
-      continue;
-    }
-
     const operationCancellations = cancellationsByOperation.get(operationId) ?? [];
     const originalCancellations = operationCancellations.filter(row => row.isReversal !== true);
     const reversalCancellations = operationCancellations.filter(row => row.isReversal === true);
@@ -457,7 +399,7 @@ export function synthesizeReversedOperations(
       continue;
     }
 
-    if (operationTransfers.length === 0 && hasMirroredCashPair(operationSettlements)) {
+    if (hasMirroredCashPair(operationSettlements)) {
       const timestamps = operationSettlements.map(row => row.createdAt);
       synthesized.push({
         operationId,

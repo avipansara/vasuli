@@ -29,7 +29,6 @@ describe('toSettleableBalance', () => {
       memberUserId: 'member',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: 0,
     })).toBe(-523.38);
   });
 
@@ -39,18 +38,16 @@ describe('toSettleableBalance', () => {
       memberUserId: 'member',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: 0,
     })).toBe(100);
   });
 
-  it('falls back to the global net when the pair is unknown', () => {
+  it('treats a pair with no flows as settled, never the member global net', () => {
     expect(toSettleableBalance({
       pairTotals: [],
       memberUserId: 'stranger',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: -50,
-    })).toBe(-50);
+    })).toBe(0);
   });
 
   it('prefers the requested currency, then any outstanding entry', () => {
@@ -60,7 +57,6 @@ describe('toSettleableBalance', () => {
       memberUserId: 'member',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: 0,
     })).toBe(-20);
   });
 
@@ -70,7 +66,6 @@ describe('toSettleableBalance', () => {
       memberUserId: 'member',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: 999,
     })).toBe(0);
   });
 
@@ -92,7 +87,6 @@ describe('toSettleableBalance', () => {
       memberUserId: 'member',
       viewerUserId: 'viewer',
       preferredCurrency: 'USD',
-      fallbackGlobalBalance: 0,
     })).toBe(-49.49);
   });
 });

@@ -21,6 +21,12 @@ Migration `013_allow_email_matched_auth_bridge.sql` keeps strict JWT-backed
 access but allows legacy public user rows with the same normalized email as the
 Supabase Auth user.
 
+Later migrations refined the expense policies:
+`015_direct_expense_select_policy.sql`, `016_fix_expense_select_split_scope.sql`,
+`019_expense_creator_and_payer.sql`, `20260815140000_allow_expense_creator_select.sql`,
+and `20260816160000_fix_expense_participant_rls_recursion.sql`, which holds the
+current `expenses` SELECT policy.
+
 ## Policy summary
 
 | Table | Authenticated access |
@@ -30,6 +36,14 @@ Supabase Auth user.
 | `settlements` | Visible/writable by participants; group admins can update/delete group settlements. |
 | `groups` | Readable to authenticated app users so group creation can return the inserted row; updates/deletes require group admin. |
 | `group_members` | Visible to group members. Inserts require group admin, except the first self-membership when a group is created. |
+
+Settlement writes from the app go through security-definer RPCs
+(`commit_settlement_operation`, `reverse_settlement_operation`) rather than the
+table policies above, and expense deletion goes through `soft_delete_expense`.
+The `settlement_operations` and `settlement_cancellations` tables are reached
+through those RPCs; check their migrations for current access.
+`settlement_scope_transfers` is retired: empty, read-only for every API role,
+and dropped in a later release.
 
 Postgres requires a matching `SELECT` policy for `UPDATE ... RETURNING` and
 PostgREST `.select()` calls after writes, so insert-returning flows are covered

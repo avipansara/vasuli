@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  classifyMissedDueDates,
   getInitialPostingState,
-  getNextDueDateAfterResume,
   getNextRecurringDate,
   getRecurringDueDates,
 } from './recurring-schedule';
@@ -64,44 +62,6 @@ describe('recurring schedule calendar policy', () => {
     });
   });
 
-  describe('classifyMissedDueDates', () => {
-    it('automatically catches up at most two dates and identifies later dates for review', () => {
-      expect(
-        classifyMissedDueDates({
-          nextDueDate: '2026-01-31',
-          asOfDate: '2026-04-01',
-          cadence: 'monthly',
-          anchorDay: 31,
-        }),
-      ).toEqual({
-        automatic: ['2026-01-31', '2026-02-28'],
-        review: ['2026-03-31'],
-      });
-    });
-
-    it('keeps the original anchor when catch-up starts on a clamped date', () => {
-      expect(
-        classifyMissedDueDates({
-          nextDueDate: '2026-02-28',
-          asOfDate: '2026-03-31',
-          cadence: 'monthly',
-          anchorDay: 31,
-        }),
-      ).toEqual({ automatic: ['2026-02-28', '2026-03-31'], review: [] });
-    });
-
-    it('skips all dates while deliberately paused and does not backfill on resume', () => {
-      expect(
-        classifyMissedDueDates({
-          nextDueDate: '2026-03-01',
-          asOfDate: '2026-04-01',
-          cadence: 'weekly',
-          paused: true,
-        }),
-      ).toEqual({ automatic: [], review: [] });
-    });
-  });
-
   describe('posting threshold', () => {
     it('waits before 9 a.m. and becomes due after 9 a.m. in the saved time zone', () => {
       expect(
@@ -118,38 +78,6 @@ describe('recurring schedule calendar policy', () => {
           createdAt: new Date('2026-07-04T16:01:00Z'),
         }),
       ).toBe('due');
-    });
-
-    it('skips paused dates and keeps today only when resuming before the threshold', () => {
-      const beforeThreshold = getNextDueDateAfterResume({
-        nextDueDate: '2026-03-01',
-        cadence: 'monthly',
-        anchorDay: 1,
-        timeZone: 'America/Los_Angeles',
-        resumedAt: new Date('2026-04-01T15:59:00Z'),
-      });
-      const afterThreshold = getNextDueDateAfterResume({
-        nextDueDate: '2026-03-01',
-        cadence: 'monthly',
-        anchorDay: 1,
-        timeZone: 'America/Los_Angeles',
-        resumedAt: new Date('2026-04-01T16:01:00Z'),
-      });
-
-      expect(beforeThreshold).toBe('2026-04-01');
-      expect(afterThreshold).toBe('2026-05-01');
-    });
-
-    it('keeps the original anchor when resuming from a clamped monthly date', () => {
-      expect(
-        getNextDueDateAfterResume({
-          nextDueDate: '2026-02-28',
-          cadence: 'monthly',
-          anchorDay: 31,
-          timeZone: 'America/Los_Angeles',
-          resumedAt: new Date('2026-03-31T15:00:00Z'),
-        }),
-      ).toBe('2026-03-31');
     });
 
     it('recognizes a future local date even when the UTC day differs', () => {

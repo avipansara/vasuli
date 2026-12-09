@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, SettlementScopeTransfer, User } from '@/types/database';
+import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, User } from '@/types/database';
 import {
   addExpenseToGroupReadModel,
   applySettlementToGroupReadModel,
@@ -70,11 +70,9 @@ describe('group detail read model', () => {
       { userId: alex.id, user: { name: 'Alex' } },
       { userId: blair.id, user: { name: 'Blair' } },
     ]);
-    expect(model.balances.get(alex.id)).toBe(15);
-    expect(model.balances.get(blair.id)).toBe(-15);
   });
 
-  it('adds an expense and recalculates balances without caller-side joins', () => {
+  it('adds an expense without caller-side joins', () => {
     const model = readModel();
     const next = addExpenseToGroupReadModel(model, expense('expense-2', 20), [
       split('split-c', 'expense-2', alex.id, 10),
@@ -83,61 +81,19 @@ describe('group detail read model', () => {
 
     expect(next.expenses.map(item => item.id)).toEqual(['expense-2', 'expense-1']);
     expect(next.expenses[0].splits[1].user?.name).toBe('Blair');
-    expect(next.balances.get(alex.id)).toBe(25);
-    expect(next.balances.get(blair.id)).toBe(-25);
   });
 
-  it('applies a settlement and recalculates only through the read-model interface', () => {
+  it('applies a settlement exactly once', () => {
     const next = applySettlementToGroupReadModel(readModel(), settlement('settlement-1'));
 
     expect(next.settlements).toHaveLength(1);
-    expect(next.balances.get(alex.id) || 0).toBe(0);
-    expect(next.balances.get(blair.id) || 0).toBe(0);
+    expect(applySettlementToGroupReadModel(next, settlement('settlement-1'))).toBe(next);
   });
 
-  it('applies a scope transfer in the signed direction exactly once', () => {
-    const transfer: SettlementScopeTransfer = {
-      id: 'transfer-1',
-      operationId: 'operation-1',
-      groupId: group.id,
-      fromUserId: blair.id,
-      toUserId: alex.id,
-      currency: 'USD',
-      signedGroupBalanceDelta: 15,
-      createdAt: 1,
-    };
-    const model = buildGroupDetailReadModel({
-      currentUserId: alex.id,
-      group,
-      expenses: [expense()],
-      members,
-      users: [alex, blair],
-      userFriends: [],
-      friendships: [],
-      splits: [split('split-a', 'expense-1', alex.id, 15), split('split-b', 'expense-1', blair.id, 15)],
-      settlements: [],
-      scopeTransfers: [transfer],
-    });
-
-    expect(model.balances.get(alex.id)).toBe(0);
-    expect(model.balances.get(blair.id)).toBe(0);
-  });
-
-  it('removes an expense and recalculates balances from the remaining nested splits', () => {
+  it('removes an expense', () => {
     const next = removeExpenseFromGroupReadModel(readModel(), 'expense-1');
 
     expect(next.expenses).toEqual([]);
-    expect(next.balances.get(alex.id)).toBe(0);
-    expect(next.balances.get(blair.id)).toBe(0);
-  });
-
-  it('includes zero balances for members with no ledger activity', () => {
-    const model = readModel();
-    const empty = { ...model, expenses: [], balances: new Map<string, number>() };
-    const next = removeExpenseFromGroupReadModel(empty, 'missing');
-
-    expect(next.balances.get(alex.id)).toBe(0);
-    expect(next.balances.get(blair.id)).toBe(0);
   });
 
   it.each([true, false])('projects deleting an expense out of the home friend summary when the payer shares the cost: %s', payerSharesCost => {

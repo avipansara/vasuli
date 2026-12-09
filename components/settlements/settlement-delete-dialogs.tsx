@@ -88,8 +88,7 @@ function DialogFooter({
 
 /**
  * Cross-platform Delete confirmation/results dialogs for the shared
- * ticket-04 flow (uniform path since ADR-0004 ticket 05: backfilled and new
- * rows confirm here identically). `Alert` buttons do not render on web, so
+ * ticket-04 flow. `Alert` buttons do not render on web, so
  * every phase of the dialog flow renders through the existing `SharedModal`
  * (React Native Modal) pattern with operation-specific test IDs. Copy stays
  * exactly as implemented in `services/settlement-delete-flow.ts`.

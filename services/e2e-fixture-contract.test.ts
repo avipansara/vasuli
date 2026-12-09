@@ -10,14 +10,12 @@ const setupSql = readFileSync(
   resolve(process.cwd(), 'supabase/fixtures/e2e-run-scoped-fixtures.setup.sql'),
   'utf8',
 );
-const fixtureHelper = readFileSync(resolve(process.cwd(), 'e2e/helpers/fixtures.js'), 'utf8');
+const fixtureHelper = readFileSync(resolve(process.cwd(), 'tester-e2e/fixtures.js'), 'utf8');
 const cleanupScript = readFileSync(resolve(process.cwd(), 'scripts/e2e-cleanup.cjs'), 'utf8');
 const purgeGroupsFixtureSql = readFileSync(
   resolve(process.cwd(), 'supabase/fixtures/e2e-purge-groups.sql'),
   'utf8',
 );
-const friendSettlementSpec = readFileSync(resolve(process.cwd(), 'e2e/friend-settle.test.js'), 'utf8');
-const settlementReversalSpec = readFileSync(resolve(process.cwd(), 'e2e/settlement-reversal.test.js'), 'utf8');
 const cancellationMigration = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20260906060000_settlement_cancellations.sql'),
   'utf8',
@@ -26,7 +24,6 @@ const cancellationService = readFileSync(
   resolve(process.cwd(), 'services/settlement-cancellation-service.ts'),
   'utf8',
 );
-const settlementsHelper = readFileSync(resolve(process.cwd(), 'e2e/helpers/settlements.js'), 'utf8');
 const purgeGroupsSql = purgeGroupsFixtureSql.slice(
   purgeGroupsFixtureSql.indexOf('CREATE OR REPLACE FUNCTION public.purge_e2e_groups'),
   purgeGroupsFixtureSql.indexOf('REVOKE EXECUTE ON FUNCTION public.purge_e2e_groups(text)'),
@@ -55,8 +52,7 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).toContain('public.commit_settlement_operation(');
     // Dedicated surface: the reversal seed allocates the full payment
     // in-group (direct scope is zero, so no residual and no cancellation
-    // legs) with frozen-empty p_transfers. The retired signed transfer leg
-    // must not come back.
+    // legs). The retired signed transfer leg must not come back.
     const reversalSeedStart = fixtureSql.indexOf(
       'CREATE OR REPLACE FUNCTION public.seed_e2e_settlement_reversal',
     );
@@ -70,7 +66,8 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).not.toContain("'signedGroupBalanceDelta', -12.00");
     expect(fixtureSql).toContain('v_ui_operation_ids uuid[]');
     expect(fixtureSql).toContain('operation.group_id = run.group_id');
-    expect(fixtureSql).toContain('transfer.group_id = run.group_id');
+    // Scope transfers are retired: discovery no longer matches them.
+    expect(fixtureSql).not.toContain('transfer.group_id = run.group_id');
     expect(fixtureSql).toContain('v_legacy_settlement_ids uuid[]');
     expect(fixtureSql).toContain('v_legacy_activity_ids uuid[]');
     expect(fixtureSql).toContain("activity.type = 'settlement_created'");
@@ -115,76 +112,10 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).toContain('ON DELETE SET NULL');
   });
 
-  it('exposes authenticated focused cleanup and refreshes Ticket 07 reads', () => {
+  it('exposes authenticated focused cleanup', () => {
     expect(fixtureHelper).toContain('async function purgeFixtureRun');
     expect(fixtureHelper).toContain("client.rpc('purge_e2e_fixture_run'");
     expect(fixtureHelper).toContain('purgeFixtureRun,');
-    expect(friendSettlementSpec).toContain("afterEach(async () =>");
-    expect(friendSettlementSpec).toContain('await device.reloadReactNative();');
-    expect(friendSettlementSpec).toContain("element(by.label('Updates')).tap();");
-    expect(friendSettlementSpec).toContain('openGroupDetails(fixture.groupName)');
-    // Ticket 05 one-activity presentation: Balance details with adjustments,
-    // legacy per-record wording asserted absent.
-    expect(friendSettlementSpec).toContain("element(by.text('Balance details'))");
-    expect(friendSettlementSpec).toContain("element(by.text('Balance adjustment'))");
-    expect(friendSettlementSpec).toContain("element(by.text('No additional payment'))");
-    expect(friendSettlementSpec).toContain('toBeNotVisible()');
-    expect(friendSettlementSpec).not.toContain('reverseLastSettlementOnFriendDetail');
-    expect(settlementReversalSpec).toContain("afterEach(async () =>");
-    expect(settlementReversalSpec).toContain("element(by.label('Updates')).tap();");
-    expect(settlementReversalSpec).toContain('deleteFriendSettlementOperation(operationId)');
-  });
-
-  it('selects settlement operations via stable testIDs, never a11y copy', () => {
-    // Intended-operation selection uses operation-scoped testIDs (by.id).
-    // Exact accessibility announcements (Delete settlement, {amount}, {friend}
-    // / Delete balance clearing with {friend}) must never be E2E selectors.
-    expect(settlementsHelper).toContain('friend-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('delete-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('group-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('delete-group-settlement-operation-${operationId}');
-    expect(settlementsHelper).toContain('friend-balance-details-toggle-${operationId}');
-    expect(settlementsHelper).toContain('group-balance-details-toggle-${operationId}');
-    expect(settlementsHelper).not.toContain("by.label('Reverse settlement')");
-    expect(settlementsHelper).not.toContain("by.label('Delete settlement,");
-    expect(settlementsHelper).not.toContain("by.label('Delete balance clearing");
-    expect(settlementsHelper).not.toContain('reverseLastSettlementOnFriendDetail');
-    // Visible confirmation/result copy is asserted, not selected on.
-    expect(settlementsHelper).toContain("element(by.text('Delete settlement?'))");
-    expect(settlementsHelper).toContain("element(by.text('Delete balance clearing?'))");
-    expect(settlementsHelper).toContain("element(by.text('Settlement deleted'))");
-    expect(settlementsHelper).toContain("element(by.text('Balance changed'))");
-    expect(settlementReversalSpec).toContain('friend-settlement-operation-${operationId}');
-    expect(settlementReversalSpec).toContain('group-settlement-operation-${operationId}');
-    expect(settlementReversalSpec).toContain("element(by.text('Deleted'))");
-    expect(settlementReversalSpec).not.toContain('reverseLastSettlementOnFriendDetail');
-    // Legacy labels may only appear in toBeNotVisible absence assertions —
-    // never as a tap/select target.
-    expect(settlementReversalSpec).not.toContain("by.label('Reverse settlement')).atIndex(0)");
-    expect(settlementReversalSpec).not.toContain("element(by.label('Reverse settlement')).tap()");
-    expect(settlementReversalSpec).not.toContain("by.label('Delete settlement,");
-    expect(friendSettlementSpec).not.toContain("by.label('Reverse settlement')");
-    expect(friendSettlementSpec).not.toContain("by.label('Delete settlement,");
-    expect(friendSettlementSpec).not.toContain("element(by.text('USD 12.00'))");
-  });
-
-  it('purges every fixture-backed spec by its exact test key', () => {
-    const fixtureSpecs = [
-      ['e2e/activity-balances.test.js', 'activity-settlement-balance'],
-      ['e2e/deletion-guards.test.js', 'deletion-guards'],
-      ['e2e/direct-expenses.test.js', 'direct-expense-lifecycle'],
-      ['e2e/payer-selection.test.js', 'payer-selection'],
-      ['e2e/split-methods.test.js', 'split-custom'],
-      ['e2e/friend-settle.test.js', 'friend-settlement'],
-      ['e2e/settlement-reversal.test.js', 'settlement-reversal'],
-    ] as const;
-
-    for (const [file, testKey] of fixtureSpecs) {
-      const source = readFileSync(resolve(process.cwd(), file), 'utf8');
-      expect(source).toContain(`testKey: '${testKey}'`);
-      expect(source).toContain('afterEach(async () =>');
-      expect(source).toContain('purgeFixtureRun');
-    }
   });
 
   it('scopes run cleanup to named legacy UI Groups', () => {
@@ -237,7 +168,7 @@ describe('run-scoped E2E fixture SQL contract', () => {
   it('purges selected-group operations in FK-safe order without nulling operation links', () => {
     expect(purgeGroupsSql).toContain('v_commitment_ids uuid[]');
     expect(purgeGroupsSql).toContain('operation.group_id = ANY(v_group_ids)');
-    expect(purgeGroupsSql).toContain('transfer.group_id = ANY(v_group_ids)');
+    expect(purgeGroupsSql).not.toContain('transfer.group_id = ANY(v_group_ids)');
     expect(purgeGroupsSql).toContain('cancellation.group_id = ANY(v_group_ids)');
     expect(purgeGroupsSql).toContain('settlement.group_id = ANY(v_group_ids)');
     expect(purgeGroupsSql).toContain('DELETE FROM public.settlement_operation_reversals');
@@ -266,9 +197,8 @@ describe('run-scoped E2E fixture SQL contract', () => {
   it('discovers and cleans cancellation rows in run-scoped fixtures', () => {
     // Task 10 cancellation surface: clean-friend selection skips pairs with
     // cancellation history, UI-operation discovery matches cancellation-linked
-    // operations, and the run purge deletes cancellation rows FK-safe between
-    // transfers and operations. Cancellations are never backfilled, so the
-    // mirror carries no converted-operation exclusion.
+    // operations, and the run purge deletes cancellation rows FK-safe after
+    // the retained retired-transfer delete and before operations.
     expect(fixtureSql).toContain('FROM public.settlement_cancellations cancellation');
     expect(fixtureSql).toContain('cancellation.operation_id = operation.id');
     expect(fixtureSql).toContain('cancellation.group_id = run.group_id');
@@ -311,7 +241,7 @@ describe('run-scoped E2E fixture SQL contract', () => {
     // Task 4 read surface: the pair-balance helper wires cancellation sums,
     // the operation-metadata readers carry per-operation cancellations, group
     // pair totals apply the same toward-zero math, and the friend/group RPCs
-    // mirror the scope-transfer authorization shape.
+    // mirror the friend/group-member authorization shape.
     expect(cancellationMigration).toContain(
       'CREATE OR REPLACE FUNCTION private.settlement_pair_scope_balance(',
     );
@@ -368,8 +298,8 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(cancellationService).not.toContain('fromUserId');
   });
 
-  it('discovers and purges cancellation rows wherever transfer rows are handled', () => {
-    // Legacy group cleanup mirrors every transfer-table statement.
+  it('discovers and purges cancellation rows in group and run cleanup', () => {
+    // Legacy group cleanup mirrors the run-scoped cleanup statements.
     expect(purgeGroupsSql).toContain('cancellation.group_id = ANY(v_group_ids)');
     expect(purgeGroupsSql).toContain('DELETE FROM public.settlement_cancellations');
 
@@ -381,20 +311,17 @@ describe('run-scoped E2E fixture SQL contract', () => {
     // FK-safe order: cancellations reference operations and groups, so
     // their delete sits with the other operation-child deletes, before
     // settlements, operations, and groups are removed.
-    const transferIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlement_scope_transfers');
     const cancellationIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlement_cancellations');
     const settlementsIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlements');
     const operationsIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlement_operations');
     const groupsIndex = purgeGroupsSql.indexOf('DELETE FROM public.groups');
     expect(cancellationIndex).toBeGreaterThan(-1);
-    expect(transferIndex).toBeLessThan(cancellationIndex);
     expect(cancellationIndex).toBeLessThan(settlementsIndex);
     expect(settlementsIndex).toBeLessThan(operationsIndex);
     expect(operationsIndex).toBeLessThan(groupsIndex);
 
-    // Converted (backfilled) rows keep their exclusion: the legacy
-    // settlement path still only matches rows without operation links,
-    // and cancellations always carry one, so they can never leak there.
+    // The legacy settlement path still only matches rows without operation
+    // links, and cancellations always carry one, so they can never leak there.
     expect(fixtureSql).toContain('settlement.operation_id IS NULL');
     expect(fixtureSql).toContain('settlement.commitment_id IS NULL');
   });

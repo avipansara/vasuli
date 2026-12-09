@@ -49,6 +49,7 @@ export type DeleteGroupDetailExpenseParams = {
   currentUser: Pick<User, 'id' | 'name'>;
   groupName?: string;
   groupDetailKey: QueryCacheKey;
+  groupPairTotalsKey: QueryCacheKey;
   friendsHomeKey: QueryCacheKey;
   cache: QueryCacheAdapter;
 };
@@ -102,6 +103,7 @@ export function createGroupDetailMutationModule(
       }
 
       await safelyInvalidate(params.cache, params.groupDetailKey);
+      await safelyInvalidate(params.cache, params.groupPairTotalsKey);
       await safelyInvalidate(params.cache, params.friendsHomeKey);
       await notifyExpenseParticipants(params, dependencies);
     },

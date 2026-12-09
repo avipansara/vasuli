@@ -2,70 +2,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import React from 'react';
 import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { ThemedText } from '../themed-text';
-import type { IconSymbolName } from './icon-symbol';
 import { ThemedIconButton } from './themed-icon-button';
-
-interface ScreenHeaderProps {
-  label?: string;
-  title: string;
-  rightContent?: React.ReactNode;
-  style?: ViewStyle;
-}
-
-export function ScreenHeader({ label, title, rightContent, style }: ScreenHeaderProps) {
-  const { colors, isDark } = useThemeColors();
-
-  return (
-    <View style={[styles.header, style]}>
-      <View style={styles.headerLeft}>
-        {label && (
-          <ThemedText style={[styles.headerLabel, !isDark && { color: colors.textSecondary }]}>
-            {label}
-          </ThemedText>
-        )}
-        <ThemedText type="header" style={[styles.headerTitle, !isDark && { color: colors.text }]}>
-          {title}
-        </ThemedText>
-      </View>
-      {rightContent}
-    </View>
-  );
-}
-
-interface HeaderButtonProps {
-  icon: IconSymbolName;
-  onPress: () => void;
-  size?: number;
-}
-
-export function HeaderButton({ icon, onPress, size = 20 }: HeaderButtonProps) {
-  return (
-    <ThemedIconButton
-      name={icon}
-      onPress={onPress}
-      size={size}
-      shape="square"
-      accessibilityLabel={`Action button: ${icon}`}
-    />
-  );
-}
-
-interface BackButtonProps {
-  onPress: () => void;
-}
-
-export function BackButton({ onPress }: BackButtonProps) {
-  return (
-    <ThemedIconButton
-      name="chevron.left"
-      onPress={onPress}
-      size={20}
-      shape="square"
-      accessibilityLabel="Go back"
-      accessibilityHint="Returns to the previous screen"
-    />
-  );
-}
 
 interface NavigationHeaderProps {
   title: string;
@@ -98,44 +35,6 @@ export function NavigationHeader({ title, onBack, rightAction, style }: Navigati
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 16,
-  },
-  headerLeft: {
-    flexDirection: 'column',
-    gap: 4,
-  },
-  headerLabel: {
-    fontSize: 14,
-    opacity: 0.7,
-  },
-  headerTitle: {
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    // Increase touch target on Android
-    ...(Platform.OS === 'android' && {
-      padding: 4,
-    }),
-  },
   navigationHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -143,14 +42,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'ios' ? 60 : 54,
     paddingBottom: 16,
-  },
-  navBackButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
   },
   navigationTitle: {
     fontSize: 20,

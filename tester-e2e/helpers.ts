@@ -1,5 +1,5 @@
 import { expect, type Screen } from 'e2e';
-import * as fixtures from '../e2e/helpers/fixtures.js';
+import * as fixtures from './fixtures.js';
 
 export { fixtures };
 

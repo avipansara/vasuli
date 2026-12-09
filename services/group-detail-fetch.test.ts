@@ -5,7 +5,6 @@ import { friendshipService } from './friendship-service';
 import { groupService } from './group-service';
 import { settlementService } from './settlement-service';
 import { userService } from './user-service';
-import { scopeTransferService } from './scope-transfer-service';
 import { settlementCancellationService } from './settlement-cancellation-service';
 import { settlementOperationMetadataService } from './settlement-operation-metadata-service';
 
@@ -14,7 +13,6 @@ vi.mock('./friendship-service', () => ({ friendshipService: { getAllFriendships:
 vi.mock('./group-service', () => ({ groupService: { getById: vi.fn(), getMembers: vi.fn() } }));
 vi.mock('./settlement-service', () => ({ settlementService: { getByGroup: vi.fn() } }));
 vi.mock('./user-service', () => ({ userService: { getUserFriends: vi.fn(), getByIds: vi.fn() } }));
-vi.mock('./scope-transfer-service', () => ({ scopeTransferService: { getByGroup: vi.fn() } }));
 vi.mock('./settlement-cancellation-service', () => ({ settlementCancellationService: { getByGroup: vi.fn() } }));
 vi.mock('./settlement-operation-metadata-service', () => ({ settlementOperationMetadataService: { getByGroup: vi.fn() } }));
 
@@ -40,7 +38,6 @@ describe('groupDetailService', () => {
     ]);
     const settlementHistory = Promise.withResolvers<Awaited<ReturnType<typeof settlementService.getByGroup>>>();
     vi.mocked(settlementService.getByGroup).mockReturnValueOnce(settlementHistory.promise);
-    vi.mocked(scopeTransferService.getByGroup).mockResolvedValue([]);
     vi.mocked(settlementCancellationService.getByGroup).mockResolvedValue([]);
     vi.mocked(settlementOperationMetadataService.getByGroup).mockResolvedValue([]);
     vi.mocked(userService.getUserFriends).mockResolvedValue([]);

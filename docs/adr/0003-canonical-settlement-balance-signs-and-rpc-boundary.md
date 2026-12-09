@@ -80,7 +80,8 @@ For a current-user Group balance of `+20`, a transfer with delta `-20`
 produces a projected Group balance of `0` and applies an inverse `+20` change
 to the direct balance. Transfer signs must be oriented by the settlement
 operation’s actor/friend relationship when a projection needs to determine the
-current user’s perspective.
+current user’s perspective. *(Superseded by the 2026-09-06 amendment above:
+stored signs are relative to the `from` user.)*
 
 The system will have one public settlement-commit RPC boundary. Private
 database helpers may remain behind it, but authorization, current-balance
@@ -105,7 +106,8 @@ separate public entry point but must share canonical validation and sign rules.
 * Bad: The rollout requires additive migrations and live verification against
   the deployed function definitions.
 * Bad: Existing legacy RPC layers must remain temporarily for compatibility
-  until all consumers are migrated and verified.
+  until all consumers are migrated and verified. *(Removed in
+  `20260818310000_remove_legacy_settlement_rpc_access.sql`.)*
 * Neutral: This does not require a general double-entry accounting system.
 
 ## Implementation Plan
@@ -130,8 +132,9 @@ separate public entry point but must share canonical validation and sign rules.
   * Use the existing fake RPC and query-client test seams before adding new
     abstractions.
 * **Patterns to avoid**:
-  * Do not derive transfer sign from `fromUserId` alone when projecting a
-    relationship.
+  * ~~Do not derive transfer sign from `fromUserId` alone when projecting a
+    relationship.~~ Superseded by the 2026-09-06 amendment: the sign is
+    relative to the `from` user.
   * Do not weaken server validation to accommodate an incorrect client
     projection.
   * Do not maintain independent sign or balance formulas in Home, Friend
@@ -188,7 +191,8 @@ The positive settlement path now has one authoritative public
 `commit_settlement_operation` implementation. Zero-net transfer-only commits
 retain `commit_zero_net_settlement_operation` because they contain no cash
 allocation but share the same sign, authorization, idempotency, and transfer
-contracts. Reversal remains a separate command. The obsolete internal and
+contracts. *(Since ADR-0004, a naturally zero balance creates no write and
+the app no longer calls this function.)* Reversal remains a separate command. The obsolete internal and
 combined positive commit functions have been retired through additive
 migrations.
 
@@ -254,3 +258,24 @@ The participant-based durable sign convention remains authoritative for
 existing records and any reused representation. Partial payments preserve
 opposing balances, naturally zero totals create no operation, and the
 reverse command remains available for whole-settlement Delete.
+
+## Amendment — 2026-12-09: scope transfers removed
+
+Decision by the product owner, following ADR-0004. Scope transfers
+(`settlement_scope_transfers`) are retired: production holds no transfer rows
+and no settlement with a `backfilled_transfer_id`, and no client or database
+path creates one. Everything above about transfer signs, transfer orientation,
+and transfer-aware readers now describes history only. The participant-based
+sign convention still governs `settlement_cancellations`.
+
+Step 1 (`20261209140000_remove_scope_transfers.sql`) removes the transfer terms
+and converted-transfer exclusions from every balance, settlement, and reversal
+function, drops the transfer validation trigger, and makes the table read-only.
+It keeps a compatibility layer for app versions up to v1.0.31: stub
+`get_friend_scope_transfers` / `get_group_scope_transfers` that return no rows,
+the `p_transfers` parameter on `commit_settlement_operation` (non-empty still
+raises `SETTLEMENT_TRANSFERS_FROZEN`), `commit_zero_net_settlement_operation`
+reduced to the same error, and the table's Realtime publication membership.
+
+Step 2 (a later release, after older app versions age out) drops that layer,
+the table, and `settlements.backfilled_transfer_id`.

@@ -1,6 +1,11 @@
-# Welcome to your Expo app 👋
+# Vasuli
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Vasuli is a shared tab for friends: record shared expenses, see who owes whom,
+and settle balances without turning a friendly exchange into accounting work.
+It is an [Expo Router](https://docs.expo.dev/router/introduction) app for iOS
+and Android backed by Supabase (Auth, Postgres, and Edge Functions). See
+[`PRODUCT.md`](./PRODUCT.md) for product context, [`CONTEXT.md`](./CONTEXT.md)
+for domain terms, and [`DESIGN.md`](./DESIGN.md) for the visual language.
 
 ## Get started
 
@@ -74,15 +79,6 @@ xcrun simctl list devices available
 npx expo run:ios --device generic --no-bundler
 ```
 
-If a native compile fails in `expo-sqlite` with missing `exsqlite3_*` symbols, refresh pods and do a clean native rebuild:
-
-```bash
-cd ios
-pod install
-cd ..
-npx expo run:ios --device generic --no-bundler --no-build-cache
-```
-
 Also keep the bundle identifier aligned between [`app.json`](./app.json) and the native iOS project. A mismatch can make Expo look for a different installed dev client than the one Xcode built.
 
 In the dev server output, you'll find options to open the app in:
@@ -104,6 +100,14 @@ The function's gateway JWT setting is in [`supabase/config.toml`](./supabase/con
 the deploy script uses `--no-verify-jwt`. Check Resend logs when an email sent
 through that path does not arrive.
 
+### AI agent expense drafts
+
+Connected AI agents (Codex, Claude, and others) can draft expenses through the
+`mcp-expenses` Edge Function; the user reviews and saves each draft in the app
+under **Profile → Settings → Connected AI agents**. Setup, OAuth, environment variables,
+and the login bridge (`scripts/serve-mcp-login.mjs`) are documented in
+[`docs/mcp-expense-drafts.md`](./docs/mcp-expense-drafts.md).
+
 ### Tests
 
 [Vitest](https://vitest.dev/) runs in Node and covers:
@@ -112,19 +116,23 @@ through that path does not arrive.
 - **App helpers** — `lib/**/*.test.ts`, `utils/**/*.test.ts` (validation, invite deep links)
 - **Services** — `services/**/*.test.ts` (mocked Supabase client for invitations, friendships, users)
 - **Components and hooks** — `components/**/*.test.tsx` and `hooks/**/*.test.*`
+- **Scripts** — `scripts/**/*.test.ts` (build and config tooling)
 
 ```bash
 npm test
 npm run test:watch
 ```
 
-### iOS E2E testing with TesterArmy
+### E2E testing with TesterArmy
 
-TesterArmy runs the native user-flow tests on the configured **iPhone 17 Pro** iOS
-simulator. The current scenarios cover sign-in, Friends, Groups, creating a
-group, adding an expense, settlement flows (group and friend level), the
-expense edit/delete lifecycle via Expense Detail, group rename and deletion,
-and the Activity feed with balance verification.
+TesterArmy runs the native user-flow tests in [`tester-e2e/`](./tester-e2e/).
+CI and the commands below use the configured **iPhone 17 Pro** iOS simulator;
+`npm run e2e:build:android` and `npm run e2e:android` run the same suite on an
+Android emulator. The scenarios cover sign-in and static routes, Friends,
+direct friend expenses, Groups (create, rename, delete, native links), group
+expenses with each split method, the expense edit/delete lifecycle, recurring
+expenses, group and friend settlements, and the Activity feed with balance
+verification.
 
 The [TesterArmy coverage matrix](./docs/tester-army-e2e.md) lists verified
 journeys and gaps. The default full suite runs the focused journeys; the smoke
@@ -354,6 +362,3 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-
-
-eas credentials -p android

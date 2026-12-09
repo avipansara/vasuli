@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createFriendDetailModule } from './friend-detail-module';
 
+const relationshipAdapter = {
+  getRelationship: async () => ({ directBalance: 0, groupBalances: [], activity: [], totalsByCurrency: [] }),
+};
+
 describe('friend detail operation metadata wiring', () => {
   it('merges the authorized operation read into Friend detail data', async () => {
     const module = createFriendDetailModule({
@@ -10,6 +14,7 @@ describe('friend detail operation metadata wiring', () => {
           directBalance: 0, groupBalances: [], activity: [], totalsByCurrency: [],
         },
       }) },
+      relationshipAdapter,
       settlementOperationMetadataAdapter: {
         getByFriend: async () => [{ operationId: 'op-1', status: 'committed', createdAt: 10, requestedPaymentAmount: 7, fromUserId: 'friend', toUserId: 'actor' }],
       },
@@ -32,6 +37,7 @@ describe('friend detail operation metadata wiring', () => {
           { operationId: 'op-read-only', status: 'committed', createdAt: 11 },
         ],
       }) },
+      relationshipAdapter,
       settlementOperationMetadataAdapter: {
         getByFriend: async () => [{ operationId: 'op-1', status: 'reversed', createdAt: 10, reversedAt: 20, requestedPaymentAmount: 7 }],
       },

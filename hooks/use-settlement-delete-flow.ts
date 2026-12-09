@@ -91,7 +91,7 @@ type UseSettlementDeleteFlowParams = {
  * presentation clarification; uniform path since ADR-0004 ticket 05).
  * Friend detail, Group payment, group adjustment summary, and zero-payment
  * entries all enter here so titles, bodies, and result handling cannot drift
- * between routes. Backfilled and new rows delete identically: one operation
+ * between routes. Every operation deletes the same way: one operation
  * ID plus the current expected relationship balance through
  * settlementModule.reverse. The reverse RPC itself is untouched (retired in
  * ticket 06) and has no Reverse UI call site.

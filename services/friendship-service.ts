@@ -1,5 +1,7 @@
 import { supabase } from '@/lib/supabase';
+import { friendSummaryService } from '@/services/friend-summary-service';
 import { userService } from '@/services/user-service';
+import { formatCurrency } from '@/utils/currency';
 import { mapFriendshipRow } from './database-row-mappers';
 
 export interface Friendship {
@@ -285,16 +287,16 @@ export const friendshipService = {
    * Remove a friendship
    */
   async remove(userId: string, friendId: string): Promise<void> {
-    const { calculateFriendBalance } = await import('@/services/balance-utils');
-
-    const balance = await calculateFriendBalance(userId, friendId);
-
-    if (balance !== 0) {
-      const absBalance = Math.abs(balance);
-      const message = balance > 0
-        ? `Cannot remove friend. They owe you $${absBalance.toFixed(2)}. Please settle up first.`
-        : `Cannot remove friend. You owe them $${absBalance.toFixed(2)}. Please settle up first.`;
-      throw new Error(message);
+    // The server relationship projection is authoritative: direct and group
+    // balances and cancellations, per currency.
+    const relationship = (await friendSummaryService.getHomeSummaries())
+      .find(summary => summary.id === friendId)?.relationship;
+    const outstanding = relationship?.totalsByCurrency.find(total => total.direction !== 'settled');
+    if (outstanding) {
+      const amount = formatCurrency(Math.abs(outstanding.amount), outstanding.currency);
+      throw new Error(outstanding.direction === 'you_are_owed'
+        ? `Cannot remove friend. They owe you ${amount}. Please settle up first.`
+        : `Cannot remove friend. You owe them ${amount}. Please settle up first.`);
     }
 
     // Dynamic import keeps unit tests from loading invitation-service → notification → react-native.

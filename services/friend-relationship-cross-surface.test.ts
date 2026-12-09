@@ -110,7 +110,6 @@ describe('relationship cross-surface freshness', () => {
 
     const detailModule = createFriendDetailModule({
       readAdapter: { getDetail: async () => makeDetail(state) },
-      groupBalanceAdapter: { getSharedGroupBalances: async () => state.groupBalances },
       relationshipAdapter: {
         getRelationship: async () => (await friendSummaryService.getHomeSummaries())[0].relationship,
       },

@@ -11,17 +11,14 @@ import { useAnalytics } from '@/contexts/analytics-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { usePlatformSafeAreaInsets } from '@/hooks/use-platform-safe-area-insets';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { calculateBalances } from '@/services/balance-utils';
-import type { GroupDetailReadModel } from '@/services/group-detail-read-model';
+import { groupDetailService } from '@/services/group-detail-service';
 import { friendDetailModule } from '@/services/friend-detail-module';
 import { commitGroupSettlement } from '@/services/group-settlement-commit';
-import { groupPairTotalsService, type GroupPairTotal } from '@/services/group-pair-totals-service';
-import { groupService } from '@/services/group-service';
+import { groupPairTotalsService } from '@/services/group-pair-totals-service';
 import { queryKeys } from '@/services/query-keys';
 import { CombinedSettlementError, createPaymentIntentId } from '@/services/settlement-service';
 import { trackSettlementCancelled, trackSettlementCreated, trackSettlementCreationFailed, trackSettlementStarted } from '@/lib/analytics/track';
-import { userService } from '@/services/user-service';
-import type { Group, GroupMember, User } from '@/types/database';
+import type { GroupMember, User } from '@/types/database';
 import {
   canSubmitGroupSettlement,
   getDefaultGroupSettleMember,
@@ -33,9 +30,9 @@ import { formatCurrency } from '@/utils/currency';
 import { webSafeAreaProps } from '@/utils/web-safe-area';
 import { useCurrency } from '@/contexts/currency-context';
 import { toSettleableBalance } from '@/utils/group-settle-pairs';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -156,12 +153,10 @@ export default function GroupSettleScreen() {
   const currentUserId = user?.id || '';
   const queryClient = useQueryClient();
 
-  const [group, setGroup] = useState<Group | null>(null);
-  const [members, setMembers] = useState<MemberWithBalance[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedMember, setSelectedMember] = useState<MemberWithBalance | null>(null);
-  const [amount, setAmount] = useState('');
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  // `null` until the user picks a member or edits the amount, so both follow
+  // the freshest balances (and the default member) until then.
+  const [amountInput, setAmountInput] = useState<string | null>(null);
   const [settling, setSettling] = useState(false);
   const [successReceipt, setSuccessReceipt] = useState<SettlementReceiptProps | null>(null);
   const { currency: preferredCurrency, currencySymbol, formatCurrency } = useCurrency();
@@ -171,140 +166,95 @@ export default function GroupSettleScreen() {
   const paymentIntentIdRef = useRef<string | null>(null);
   const settlingRef = useRef(false);
 
-  // Row balances are bilateral with the viewer (what the pair owes each
-  // other), not global group nets. Falls back to global when pair totals
-  // are unavailable (e.g. RPC not deployed yet).
-  const applyBilateralBalances = useCallback((
-    candidates: MemberWithBalance[],
-    pairTotals: GroupPairTotal[],
-  ): MemberWithBalance[] => {
-    const currency = preferredCurrency;
-    return candidates.map(member => ({
-      ...member,
-      balance: toSettleableBalance({
-        pairTotals,
-        memberUserId: member.userId,
-        viewerUserId: currentUserId,
-        preferredCurrency: currency,
-        fallbackGlobalBalance: member.balance,
-      }) ?? member.balance,
-    }));
-  }, [currentUserId, preferredCurrency]);
+  // Same cache entries as the Group screen, so arriving from it is instant and
+  // every settlement invalidation path already refreshes this screen.
+  const groupDetailQuery = useQuery({
+    queryKey: queryKeys.groups.detail(currentUserId, id),
+    enabled: !!currentUserId && !!id,
+    staleTime: 0,
+    queryFn: () => groupDetailService.getDetail(currentUserId, id),
+  });
+  const pairTotalsQuery = useQuery({
+    queryKey: queryKeys.groups.pairTotals(currentUserId, id),
+    enabled: !!currentUserId && !!id,
+    staleTime: 0,
+    queryFn: () => groupPairTotalsService.getByGroup(id),
+  });
+  const groupDetail = groupDetailQuery.data;
+  const pairTotals = pairTotalsQuery.data;
+  const group = groupDetail?.group ?? null;
 
-  const applyGroupDetail = useCallback((groupDetail: GroupDetailReadModel) => {
-    const membersWithBalances = groupDetail.members
+  // Row balances are bilateral with the viewer (what the pair owes each
+  // other) from the server pair totals, never global group nets.
+  const members = useMemo<MemberWithBalance[]>(() => {
+    if (!groupDetail || !pairTotals) return [];
+    return groupDetail.members
       .filter(member => member.userId !== currentUserId)
       .map(member => ({
         ...member,
-        balance: groupDetail.balances.get(member.userId) || 0,
+        balance: toSettleableBalance({
+          pairTotals,
+          memberUserId: member.userId,
+          viewerUserId: currentUserId,
+          preferredCurrency,
+        }),
       }));
-    const cachedTotals = queryClient.getQueryData<GroupPairTotal[]>(
-      queryKeys.groups.pairTotals(currentUserId, id),
-    ) ?? [];
-    const displayMembers = applyBilateralBalances(membersWithBalances, cachedTotals);
-    const defaultMember = getDefaultGroupSettleMember(displayMembers);
+  }, [currentUserId, groupDetail, pairTotals, preferredCurrency]);
 
-    setGroup(groupDetail.group);
-    setMembers(displayMembers);
-    setSelectedMember(defaultMember);
-    setAmount(defaultMember ? getGroupSettleAmount(defaultMember.balance) : '');
-  }, [currentUserId, id, queryClient, applyBilateralBalances]);
+  const selectedMember = useMemo(
+    () => (selectedMemberId === null
+      ? getDefaultGroupSettleMember(members)
+      : members.find(member => member.userId === selectedMemberId) ?? null),
+    [members, selectedMemberId],
+  );
+  const amount = amountInput ?? (selectedMember ? getGroupSettleAmount(selectedMember.balance) : '');
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoadError(null);
-      const groupDetailQueryKey = queryKeys.groups.detail(currentUserId, id);
-      const cachedGroupDetail = queryClient.getQueryData<GroupDetailReadModel | null>(groupDetailQueryKey);
+  const hasData = !!groupDetail && !!pairTotals;
+  const loading = !hasData && (groupDetailQuery.isPending || pairTotalsQuery.isPending);
+  const queryError = groupDetailQuery.error ?? pairTotalsQuery.error;
+  const loadError = hasData
+    ? null
+    : queryError
+      ? getFetchErrorMessage(queryError)
+      : groupDetail === null
+        ? 'This group is no longer available.'
+        : null;
 
-      if (cachedGroupDetail) {
-        applyGroupDetail(cachedGroupDetail);
-        setLoading(false);
-      } else {
-        setLoading(true);
-      }
-
-      const groupData = await groupService.getById(id);
-      if (!groupData) {
-        Alert.alert('Error', 'Group not found');
-        router.back();
-        return;
-      }
-      setGroup(groupData);
-
-      const groupMembers = await groupService.getMembers(id);
-
-      const [memberUsers, balances] = await Promise.all([
-        userService.getByIds(groupMembers.map(member => member.userId)),
-        calculateBalances(id),
-      ]);
-      const usersById = new Map(memberUsers.map(user => [user.id, user]));
-      const membersWithUsers = groupMembers.map(member => ({
-        ...member,
-        user: usersById.get(member.userId),
-      }));
-
-      const membersWithBalances = membersWithUsers
-        .filter(m => m.userId !== currentUserId)
-        .map(member => ({
-          ...member,
-          user: member.user || undefined,
-          balance: balances.get(member.userId) || 0,
-        }));
-      let pairTotals: GroupPairTotal[] = [];
-      try {
-        pairTotals = await queryClient.fetchQuery({
-          queryKey: queryKeys.groups.pairTotals(currentUserId, id),
-          queryFn: () => groupPairTotalsService.getByGroup(id),
-        });
-      } catch {
-        // Pre-RPC builds: fall back to global nets (previous behavior).
-      }
-      const displayMembers = applyBilateralBalances(membersWithBalances, pairTotals);
-      const defaultMember = getDefaultGroupSettleMember(displayMembers);
-
-      setMembers(displayMembers);
-      setSelectedMember(defaultMember);
-      setAmount(defaultMember ? getGroupSettleAmount(defaultMember.balance) : '');
-    } catch (error) {
-      console.error('Error loading data:', error);
-      setLoadError(getFetchErrorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [applyGroupDetail, applyBilateralBalances, currentUserId, id, queryClient]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const reload = useCallback(() => {
+    setSelectedMemberId(null);
+    setAmountInput(null);
+    void groupDetailQuery.refetch();
+    void pairTotalsQuery.refetch();
+  }, [groupDetailQuery, pairTotalsQuery]);
 
   // One `settlement started` per form attempt (mount) once the actionable
   // form is available. No raw group ID leaves the device.
   const settlementStartedRef = useRef(false);
   useEffect(() => {
-    if (loading || loadError || settlementStartedRef.current) return;
+    if (!hasData || settlementStartedRef.current) return;
     settlementStartedRef.current = true;
     trackSettlementStarted(analytics, {
       groupId: typeof id === 'string' ? id : undefined,
       memberCount: members.length + 1 || undefined,
     });
-  }, [analytics, id, loading, loadError, members.length]);
+  }, [analytics, id, hasData, members.length]);
 
   const handleSelectMember = useCallback((member: MemberWithBalance) => {
-    setSelectedMember(member);
-    setAmount(getGroupSettleAmount(member.balance));
+    setSelectedMemberId(member.userId);
+    setAmountInput(getGroupSettleAmount(member.balance));
   }, []);
 
   const handleAmountChange = useCallback((text: string) => {
-    setAmount(normalizeCurrencyInput(text));
+    setAmountInput(normalizeCurrencyInput(text));
   }, []);
 
   const handleAmountBlur = useCallback(() => {
-    setAmount(current => formatCurrencyInput(current));
-  }, []);
+    setAmountInput(formatCurrencyInput(amount));
+  }, [amount]);
 
   const handleQuickPercent = useCallback((percent: number) => {
     if (!selectedMember) return;
-    setAmount((Math.abs(selectedMember.balance) * percent).toFixed(2));
+    setAmountInput((Math.abs(selectedMember.balance) * percent).toFixed(2));
   }, [selectedMember]);
 
   const handleSettle = async () => {
@@ -358,7 +308,7 @@ export default function GroupSettleScreen() {
         .find(total => total.currency === currency)?.amount;
       if (friendDetail === null || expectedBalance === undefined || !Number.isFinite(expectedBalance)) {
         Alert.alert('Balance changed', 'Refresh and try again.', [
-          { text: 'Refresh', onPress: () => { void loadData(); } },
+          { text: 'Refresh', onPress: reload },
           { text: 'Cancel', style: 'cancel' },
         ]);
         return;
@@ -418,7 +368,7 @@ export default function GroupSettleScreen() {
       console.error('Error settling up:', error);
       if (error instanceof CombinedSettlementError && error.code === 'stale_balance') {
         Alert.alert('Balance changed', 'Refresh and try again.', [
-          { text: 'Refresh', onPress: () => { void loadData(); } },
+          { text: 'Refresh', onPress: reload },
           { text: 'Cancel', style: 'cancel' },
         ]);
         return;
@@ -455,7 +405,7 @@ export default function GroupSettleScreen() {
 
   const canSubmitSettlement = canSubmitGroupSettlement(selectedMember, amount, settling) && successReceipt === null;
 
-  if (loading && !group) {
+  if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
@@ -474,7 +424,7 @@ export default function GroupSettleScreen() {
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
         <AsyncErrorState
           message={loadError}
-          onRetry={() => void loadData()}
+          onRetry={reload}
           title="Couldn't load group"
         />
       </View>

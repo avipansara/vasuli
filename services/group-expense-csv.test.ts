@@ -46,11 +46,9 @@ function detail(overrides: Partial<GroupDetailReadModel> = {}): GroupDetailReadM
       { id: 'member-a', groupId: 'group-1', userId: 'user-a', role: 'admin', joinedAt: 0, user: { id: 'user-a', name: 'Alex', isActive: true, createdAt: 0 } },
       { id: 'member-b', groupId: 'group-1', userId: 'user-b', role: 'member', joinedAt: 0, user: { id: 'user-b', name: 'Blair', isActive: true, createdAt: 0 } },
     ],
-    balances: new Map(),
     availableUsers: [],
     friendshipStatus: new Map(),
     settlements: [],
-    scopeTransfers: [],
     cancellations: [],
     ...overrides,
   };

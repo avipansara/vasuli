@@ -1,24 +1,22 @@
 import {
   getGroupLocalCashAmount,
-  getGroupLocalTransfers,
   operationAffectsGroup,
   projectSettlementOperations,
   synthesizeReversedOperations,
   type SettlementOperationProjection,
   type SettlementOperationStatusRecord,
 } from './settlement-operation-projection';
-import type { Settlement, SettlementCancellation, SettlementScopeTransfer } from '@/types/database';
+import type { Settlement, SettlementCancellation } from '@/types/database';
 import { cancellationPairFromRow } from './group-balance';
 
 // ADR-0001: one settlement operation renders as one Group activity. The Group
 // view merges the operation's group-local cash with its group-local balance
-// adjustments and never presents another scope's cash as this group's payment.
+// cancellations and never presents another scope's cash as this group's payment.
 
 export type GroupOperationDisplayKind = 'payment' | 'clearing';
 
 export type GroupSettlementOperationViewInput = {
   settlements: Settlement[];
-  scopeTransfers: SettlementScopeTransfer[];
   /** Committed balance cancellations affecting this group (dedicated surface, Task 8). */
   cancellations?: SettlementCancellation[];
   operations?: SettlementOperationStatusRecord[];
@@ -29,8 +27,6 @@ export type GroupSettlementOperationViewInput = {
 export type GroupSettlementOperationActivityResult = {
   /** One projection per operation affecting this group, newest original date first. */
   operations: SettlementOperationProjection[];
-  /** Legacy cash rows without an operation ID; readable, never operation-deleted. */
-  legacySettlements: Settlement[];
 };
 
 /**
@@ -56,9 +52,9 @@ export function getGroupOperationCashAmount(
 
 /**
  * Participants derived from this group's rows first: first local
- * cash, else first local adjustment, else group-local metadata. A
+ * cash, else group-local metadata. A
  * cancellation-only operation (the common full-settlement case: direct-scope
- * cash plus a group-scope cancellation) carries no local cash, transfer, or
+ * cash plus a group-scope cancellation) carries no local cash or
  * participant metadata by spec design, so the group then resolves through
  * operation membership: the settling pair carried on the group-local
  * cancellation row itself, else the projection's operation-level pair. Both
@@ -74,9 +70,6 @@ export function getGroupOperationParticipants(
     .filter(row => row.groupId === groupId)
     .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))[0];
   if (localCash) return { fromUserId: localCash.fromUserId, toUserId: localCash.toUserId };
-  const localTransfer = getGroupLocalTransfers(projection, groupId)
-    .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))[0];
-  if (localTransfer) return { fromUserId: localTransfer.fromUserId, toUserId: localTransfer.toUserId };
   if (projection.groupId === groupId && projection.localFromUserId && projection.localToUserId) {
     return { fromUserId: projection.localFromUserId, toUserId: projection.localToUserId };
   }
@@ -156,11 +149,9 @@ export function getGroupSettlementDeleteRequest(input: GroupSettlementOperationV
  * cancellations arrive as cleared-balance details: cash is still counted
  * once (group-local cash only) and the cleared scope is named in details.
  *
- * ADR-0004 ticket 05: backfill converts transfer history into plain
- * per-scope payments, so each entry reads as one plain group payment (or a
- * clearing where this group recorded none). Every operation deletes through
- * the single shared Delete flow; legacy rows without an operation ID stay
- * readable with no destructive action.
+ * Each entry reads as one plain group payment (or a clearing where this
+ * group recorded none). Every operation deletes through
+ * the single shared Delete flow.
  */
 export function buildGroupSettlementOperationActivity(
   input: GroupSettlementOperationViewInput,
@@ -170,15 +161,13 @@ export function buildGroupSettlementOperationActivity(
     explicit.set(record.operationId, record);
   }
 
-  const { operations, legacySettlements } = projectSettlementOperations({
+  const { operations } = projectSettlementOperations({
     settlements: input.settlements,
-    transfers: input.scopeTransfers,
     cancellations: input.cancellations ?? [],
-    operations: [...explicit.values(), ...synthesizeReversedOperations(input.settlements, input.scopeTransfers, input.cancellations ?? [], explicit)],
+    operations: [...explicit.values(), ...synthesizeReversedOperations(input.settlements, input.cancellations ?? [], explicit)],
   });
 
   const groupOperations = operations.filter(projection => operationAffectsGroup(projection, input.groupId));
-  const groupLegacy = legacySettlements.filter(row => (row.groupId ?? '') === input.groupId);
 
-  return { operations: groupOperations, legacySettlements: groupLegacy };
+  return { operations: groupOperations };
 }

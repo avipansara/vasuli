@@ -15,16 +15,11 @@ like any other expense and keeps its own history when the rule changes.
 
 **Settlement operation**:
 One action that reduces or clears balances between two people. It may include
-a payment, non-cash balance adjustments, or both.
+a payment, non-cash balance cancellations, or both.
 
 **Payment**:
-Money recorded as paid by one person to another. A balance adjustment is not
+Money recorded as paid by one person to another. A balance cancellation is not
 an additional payment.
-
-**Scope transfer**:
-A non-cash balance adjustment that moves an obligation between a shared group
-and the direct friendship balance without changing the pair's total debt.
-The user-facing term is "balance adjustment".
 
 **Balance clearing**:
 A historical settlement operation that clears offsetting balances without
@@ -43,5 +38,17 @@ A payment below the remaining overall amount that reduces the balances
 it is applied to while leaving opposing balances unchanged.
 
 **Settlement deletion**:
-Undoing one settlement operation's payment and linked balance adjustments
+Undoing one settlement operation's payment and linked balance cancellations
 while retaining its history and preserving other financial activity.
+
+**Connected AI agent**:
+An external AI client (such as Codex, Claude, or Muse) that a user has
+authorized to draft expenses on their behalf. The user can disconnect it
+from Profile at any time.
+
+**Expense draft**:
+A proposed expense prepared by a connected AI agent. It does not change
+balances until the user reviews it in Vasuli and explicitly saves it.
+
+Retired: scope transfer (balance adjustment), replaced by balance cancellation;
+see ADR-0004.

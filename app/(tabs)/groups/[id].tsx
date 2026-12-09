@@ -14,7 +14,6 @@ import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { createGroupDetailTraceId, logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
-import { areGroupBalancesSettled } from '@/services/group-balance';
 import { groupDetailMutationController } from '@/services/group-detail-mutation-controller';
 import type { GroupExpenseView } from '@/services/group-detail-read-model';
 import { groupDetailService } from '@/services/group-detail-service';
@@ -26,13 +25,13 @@ import {
 } from '@/services/group-settlement-operation-view';
 import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
 import { queryKeys } from '@/services/query-keys';
-import type { Expense, GroupMember, Settlement, SettlementCancellation, SettlementScopeTransfer, User } from '@/types/database';
+import type { Expense, GroupMember, Settlement, SettlementCancellation, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import { formatExpenseDate } from '@/utils/expense-date';
-import { groupPairTotalsService, toGroupScopedLine } from '@/services/group-pair-totals-service';
-import { getViewerPairBalance } from '@/utils/group-member-balance';
+import { groupPairTotalsService, toGroupScopedLine, type GroupPairTotal } from '@/services/group-pair-totals-service';
+import { areMemberGroupBalancesSettled, getMemberGroupBalances, getViewerPairBalance } from '@/utils/group-member-balance';
 import { getFirstName } from '@/utils/validation';
 import { trackExpenseDeleted } from '@/lib/analytics/track';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -71,8 +70,8 @@ const CATEGORY_MAP: Record<string, { icon: any, lightBg: string, darkBg: string,
 const MIN_TOUCH_HIT_SLOP = { top: 8, right: 8, bottom: 8, left: 8 };
 const EMPTY_EXPENSES: GroupExpenseView[] = [];
 const EMPTY_SETTLEMENTS: Settlement[] = [];
-const EMPTY_SCOPE_TRANSFERS: SettlementScopeTransfer[] = [];
 const EMPTY_CANCELLATIONS: SettlementCancellation[] = [];
+const EMPTY_PAIR_TOTALS: GroupPairTotal[] = [];
 
 function GroupDetailSwipeAction({
   translation,
@@ -149,28 +148,6 @@ export default function GroupDetailScreen() {
   const invalidateGroupDetail = useDebouncedQueryInvalidation(groupDetailQueryKey, 500);
   const queryCache = useMemo(() => createReactQueryCacheAdapter(queryClient), [queryClient]);
 
-  const cardStyle = useMemo(
-    () => (isDark ? {
-      backgroundColor: '#000000',
-      borderWidth: 0,
-      borderColor: 'rgba(255, 255, 255, 0.08)',
-      shadowColor: '#64748b',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 4,
-      elevation: 1,
-    } : {
-      backgroundColor: '#ffffff',
-      borderWidth: 0,
-      shadowColor: '#475569',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.09,
-      shadowRadius: 0,
-      elevation: 1,
-    }),
-    [isDark]
-  );
-
   const tabItems = useMemo(() => [
     { type: 'tab' as const, id: 'all' as SectionTab, label: 'All', icon: 'person.3.fill' as const },
     { type: 'tab' as const, id: 'expenses' as SectionTab, label: 'Expenses', icon: 'dollarsign.circle.fill' as const },
@@ -195,7 +172,6 @@ export default function GroupDetailScreen() {
   const expenses = groupDetail?.expenses ?? EMPTY_EXPENSES;
   const settlements = groupDetail?.settlements ?? EMPTY_SETTLEMENTS;
   const members = groupDetail?.members ?? [];
-  const balances = groupDetail?.balances ?? new Map<string, number>();
 
   // `group viewed` at most once per screen focus. Never includes route
   // parameters or the raw group ID — only the pseudonymous group key.
@@ -214,17 +190,6 @@ export default function GroupDetailScreen() {
       });
     }, [analytics, id]),
   );
-  const unsettledCount = useMemo(() => {
-    const mems = groupDetail?.members ?? [];
-    const bals = groupDetail?.balances;
-    return mems.filter(m => Math.abs(bals?.get(m.userId) || 0) >= 0.01).length;
-  }, [groupDetail?.members, groupDetail?.balances]);
-  const settledBadgeText = useMemo(() => {
-    if (unsettledCount === 0) return 'All settled';
-    if (unsettledCount === 1) return 'All settled except 1';
-    return `All settled except ${unsettledCount}`;
-  }, [unsettledCount]);
-  const scopeTransfers = groupDetail?.scopeTransfers ?? EMPTY_SCOPE_TRANSFERS;
   const cancellations = groupDetail?.cancellations ?? EMPTY_CANCELLATIONS;
   const settlementOperations = groupDetail?.settlementOperations;
   const availableUsers = groupDetail?.availableUsers ?? [];
@@ -233,7 +198,7 @@ export default function GroupDetailScreen() {
   // bilateral truth per pair, including settled-with-flows pairs.
   const pairTotalsQueryKey = useMemo(() => queryKeys.groups.pairTotals(currentUserId, id), [currentUserId, id]);
   const {
-    data: pairTotals = [],
+    data: pairTotalsData,
     refetch: refetchPairTotals,
     isFetching: isFetchingPairTotals,
     isStale: isPairTotalsStale,
@@ -242,6 +207,23 @@ export default function GroupDetailScreen() {
     enabled: !!currentUserId && !!id,
     queryFn: () => groupPairTotalsService.getByGroup(id),
   });
+  const pairTotals = pairTotalsData ?? EMPTY_PAIR_TOTALS;
+  // Member balances come from the server pair totals only. Until they load,
+  // balances are unknown: never treat the group as settled in the meantime.
+  const balancesLoaded = pairTotalsData !== undefined;
+  const groupMembers = groupDetail?.members;
+  const memberBalances = useMemo(() => getMemberGroupBalances({
+    pairTotals,
+    memberUserIds: (groupMembers ?? []).map(member => member.userId),
+    preferredCurrency,
+  }), [groupMembers, pairTotals, preferredCurrency]);
+  const settledBadgeText = useMemo(() => {
+    if (!balancesLoaded) return 'Checking balances';
+    const unsettledCount = [...memberBalances.values()].filter(balance => !balance.settled).length;
+    if (unsettledCount === 0) return 'All settled';
+    if (unsettledCount === 1) return 'All settled except 1';
+    return `All settled except ${unsettledCount}`;
+  }, [balancesLoaded, memberBalances]);
   const linesForMember = useCallback((memberUserId: string) => pairTotals
     .filter(total => total.fromUserId === memberUserId || total.toUserId === memberUserId)
     // Group scope only: member rows must show the group component, never
@@ -270,13 +252,11 @@ export default function GroupDetailScreen() {
   }, [expenseSearch, expenses]);
   const timelineItems = useMemo(() => {
     // ADR-0001: one activity per settlement operation affecting this group.
-    // Group-local cash and adjustments merge into a single entry; legacy
-    // payments without an operation ID keep their existing presentation.
+    // Group-local cash and cancellations merge into a single entry.
     // Receipt cancellations merge as cleared-balance details; cash stays
     // counted once (group-local cash only).
-    const { operations, legacySettlements } = buildGroupSettlementOperationActivity({
+    const { operations } = buildGroupSettlementOperationActivity({
       settlements,
-      scopeTransfers,
       cancellations,
       operations: settlementOperations,
       groupId: id,
@@ -285,9 +265,8 @@ export default function GroupDetailScreen() {
     return [
       ...filteredExpenses.map(expense => ({ type: 'expense' as const, date: expense.date, expense })),
       ...operations.map(operation => ({ type: 'group_operation' as const, date: operation.originalDate, operation })),
-      ...legacySettlements.map(settlement => ({ type: 'settlement' as const, date: settlement.date, settlement })),
     ].sort((a, b) => b.date - a.date);
-  }, [cancellations, filteredExpenses, settlements, scopeTransfers, settlementOperations, id, currentUserId]);
+  }, [cancellations, filteredExpenses, settlements, settlementOperations, id, currentUserId]);
   const expenseItems = useMemo(
     () => filteredExpenses.map(expense => ({ type: 'expense' as const, date: expense.date, expense })),
     [filteredExpenses],
@@ -337,7 +316,6 @@ export default function GroupDetailScreen() {
     const request = getGroupSettlementDeleteRequest({
       operationId,
       settlements,
-      scopeTransfers,
       cancellations,
       operations: settlementOperations,
       groupId: id,
@@ -345,7 +323,7 @@ export default function GroupDetailScreen() {
       namesById,
     });
     if (request) void settlementDeleteFlow.requestDelete(request);
-  }, [cancellations, currentUserId, id, namesById, settlementDeleteFlow, settlementOperations, scopeTransfers, settlements]);
+  }, [cancellations, currentUserId, id, namesById, settlementDeleteFlow, settlementOperations, settlements]);
 
   useEffect(() => {
     if (groupDetail === null && !isFetching && !error && !deletingGroupRef.current) {
@@ -353,6 +331,13 @@ export default function GroupDetailScreen() {
       router.back();
     }
   }, [error, groupDetail, isFetching]);
+
+  // Balances come from the pair totals, so ledger changes refresh both.
+  const invalidatePairTotals = useDebouncedQueryInvalidation(pairTotalsQueryKey, 500);
+  const invalidateGroupLedger = useCallback(() => {
+    invalidateGroupDetail();
+    invalidatePairTotals();
+  }, [invalidateGroupDetail, invalidatePairTotals]);
 
   useRealtime({
     table: 'groups',
@@ -363,25 +348,19 @@ export default function GroupDetailScreen() {
   useRealtime({
     table: 'group_members',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
     table: 'expenses',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
     table: 'settlements',
     filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
-    enabled: !!id,
-  });
-  useRealtime({
-    table: 'settlement_scope_transfers',
-    filter: id ? `group_id=eq.${id}` : undefined,
-    onChange: invalidateGroupDetail,
+    onChange: invalidateGroupLedger,
     enabled: !!id,
   });
   useRealtime({
@@ -452,7 +431,12 @@ export default function GroupDetailScreen() {
   function handleDeleteGroup() {
     if (isDeletingGroup || !group) return;
 
-    if (!groupDetailMutationController.canDeleteGroup(balances)) {
+    if (!balancesLoaded) {
+      Alert.alert('Checking Balances', 'Balances are still loading. Try again in a moment.');
+      return;
+    }
+
+    if (!groupDetailMutationController.canDeleteGroup(memberBalances)) {
       Alert.alert(
         'Settle Group First',
         'This group still has outstanding balances. Settle all expenses before deleting it.'
@@ -478,7 +462,7 @@ export default function GroupDetailScreen() {
               const result = await groupDetailMutationController.deleteGroup({
                 groupId: id,
                 currentUserId,
-                balances,
+                memberBalances,
                 groupDetailKey: groupDetailQueryKey,
                 groupListKey: queryKeys.groups.list(currentUserId),
                 cache: queryCache,
@@ -537,6 +521,7 @@ export default function GroupDetailScreen() {
                 currentUser: { id: currentUserId, name: user?.name || 'Unknown' },
                 groupName: group?.name,
                 groupDetailKey: groupDetailQueryKey,
+                groupPairTotalsKey: pairTotalsQueryKey,
                 friendsHomeKey: friendsHomeQueryKey,
                 cache: queryCache,
               });
@@ -661,29 +646,6 @@ export default function GroupDetailScreen() {
     );
   }
 
-  function renderSettlement({ item }: { item: Settlement }) {
-    const fromUserName = members.find(member => member.userId === item.fromUserId)?.user?.name || 'Someone';
-    const toUserName = members.find(member => member.userId === item.toUserId)?.user?.name || 'Someone';
-    const fromUser = getFirstName(fromUserName);
-    const toUser = getFirstName(toUserName);
-    const dateStr = formatDate(item.date);
-
-    return (
-      <View style={[styles.transferRow, cardStyle]}>
-        <View style={[styles.expenseIcon, { backgroundColor: friendDetailTheme.positiveSurface }]}>
-          <IconSymbol size={20} name="checkmark.circle.fill" color={friendDetailTheme.positive} />
-        </View>
-        <View style={styles.transferCopy}>
-          <ThemedText type="defaultSemiBold" style={{ color: colors.text }}>Settlement</ThemedText>
-          <ThemedText style={{ color: colors.textSecondary }}>{fromUser} paid {toUser}{'\n'}{dateStr}</ThemedText>
-        </View>
-        <ThemedText type="defaultSemiBold" style={{ color: isDark ? '#6EE7B7' : '#047857' }}>
-          {formatCurrency(item.amount, item.currency)}
-        </ThemedText>
-      </View>
-    );
-  }
-
   function renderGroupOperation(projection: import('@/services/settlement-operation-projection').SettlementOperationProjection) {
     const participants = getGroupOperationParticipants(projection, id);
     const payerName = members.find(member => member.userId === participants?.fromUserId)?.user?.name || 'Someone';
@@ -722,8 +684,12 @@ export default function GroupDetailScreen() {
       return;
     }
 
-    const balance = balances.get(member.userId) || 0;
-    if (Math.abs(balance) >= 0.01) {
+    if (!balancesLoaded) {
+      Alert.alert('Checking Balances', 'Balances are still loading. Try again in a moment.');
+      return;
+    }
+
+    if (memberBalances.get(member.userId)?.hasOpenPairs) {
       Alert.alert(
         'Settle Balance First',
         `${member.user?.name || 'This member'} has an outstanding group balance. Record the settlement before removing them.`,
@@ -801,17 +767,19 @@ export default function GroupDetailScreen() {
               ? 'Admin'
               : null;
 
-      const memberBalance = balances.get(item.userId) || 0;
-      let totalBalanceDisplay = `${formatCurrencyContext(0)}`;
+      const memberGroupBalance = memberBalances.get(item.userId);
+      const memberBalance = memberGroupBalance?.amount ?? 0;
+      const memberCurrency = memberGroupBalance?.currency ?? preferredCurrency;
+      let totalBalanceDisplay = `${formatCurrencyContext(0, memberCurrency)}`;
       let totalBalanceColor = isDark ? '#94A3B8' : '#64748B';
       let totalBalanceLabel = 'settled up';
 
       if (memberBalance > 0.005) {
-        totalBalanceDisplay = `+${formatCurrencyContext(memberBalance)}`;
+        totalBalanceDisplay = `+${formatCurrencyContext(memberBalance, memberCurrency)}`;
         totalBalanceColor = isDark ? '#10B981' : '#047857';
         totalBalanceLabel = 'gets back total';
       } else if (memberBalance < -0.005) {
-        totalBalanceDisplay = `-${formatCurrencyContext(Math.abs(memberBalance))}`;
+        totalBalanceDisplay = `-${formatCurrencyContext(Math.abs(memberBalance), memberCurrency)}`;
         totalBalanceColor = isDark ? '#F87171' : '#DC2626';
         totalBalanceLabel = 'owes total';
       }
@@ -947,7 +915,7 @@ export default function GroupDetailScreen() {
     });
     const balance = isViewerRelative
       ? viewerPairBalance?.signedAmount ?? 0
-      : balances.get(item.userId) || 0;
+      : memberBalances.get(item.userId)?.amount ?? 0;
     const hasViewerPair = isViewerRelative && item.userId !== currentUserId && viewerPairBalance !== null;
     const pairTotalsLoading = isViewerRelative && isFetchingPairTotals && pairTotals.length === 0;
     const balanceColor = isViewerRelative
@@ -1057,7 +1025,12 @@ export default function GroupDetailScreen() {
             {(!isViewerRelative || hasViewerPair) && balance !== 0 && (
               <>
                 <ThemedText type='subtitle' style={[styles.memberBalanceAmount, { color: balanceColor }]}>
-                  {formatCurrencyContext(Math.abs(balance), viewerPairBalance?.currency ?? preferredCurrency)}
+                  {formatCurrencyContext(
+                    Math.abs(balance),
+                    isViewerRelative
+                      ? viewerPairBalance?.currency ?? preferredCurrency
+                      : memberBalances.get(item.userId)?.currency ?? preferredCurrency,
+                  )}
                 </ThemedText>
                 <ThemedText style={[styles.balanceLabel, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
                   {isViewerRelative ? (balance > 0 ? 'You owe' : 'Owes you') : (balance > 0 ? 'gets back' : 'owes')}
@@ -1144,15 +1117,17 @@ export default function GroupDetailScreen() {
     return null;
   }
 
-  const currentUserBalance = balances.get(currentUserId) || 0;
-  const groupIsSettled = areGroupBalancesSettled(balances);
+  const currentUserGroupBalance = memberBalances.get(currentUserId);
+  const currentUserBalance = currentUserGroupBalance?.amount ?? 0;
+  const currentUserCurrency = currentUserGroupBalance?.currency ?? preferredCurrency;
+  const groupIsSettled = balancesLoaded && areMemberGroupBalancesSettled(memberBalances);
   const balanceColor = currentUserBalance > 0
     ? friendDetailTheme.positive
     : currentUserBalance < 0
       ? friendDetailTheme.negative
       : friendDetailTheme.actionIcon;
   const balanceCopy = currentUserBalance > 0 ? 'You are owed' : currentUserBalance < 0 ? 'You owe' : 'Settled up in this group';
-  const balanceAccessibilityValue = `${balanceCopy}, ${formatCurrencyContext(Math.abs(currentUserBalance))}`;
+  const balanceAccessibilityValue = `${balanceCopy}, ${formatCurrencyContext(Math.abs(currentUserBalance), currentUserCurrency)}`;
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#050914' : colors.background }]}>
@@ -1203,16 +1178,12 @@ export default function GroupDetailScreen() {
         data={displayItems}
         keyExtractor={item => item.type === 'expense'
           ? `expense:${item.expense.id}`
-          : item.type === 'group_operation'
-            ? `operation:${item.operation.operationId}`
-            : `settlement:${item.settlement.id}`}
+          : `operation:${item.operation.operationId}`}
         renderItem={({ item }) => (
           <View style={styles.activityRow}>
             {item.type === 'expense'
               ? renderExpense({ item: item.expense })
-              : item.type === 'group_operation'
-                ? renderGroupOperation(item.operation)
-                : renderSettlement({ item: item.settlement })}
+              : renderGroupOperation(item.operation)}
           </View>
         )}
         style={styles.content}
@@ -1266,7 +1237,7 @@ export default function GroupDetailScreen() {
               </ThemedText>
 
               <ThemedText type='subtitle' style={[styles.summaryCardAmount, { color: isDark ? (currentUserBalance < 0 ? '#ffb3b0' : currentUserBalance > 0 ? '#4edea3' : '#94A3B8') : balanceColor }]}>
-                {currentUserBalance < 0 ? '-' : currentUserBalance > 0 ? '+' : ''}{formatCurrencyContext(Math.abs(currentUserBalance))}
+                {currentUserBalance < 0 ? '-' : currentUserBalance > 0 ? '+' : ''}{formatCurrencyContext(Math.abs(currentUserBalance), currentUserCurrency)}
               </ThemedText>
 
               <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
@@ -1940,19 +1911,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 1,
-  },
-  transferRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 8,
-    borderRadius: 12,
-  },
-  transferCopy: {
-    flex: 1,
-    gap: 2,
   },
   expenseIcon: {
     width: 40,

@@ -140,10 +140,8 @@ function projection(overrides: Partial<SettlementOperationProjection> & { operat
       date: t0,
       createdAt: t0,
     }],
-    adjustments: [],
     cancellations: [],
     reversalSettlements: [],
-    reversalTransfers: [],
     reversalCancellations: [],
     ...overrides,
   };
@@ -201,37 +199,6 @@ describe('GroupSettlementOperationActivity', () => {
     expect(screen.getByTestId('group-settlement-operation-op-pay')).toBeTruthy();
   });
 
-  it('reads an adjustment-only operation as cleared with no paid wording', () => {
-    renderActivity(
-      projection({
-        operationId: 'op-clear',
-        fromUserId: undefined,
-        toUserId: undefined,
-        originalCashAmount: 0,
-        hasKnownPayment: false,
-        isZeroPayment: true,
-        allocations: [],
-        adjustments: [{
-          id: 't-1',
-          operationId: 'op-clear',
-          groupId,
-          fromUserId: 'user-avee',
-          toUserId: currentUserId,
-          currency: 'USD',
-          signedGroupBalanceDelta: -8,
-          createdAt: t0,
-        }],
-      }),
-    );
-
-    expect(screen.getByText('Group balance cleared')).toBeTruthy();
-    expect(screen.queryByText(/paid/)).toBeNull();
-    fireEvent.click(screen.getByTestId('group-balance-details-toggle-op-clear'));
-    expect(screen.getByText('Balance adjustment')).toBeTruthy();
-    expect(screen.getByText('$8.00')).toBeTruthy();
-    expect(screen.getByText('No additional payment')).toBeTruthy();
-  });
-
   it('keeps this-group history only when another scope also changed', () => {
     renderActivity(
       projection({
@@ -247,27 +214,9 @@ describe('GroupSettlementOperationActivity', () => {
           date: t0,
           createdAt: t0,
         }],
-        adjustments: [
-          {
-            id: 't-local',
-            operationId: 'op-mixed',
-            groupId,
-            fromUserId: 'user-avee',
-            toUserId: currentUserId,
-            currency: 'USD',
-            signedGroupBalanceDelta: -8,
-            createdAt: t0,
-          },
-          {
-            id: 't-elsewhere',
-            operationId: 'op-mixed',
-            groupId: 'group-2',
-            fromUserId: 'user-avee',
-            toUserId: currentUserId,
-            currency: 'USD',
-            signedGroupBalanceDelta: -5,
-            createdAt: t0,
-          },
+        cancellations: [
+          { id: 'c-local', operationId: 'op-mixed', groupId, amount: 8, currency: 'USD', createdAt: t0 },
+          { id: 'c-elsewhere', operationId: 'op-mixed', groupId: 'group-2', amount: 5, currency: 'USD', createdAt: t0 },
         ],
       }),
     );
@@ -408,7 +357,7 @@ describe.each([{ isDark: false }, { isDark: true }])(
       expect(onDelete).not.toHaveBeenCalled();
     });
 
-    it('reads converted history without paid wording and with plain copy', () => {
+    it('reads a cleared balance without paid wording and with plain copy', () => {
       renderActivity(
         projection({
           operationId: 'op-history',
@@ -418,16 +367,9 @@ describe.each([{ isDark: false }, { isDark: true }])(
           hasKnownPayment: false,
           isZeroPayment: true,
           allocations: [],
-          adjustments: [{
-            id: 't-history',
-            operationId: 'op-history',
-            groupId,
-            fromUserId: 'user-avee',
-            toUserId: currentUserId,
-            currency: 'USD',
-            signedGroupBalanceDelta: -8,
-            createdAt: t0,
-          }],
+          cancellations: [
+            { id: 'c-history', operationId: 'op-history', groupId, amount: 8, currency: 'USD', createdAt: t0 },
+          ],
         }),
         { isDark },
       );

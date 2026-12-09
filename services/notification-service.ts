@@ -219,16 +219,6 @@ export const createExpenseDeletedNotification = (
   data: { expenseId, expenseName, amount, deletedBy, groupName, groupId },
 });
 
-export const createGroupNotification = (
-  groupName: string,
-  createdBy: string
-): PushNotificationData => ({
-  type: 'group_created',
-  title: '👥 New Group Created',
-  body: `${createdBy} created a new group "${groupName}"`,
-  data: { groupName, createdBy },
-});
-
 export const createMemberAddedNotification = (
   groupName: string,
   addedBy: string,

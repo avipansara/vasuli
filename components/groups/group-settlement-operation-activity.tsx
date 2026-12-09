@@ -8,7 +8,6 @@ import {
 } from '@/services/group-settlement-operation-view';
 import {
   getGroupLocalCashAmount,
-  getGroupLocalTransfers,
   getGroupLocalCancellations,
   type SettlementOperationProjection,
 } from '@/services/settlement-operation-projection';
@@ -61,9 +60,8 @@ export function GroupSettlementOperationActivity({
   const kind = getGroupOperationDisplayKind(projection, groupId);
   const isPayment = kind === 'payment';
   const groupCash = getGroupLocalCashAmount(projection, groupId);
-  const localTransfers = getGroupLocalTransfers(projection, groupId);
   const localCancellations = getGroupLocalCancellations(projection, groupId);
-  const currency = projection.currency ?? localTransfers[0]?.currency ?? 'USD';
+  const currency = projection.currency ?? 'USD';
   const formattedCash = formatCurrency(groupCash, currency);
 
   const participants = getGroupOperationParticipants(projection, groupId);
@@ -73,7 +71,7 @@ export function GroupSettlementOperationActivity({
   const isPayeeYou = participants?.toUserId === currentUserId;
 
   // ADR-0001: one group activity per operation. A group payment leads with the
-  // cash recorded in THIS group; an adjustment-only entry reads as a clearing
+  // cash recorded in THIS group; a cancellation-only entry reads as a clearing
   // and never uses paid wording. Only this group's history renders here.
   const title = isPayment
     ? isPayerYou
@@ -99,7 +97,7 @@ export function GroupSettlementOperationActivity({
     ? 'Deletes this settlement and undoes linked balance adjustments, including in other groups, after confirmation'
     : 'Undoes this balance clearing and linked balance adjustments, including in other groups, after confirmation';
 
-  const hasDetails = localTransfers.length > 0 || localCancellations.length > 0 || isDeleted || !isPayment;
+  const hasDetails = localCancellations.length > 0 || isDeleted || !isPayment;
 
   const extraDetailNotes: string[] = [];
   if (!isPayment) {
@@ -113,14 +111,6 @@ export function GroupSettlementOperationActivity({
       title: 'Payment in this group',
       note: 'Cash recorded in this group',
       amount: formattedCash,
-    });
-  }
-  for (const adjustment of localTransfers) {
-    detailRows.push({
-      id: adjustment.id,
-      title: 'Balance adjustment',
-      note: 'No additional payment',
-      amount: formatCurrency(Math.abs(adjustment.signedGroupBalanceDelta), adjustment.currency),
     });
   }
   for (const cancellation of localCancellations) {

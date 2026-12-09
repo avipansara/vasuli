@@ -9,4 +9,5 @@
 | `wontfix` | `wontfix` | Will not be actioned |
 
 When a skill mentions a canonical triage role, use the corresponding local
-label.
+label. Put it on the issue's `Status:` line. Some older tickets use informal
+values such as `ready` or `open`; use the labels above for new tickets.

@@ -86,13 +86,6 @@ export function toCents(amount: number): number {
 }
 
 /**
- * Converts integer cents back to dollar/currency amount.
- */
-export function fromCents(cents: number): number {
-  return cents / 100;
-}
-
-/**
  * Normalizes balance floats to avoid sub-cent drift (-0.00 or floating precision errors).
  * Any absolute value strictly less than 0.01 is normalized to 0.
  */
