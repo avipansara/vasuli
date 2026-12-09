@@ -1,7 +1,7 @@
 -- Settlement operation contract regressions (ADR-0004).
 -- Full settlement may carry exact cancellation legs; malformed or partial
--- cancellation requests remain rejected. Existing transfer history stays
--- readable and reversible.
+-- cancellation requests remain rejected. The retired transfer payload is
+-- still rejected (compat for app < v1.0.24).
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 -- docker cp supabase/tests/settlement_commit_guard_regressions.sql supabase_db_vasuli:/tmp/regress.sql
 -- docker exec supabase_db_vasuli psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/regress.sql
@@ -85,26 +85,19 @@ BEGIN
 END $$;
 
 GRANT SELECT ON _t01_ids TO authenticated;
--- Same pre-existing local drift workaround as the zero-net regressions: the
--- zero-net stale check reads get_friend_home_relationships(), which selects
--- users.push_token/is_active absent from some local checkouts.
-ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS push_token TEXT,
-  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
 SET LOCAL ROLE authenticated;
 
--- 1) Transfer payloads are frozen (Task 2): any non-empty p_transfers is
--- rejected before the legacy partial-cancellation gate, and persists nothing.
+-- 1) Compat: a non-empty p_transfers (app < v1.0.24) is rejected before the
+-- partial-cancellation gate, and persists nothing.
 RESET ROLE;
 DO $$
-DECLARE n_ops int; n_com int; n_set int; n_tr int; n_can int;
+DECLARE n_ops int; n_com int; n_set int; n_can int;
 BEGIN
   SELECT COUNT(*) INTO n_ops FROM public.settlement_operations;
   SELECT COUNT(*) INTO n_com FROM public.settlement_commitments;
   SELECT COUNT(*) INTO n_set FROM public.settlements;
-  SELECT COUNT(*) INTO n_tr FROM public.settlement_scope_transfers;
   SELECT COUNT(*) INTO n_can FROM public.settlement_cancellations;
-  CREATE TEMP TABLE _t01_before ON COMMIT DROP AS SELECT n_ops AS n_ops, n_com AS n_com, n_set AS n_set, n_tr AS n_tr, n_can AS n_can;
+  CREATE TEMP TABLE _t01_before ON COMMIT DROP AS SELECT n_ops AS n_ops, n_com AS n_com, n_set AS n_set, n_can AS n_can;
 END $$;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t01_ids;
@@ -135,7 +128,6 @@ BEGIN
   IF (SELECT COUNT(*) FROM public.settlement_operations) <> b.n_ops
      OR (SELECT COUNT(*) FROM public.settlement_commitments) <> b.n_com
      OR (SELECT COUNT(*) FROM public.settlements) <> b.n_set
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers) <> b.n_tr
      OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> b.n_can THEN
     RAISE EXCEPTION 'partial cancellation persisted rows';
   END IF;
@@ -150,7 +142,6 @@ BEGIN
   SELECT * INTO b FROM _t01_before;
   IF (SELECT COUNT(*) FROM public.settlement_operations) <> b.n_ops
      OR (SELECT COUNT(*) FROM public.settlements) <> b.n_set
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers) <> b.n_tr
      OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> b.n_can THEN
     RAISE EXCEPTION 'zero-net commit persisted rows';
   END IF;
@@ -186,59 +177,6 @@ DECLARE r jsonb;
 BEGIN
   r := public.reverse_settlement_operation((SELECT id FROM _t01_direct_op), -15);
   IF r->>'status' <> 'reversed' THEN RAISE EXCEPTION 'direct reverse failed: %', r; END IF;
-END $$;
-
--- 5) Pre-guard transfer-bearing history stays reusable: seed a legacy
--- zero-net operation directly (as pre-guard history), then retrying the same
--- payment intent returns the original receipt instead of the frozen error.
-RESET ROLE;
-DO $$
-DECLARE
-  f _t01_ids%ROWTYPE; transfers jsonb; fingerprint text; legacy_op uuid;
-BEGIN
-  SELECT * INTO f FROM _t01_ids;
-  transfers := jsonb_build_array(jsonb_build_object(
-    'groupId', f.group_zero::text, 'fromUserId', f.actor::text, 'toUserId', f.friend_zero::text,
-    'currency', 'USD', 'signedGroupBalanceDelta', 8));
-  fingerprint := md5(jsonb_build_object(
-    'friendId', f.friend_zero, 'currency', 'USD', 'expectedBalance', 0, 'transfers', transfers)::TEXT);
-  INSERT INTO public.settlement_operations (
-    actor_user_id, friend_user_id, group_id, mode, currency,
-    expected_balance, requested_payment_amount, payment_intent_id, request_fingerprint
-  ) VALUES (
-    f.actor, f.friend_zero, NULL, 'all_balances', 'USD',
-    0, 0, '83000000-0000-0000-0000-000000000005'::uuid, fingerprint
-  ) RETURNING id INTO legacy_op;
-  INSERT INTO public.settlement_scope_transfers (
-    operation_id, group_id, from_user_id, to_user_id, currency, signed_group_balance_delta
-  ) VALUES (
-    legacy_op, f.group_zero, f.actor, f.friend_zero, 'USD', 8);
-  CREATE TEMP TABLE _t01_legacy_op ON COMMIT DROP AS SELECT legacy_op AS id;
-END $$;
-GRANT SELECT ON _t01_legacy_op TO authenticated;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t01_ids;
-DO $$
-DECLARE f _t01_ids%ROWTYPE; receipt jsonb; transfers jsonb;
-BEGIN
-  SELECT * INTO f FROM _t01_ids;
-  transfers := jsonb_build_array(jsonb_build_object(
-    'groupId', f.group_zero::text, 'fromUserId', f.actor::text, 'toUserId', f.friend_zero::text,
-    'currency', 'USD', 'signedGroupBalanceDelta', 8));
-  receipt := public.commit_zero_net_settlement_operation(
-    '83000000-0000-0000-0000-000000000005'::uuid, f.friend_zero, 'USD', NOW(), 0, transfers);
-  IF (receipt->>'reused')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'legacy zero-net retry flag wrong: %', receipt; END IF;
-  IF (receipt->>'operationId')::uuid <> (SELECT id FROM _t01_legacy_op) THEN RAISE EXCEPTION 'legacy zero-net retry operation mismatch'; END IF;
-  IF jsonb_array_length(receipt->'transfers') <> 1 THEN RAISE EXCEPTION 'legacy transfer rows unreadable: %', receipt; END IF;
-END $$;
-
--- 6) Pre-guard transfer-bearing history stays reversible (expected 0).
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t01_ids;
-DO $$
-DECLARE r jsonb;
-BEGIN
-  r := public.reverse_settlement_operation((SELECT id FROM _t01_legacy_op), 0);
-  IF r->>'status' <> 'reversed' THEN RAISE EXCEPTION 'legacy transfer reverse failed: %', r; END IF;
 END $$;
 
 ROLLBACK;

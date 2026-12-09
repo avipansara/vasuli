@@ -1,10 +1,7 @@
--- Dedicated balance-cancellation surface parity (replaces the retired ticket-13
--- signed interim transfer contract; Task 11).
--- The interim convention wrote per-scope signed transfer legs
--- ({groupId, fromUserId, toUserId, amount, signedGroupBalanceDelta}); the
--- dedicated surface sends creditor-free cancellations
--- ({groupId, amount, currency}) via p_cancellations with p_transfers frozen
--- (any non-empty p_transfers raises SETTLEMENT_TRANSFERS_FROZEN).
+-- Dedicated balance-cancellation surface parity (Task 11). Full settlement
+-- sends creditor-free cancellations ({groupId, amount, currency}) via
+-- p_cancellations; the retired p_transfers parameter is compat only (any
+-- non-empty p_transfers raises SETTLEMENT_TRANSFERS_FROZEN).
 -- This suite replays the interim scenarios scenario-for-scenario and pins
 -- IDENTICAL projection and reversal outcomes: partial $3 leaves -16/+10/-3,
 -- full $9 clears to 0/0/0 with the third member at 30, Delete of the final
@@ -93,7 +90,6 @@ END $$;
 GRANT SELECT ON _t13_ids TO authenticated;
 CREATE TEMP TABLE _t13_partial_counts ON COMMIT DROP AS
 SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_scope_transfers) AS transfers,
   (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
 FROM public.settlement_operations;
 SET LOCAL ROLE authenticated;
@@ -138,7 +134,6 @@ BEGIN
   SELECT * INTO f FROM _t13_ids;
   IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations + 1 FROM _t13_partial_counts)
      OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements + 1 FROM _t13_partial_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers) <> (SELECT transfers FROM _t13_partial_counts)
      OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t13_partial_counts) THEN
     RAISE EXCEPTION 'partial request with transfer persisted rows';
   END IF;
@@ -182,7 +177,6 @@ SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'r
 RESET ROLE;
 CREATE TEMP TABLE _t13_invalid_counts ON COMMIT DROP AS
 SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_scope_transfers) AS transfers,
   (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
 FROM public.settlement_operations;
 SET LOCAL ROLE authenticated;
@@ -277,7 +271,6 @@ DO $$
 BEGIN
   IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations FROM _t13_invalid_counts)
      OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements FROM _t13_invalid_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers) <> (SELECT transfers FROM _t13_invalid_counts)
      OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t13_invalid_counts) THEN
     RAISE EXCEPTION 'invalid requests persisted rows';
   END IF;
@@ -335,8 +328,7 @@ BEGIN
      OR (SELECT COUNT(*) FROM public.settlement_cancellations c WHERE c.operation_id = op AND NOT c.is_reversal) <> 2
      OR (SELECT COUNT(*) FROM public.settlement_cancellations c
          WHERE c.operation_id = op AND NOT c.is_reversal
-           AND c.note = 'Full friend settlement balance cancellation') <> 2
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers t WHERE t.operation_id = op AND NOT t.is_reversal) <> 0 THEN
+           AND c.note = 'Full friend settlement balance cancellation') <> 2 THEN
     RAISE EXCEPTION 'full settlement did not clear only the requested pair';
   END IF;
 END $$;
@@ -378,7 +370,6 @@ BEGIN
      OR (SELECT COUNT(*) FROM public.settlements WHERE operation_id = op) <> 2
      OR (SELECT COUNT(*) FROM public.settlement_cancellations WHERE operation_id = op) <> 4
      OR (SELECT COUNT(*) FROM public.settlement_cancellations WHERE operation_id = op AND is_reversal) <> 2
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers WHERE operation_id = op) <> 0
      OR (SELECT COUNT(*) FROM public.settlement_operations WHERE payment_intent_id IN (
           '93000000-0000-0000-0000-000000000002'::UUID,
           '93000000-0000-0000-0000-000000000003'::UUID)) <> 2

@@ -37,17 +37,11 @@ BEGIN
 
   -- Capture every operation linked to the selected Groups before deleting any
   -- child rows. All-balance operations may have a NULL group_id, so include
-  -- links through transfers and settlements as well.
+  -- links through cancellations and settlements as well.
   SELECT coalesce(array_agg(DISTINCT operation.id), '{}')
     INTO v_operation_ids
   FROM public.settlement_operations operation
   WHERE operation.group_id = ANY(v_group_ids)
-     OR EXISTS (
-       SELECT 1
-       FROM public.settlement_scope_transfers transfer
-       WHERE transfer.operation_id = operation.id
-         AND transfer.group_id = ANY(v_group_ids)
-     )
      OR EXISTS (
        SELECT 1
        FROM public.settlement_cancellations cancellation
@@ -72,6 +66,10 @@ BEGIN
     DELETE FROM public.settlement_operation_reversals
      WHERE operation_id = ANY(v_operation_ids);
 
+    -- Retired scope transfers: none can be created any more, but a
+    -- Development database may still hold fixture-era rows whose RESTRICT
+    -- foreign keys would block deleting the operation. Remove in Step 2 with
+    -- the table.
     DELETE FROM public.settlement_scope_transfers
      WHERE operation_id = ANY(v_operation_ids);
 

@@ -93,7 +93,6 @@ END $$;
 -- Guard probes against the post-partial -9 balance: nothing may persist.
 CREATE TEMP TABLE _t2_guard_counts ON COMMIT DROP AS
 SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_scope_transfers) AS transfers,
   (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
 FROM public.settlement_operations;
 SET LOCAL ROLE authenticated;
@@ -184,7 +183,6 @@ DO $$
 BEGIN
   IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations FROM _t2_guard_counts)
      OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements FROM _t2_guard_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers) <> (SELECT transfers FROM _t2_guard_counts)
      OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t2_guard_counts) THEN
     RAISE EXCEPTION 'guard probes persisted rows';
   END IF;
@@ -265,7 +263,6 @@ BEGIN
   IF private.settlement_pair_scope_balance(f.actor, f.other, f.group_one, 'USD') <> 30
      OR (SELECT COUNT(*) FROM public.settlements s WHERE s.operation_id = op) <> 1
      OR (SELECT COUNT(*) FROM public.settlement_cancellations c WHERE c.operation_id = op AND NOT c.is_reversal) <> 2
-     OR (SELECT COUNT(*) FROM public.settlement_scope_transfers t WHERE t.operation_id = op AND NOT t.is_reversal) <> 0
      OR (SELECT COUNT(*) FROM public.settlement_cancellations c
          WHERE c.operation_id = op AND NOT c.is_reversal
            AND c.note = 'Full friend settlement balance cancellation') <> 2 THEN

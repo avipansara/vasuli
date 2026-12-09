@@ -40,9 +40,10 @@ current `expenses` SELECT policy.
 Settlement writes from the app go through security-definer RPCs
 (`commit_settlement_operation`, `reverse_settlement_operation`) rather than the
 table policies above, and expense deletion goes through `soft_delete_expense`.
-The `settlement_operations`, `settlement_scope_transfers`, and
-`settlement_cancellations` tables are reached through those RPCs; check their
-migrations for current access.
+The `settlement_operations` and `settlement_cancellations` tables are reached
+through those RPCs; check their migrations for current access.
+`settlement_scope_transfers` is retired: empty, read-only for every API role,
+and dropped in a later release.
 
 Postgres requires a matching `SELECT` policy for `UPDATE ... RETURNING` and
 PostgREST `.select()` calls after writes, so insert-returning flows are covered

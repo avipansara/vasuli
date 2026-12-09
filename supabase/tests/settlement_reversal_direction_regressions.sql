@@ -1,6 +1,8 @@
--- Settlement zero-net + reversal direction regressions (ticket 06).
+-- Settlement reversal direction regressions (ticket 06).
+-- Reversal as actor or friend, stale and unauthorized rejection. (The zero-net
+-- transfer-only cases were removed with scope transfers on 2026-12-09.)
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
--- docker cp supabase/tests/settlement_zero_net_reversal_regressions.sql supabase_db_vasuli:/tmp/regress.sql
+-- docker cp supabase/tests/settlement_reversal_direction_regressions.sql supabase_db_vasuli:/tmp/regress.sql
 -- docker exec supabase_db_vasuli psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/regress.sql
 BEGIN;
 
@@ -123,69 +125,7 @@ BEGIN
 END $$;
 
 GRANT SELECT ON _t06_ids TO authenticated;
--- Workaround for pre-existing local drift (not ticket scope): the deployed
--- get_friend_home_relationships() selects users.push_token/is_active, which
--- the local users table lacks. Zero-net derives its stale check from that
--- read model, so expose the missing columns inside this rolled-back fixture.
--- Positive commits do not use that read model and are unaffected.
-ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS push_token TEXT,
-  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
 SET LOCAL ROLE authenticated;
-
--- 1) Pre-guard zero-net history stays reusable: seed the legacy operation
--- directly (as committed history), then retrying the same payment intent
--- returns the original receipt with its transfer rows.
-RESET ROLE;
-DO $$
-DECLARE
-  f _t06_ids%ROWTYPE; transfers jsonb; fingerprint text; legacy_op uuid;
-BEGIN
-  SELECT * INTO f FROM _t06_ids;
-  transfers := jsonb_build_array(jsonb_build_object(
-    'groupId', f.group_zero::text, 'fromUserId', f.actor::text, 'toUserId', f.friend_zero::text,
-    'currency', 'USD', 'signedGroupBalanceDelta', 8));
-  fingerprint := md5(jsonb_build_object(
-    'friendId', f.friend_zero, 'currency', 'USD', 'expectedBalance', 0, 'transfers', transfers)::TEXT);
-  INSERT INTO public.settlement_operations (
-    actor_user_id, friend_user_id, group_id, mode, currency,
-    expected_balance, requested_payment_amount, payment_intent_id, request_fingerprint
-  ) VALUES (
-    f.actor, f.friend_zero, NULL, 'all_balances', 'USD',
-    0, 0, '93000000-0000-0000-0000-000000000001'::uuid, fingerprint
-  ) RETURNING id INTO legacy_op;
-  INSERT INTO public.settlement_scope_transfers (
-    operation_id, group_id, from_user_id, to_user_id, currency, signed_group_balance_delta
-  ) VALUES (
-    legacy_op, f.group_zero, f.actor, f.friend_zero, 'USD', 8);
-  CREATE TEMP TABLE _t06_zero_op ON COMMIT DROP AS SELECT legacy_op AS id;
-END $$;
-GRANT SELECT ON _t06_zero_op TO authenticated;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t06_ids;
-DO $$
-DECLARE f _t06_ids%ROWTYPE; receipt jsonb; transfers jsonb;
-BEGIN
-  SELECT * INTO f FROM _t06_ids;
-  transfers := jsonb_build_array(jsonb_build_object(
-    'groupId', f.group_zero::text, 'fromUserId', f.actor::text, 'toUserId', f.friend_zero::text,
-    'currency', 'USD', 'signedGroupBalanceDelta', 8));
-  receipt := public.commit_zero_net_settlement_operation(
-    '93000000-0000-0000-0000-000000000001'::uuid, f.friend_zero, 'USD', NOW(), 0, transfers);
-  IF (receipt->>'reused')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'zero-net reuse flag wrong: %', receipt; END IF;
-  IF (receipt->>'operationId')::uuid <> (SELECT id FROM _t06_zero_op) THEN RAISE EXCEPTION 'zero-net reuse operation mismatch'; END IF;
-  IF jsonb_array_length(receipt->'transfers') <> 1 THEN RAISE EXCEPTION 'legacy zero-net transfers unreadable: %', receipt; END IF;
-END $$;
-
--- 3) Legacy zero-net reverse with expected 0 succeeds (actor).
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t06_ids;
-DO $$
-DECLARE r jsonb;
-BEGIN
-  r := public.reverse_settlement_operation((SELECT id FROM _t06_zero_op), 0);
-  IF r->>'status' <> 'reversed' THEN RAISE EXCEPTION 'zero-net reverse failed: %', r; END IF;
-  IF (r->>'reused')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'zero-net reverse reused flag wrong'; END IF;
-END $$;
 
 -- 4) Normal direct partial (actor pays 5 of -20 => post -15), reverse as actor.
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::text, 'role', 'authenticated')::text, true) FROM _t06_ids;

@@ -8,7 +8,8 @@
 -- Design:
 -- - `private.compute_group_pair_totals(uuid)` holds the pair-total computation
 --   that used to live inline in `public.get_group_pair_totals` (body copied
---   verbatim from 20260906060000). The RPC now keeps only its membership check
+--   from 20260906060000, minus the retired scope-transfer terms
+--   removed by 20261209140000). The RPC now keeps only its membership check
 --   and delegates, so its signature, output and auth behavior are unchanged
 --   and the guards below share the same single balance formula.
 -- - A pair is settled when it has no row or |group_amount| < 0.01 (the rule
@@ -62,9 +63,6 @@ BEGIN
     SELECT DISTINCT s.currency FROM public.settlements s
     WHERE s.group_id = p_group_id OR s.group_id IS NULL
     UNION
-    SELECT DISTINCT t.currency FROM public.settlement_scope_transfers t
-    WHERE t.group_id = p_group_id
-    UNION
     SELECT DISTINCT c.currency FROM public.settlement_cancellations c
     WHERE c.group_id = p_group_id
   ),
@@ -99,26 +97,6 @@ BEGIN
           AND ((s.from_user_id = pair.a AND s.to_user_id = pair.b)
             OR (s.from_user_id = pair.b AND s.to_user_id = pair.a))
       ), 0) AS gsettle,
-      COALESCE((
-        SELECT SUM(CASE
-            WHEN t.from_user_id = pair.b THEN -t.signed_group_balance_delta
-            WHEN t.to_user_id = pair.b THEN t.signed_group_balance_delta
-            ELSE 0 END)
-        FROM public.settlement_scope_transfers t
-        WHERE t.group_id = p_group_id
-          AND t.currency = curr.currency
-          AND NOT t.is_reversal
-          AND ((t.from_user_id = pair.a AND t.to_user_id = pair.b)
-            OR (t.from_user_id = pair.b AND t.to_user_id = pair.a))
-          AND NOT EXISTS (
-            SELECT 1
-            FROM public.settlements converted
-            JOIN public.settlement_scope_transfers converted_transfer
-              ON converted_transfer.id = converted.backfilled_transfer_id
-            WHERE converted_transfer.operation_id = t.operation_id
-              AND NOT converted_transfer.is_reversal
-          )
-      ), 0) AS gtrans,
       COALESCE((
         SELECT SUM(CASE WHEN c.is_reversal THEN -1 ELSE 1 END
           * CASE WHEN o.actor_user_id = pair.a
@@ -179,11 +157,11 @@ BEGIN
       comp.a AS a,
       comp.b AS b,
       comp.currency AS currency,
-      ((comp.gexp + comp.gsettle + comp.gtrans) + comp.gcanc_net) AS group_net,
+      ((comp.gexp + comp.gsettle) + comp.gcanc_net) AS group_net,
       (comp.dexp + comp.dsettle + comp.dcanc_leg) AS direct_net,
-      ((comp.gexp + comp.gsettle + comp.gtrans) + comp.gcanc_net
+      ((comp.gexp + comp.gsettle) + comp.gcanc_net
         + comp.dexp + comp.dsettle + comp.dcanc_leg) AS net,
-      (ABS(comp.gexp) + ABS(comp.gsettle) + ABS(comp.gtrans) + ABS(comp.gcanc_net)
+      (ABS(comp.gexp) + ABS(comp.gsettle) + ABS(comp.gcanc_net)
         + ABS(comp.dexp) + ABS(comp.dsettle)) AS flow
     FROM components comp
   )

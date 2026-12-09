@@ -15,24 +15,15 @@ INSERT INTO public.group_members (id,group_id,user_id,role,joined_at) SELECT '50
 INSERT INTO public.settlement_operations (id,actor_user_id,friend_user_id,mode,currency,expected_balance,requested_payment_amount,payment_intent_id,status,created_at,reversed_at) SELECT op_friend,actor,friend,'all_balances','USD',-7,7,'60000000-0000-0000-0000-000000000001'::uuid,'reversed','2026-08-01 10:00Z','2026-09-02 10:00Z' FROM _metadata_fixture_ids;
 INSERT INTO public.settlement_operations (id,actor_user_id,friend_user_id,mode,currency,expected_balance,requested_payment_amount,payment_intent_id,status,created_at) SELECT op_group_cash,actor,friend,'all_balances','USD',8,99,'60000000-0000-0000-0000-000000000002'::uuid,'committed','2026-08-10 10:00Z' FROM _metadata_fixture_ids;
 INSERT INTO public.settlement_operations (id,actor_user_id,friend_user_id,group_id,mode,currency,expected_balance,requested_payment_amount,payment_intent_id,status,created_at) SELECT op_group_adjustment,actor,friend,group_id,'group','USD',0,0,'60000000-0000-0000-0000-000000000003'::uuid,'committed','2026-08-11 10:00Z' FROM _metadata_fixture_ids;
--- Source transfer rows precede their FK-linked converted settlements.
-SET LOCAL session_replication_role = replica;
-INSERT INTO public.settlement_scope_transfers (id,operation_id,group_id,from_user_id,to_user_id,currency,signed_group_balance_delta,created_at,is_reversal)
-SELECT '80000000-0000-0000-0000-000000000004'::uuid,op_group_cash,group_id,actor,friend,'USD',99,'2026-07-10 09:00Z'::timestamptz,false FROM _metadata_fixture_ids
-UNION ALL SELECT '80000000-0000-0000-0000-000000000005'::uuid,op_friend,group_id,actor,friend,'USD',99,'2026-07-01 08:00Z'::timestamptz,false FROM _metadata_fixture_ids;
-SET LOCAL session_replication_role = origin;
-INSERT INTO public.settlements (id,from_user_id,to_user_id,amount,currency,date,created_at,operation_id,backfilled_transfer_id)
-SELECT '70000000-0000-0000-0000-000000000001'::uuid,friend,actor,7,'USD','2026-08-01 09:00Z'::timestamptz,'2026-08-01 09:00Z'::timestamptz,op_friend,NULL::uuid FROM _metadata_fixture_ids
-UNION ALL SELECT '70000000-0000-0000-0000-000000000002'::uuid,actor,friend,7,'USD','2026-09-02 10:01Z'::timestamptz,'2026-09-02 10:01Z'::timestamptz,op_friend,NULL::uuid FROM _metadata_fixture_ids
-UNION ALL SELECT '70000000-0000-0000-0000-000000000005'::uuid,actor,friend,99,'USD','2026-07-01 08:00Z'::timestamptz,'2026-07-01 08:00Z'::timestamptz,op_friend,'80000000-0000-0000-0000-000000000005'::uuid FROM _metadata_fixture_ids;
-INSERT INTO public.settlements (id,group_id,from_user_id,to_user_id,amount,currency,date,created_at,operation_id,backfilled_transfer_id)
-SELECT '70000000-0000-0000-0000-000000000003'::uuid,group_id,friend,actor,8,'USD','2026-08-10 09:00Z'::timestamptz,'2026-08-10 09:00Z'::timestamptz,op_group_cash,NULL::uuid FROM _metadata_fixture_ids
-UNION ALL SELECT '70000000-0000-0000-0000-000000000004'::uuid,group_id,actor,friend,99,'USD','2026-07-10 09:00Z'::timestamptz,'2026-07-10 09:00Z'::timestamptz,op_group_cash,'80000000-0000-0000-0000-000000000004'::uuid FROM _metadata_fixture_ids;
--- These are read fixtures; bypass the accounting validation trigger while the
--- transaction is open so the RPC's visibility/shape contract is isolated.
-SET LOCAL session_replication_role = replica;
-INSERT INTO public.settlement_scope_transfers (id,operation_id,group_id,from_user_id,to_user_id,currency,signed_group_balance_delta,created_at,is_reversal) SELECT '80000000-0000-0000-0000-000000000001'::uuid,op_group_adjustment,group_id,friend,actor,'USD',-3,'2026-08-11 10:01Z'::timestamptz,false FROM _metadata_fixture_ids;
-SET LOCAL session_replication_role = origin;
+INSERT INTO public.settlements (id,from_user_id,to_user_id,amount,currency,date,created_at,operation_id)
+SELECT '70000000-0000-0000-0000-000000000001'::uuid,friend,actor,7,'USD','2026-08-01 09:00Z'::timestamptz,'2026-08-01 09:00Z'::timestamptz,op_friend FROM _metadata_fixture_ids
+UNION ALL SELECT '70000000-0000-0000-0000-000000000002'::uuid,actor,friend,7,'USD','2026-09-02 10:01Z'::timestamptz,'2026-09-02 10:01Z'::timestamptz,op_friend FROM _metadata_fixture_ids;
+INSERT INTO public.settlements (id,group_id,from_user_id,to_user_id,amount,currency,date,created_at,operation_id)
+SELECT '70000000-0000-0000-0000-000000000003'::uuid,group_id,friend,actor,8,'USD','2026-08-10 09:00Z'::timestamptz,'2026-08-10 09:00Z'::timestamptz,op_group_cash FROM _metadata_fixture_ids;
+-- A cancellation-only group operation: no cash row, so no local payment, and
+-- no local participants to report.
+INSERT INTO public.settlement_cancellations (operation_id,group_id,amount,signed_group_balance_delta,currency,note,created_at)
+SELECT op_group_adjustment,group_id,3,-3,'USD','Full friend settlement balance cancellation','2026-08-11 10:01Z'::timestamptz FROM _metadata_fixture_ids;
 GRANT SELECT ON _metadata_fixture_ids TO authenticated;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',json_build_object('sub',actor::text,'role','authenticated')::text,true) FROM _metadata_fixture_ids;
@@ -41,13 +32,13 @@ DO $$ DECLARE f _metadata_fixture_ids%ROWTYPE; r record; n integer; BEGIN
  SELECT count(*) INTO n FROM public.get_friend_settlement_operations(f.friend); IF n <> 3 THEN RAISE EXCEPTION 'expected 3 Friend operations, got %',n; END IF;
  SELECT * INTO STRICT r FROM public.get_friend_settlement_operations(f.friend) WHERE operation_id=f.op_friend;
  IF r.status IS DISTINCT FROM 'reversed' OR r.requested_payment_amount IS DISTINCT FROM 7 OR r.original_date IS DISTINCT FROM '2026-08-01 09:00Z'::timestamptz OR r.original_from_user_id IS DISTINCT FROM f.friend OR r.original_to_user_id IS DISTINCT FROM f.actor THEN RAISE EXCEPTION 'Friend metadata amount/direction/date failed'; END IF;
- SELECT count(*) INTO n FROM public.get_group_settlement_operations(f.group_id); IF n <> 3 THEN RAISE EXCEPTION 'expected 3 Group operations, got %',n; END IF;
- SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_cash; IF r.local_payment_amount IS DISTINCT FROM 8 OR r.local_payment_amount=99 OR r.local_date IS DISTINCT FROM '2026-08-10 09:00Z'::timestamptz OR r.local_from_user_id IS DISTINCT FROM f.friend OR r.local_to_user_id IS DISTINCT FROM f.actor THEN RAISE EXCEPTION 'Group local cash/privacy failed'; END IF;
- SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_adjustment; IF r.local_payment_amount IS DISTINCT FROM 0 OR r.local_from_user_id IS DISTINCT FROM f.friend OR r.local_to_user_id IS DISTINCT FROM f.actor THEN RAISE EXCEPTION 'Group adjustment participants failed'; END IF;
- SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_friend; IF r.local_payment_amount IS DISTINCT FROM 0 OR r.local_date IS DISTINCT FROM '2026-08-01 10:00Z'::timestamptz THEN RAISE EXCEPTION 'marked Friend cash leaked into Group metadata'; END IF;
+ SELECT count(*) INTO n FROM public.get_group_settlement_operations(f.group_id); IF n <> 2 THEN RAISE EXCEPTION 'expected 2 Group operations, got %',n; END IF;
+ SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_cash; IF r.local_payment_amount IS DISTINCT FROM 8 OR r.local_date IS DISTINCT FROM '2026-08-10 09:00Z'::timestamptz OR r.local_from_user_id IS DISTINCT FROM f.friend OR r.local_to_user_id IS DISTINCT FROM f.actor THEN RAISE EXCEPTION 'Group local cash/privacy failed'; END IF;
+ SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_adjustment; IF r.local_payment_amount IS DISTINCT FROM 0 OR r.local_from_user_id IS NOT NULL OR r.local_to_user_id IS NOT NULL OR jsonb_array_length(r.cancellations) <> 1 THEN RAISE EXCEPTION 'Group cancellation-only operation failed'; END IF;
+ IF EXISTS (SELECT 1 FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_friend) THEN RAISE EXCEPTION 'direct-only Friend operation leaked into Group metadata'; END IF;
 END $$;
 SELECT set_config('request.jwt.claims',json_build_object('sub',observer::text,'role','authenticated')::text,true) FROM _metadata_fixture_ids;
-DO $$ DECLARE f _metadata_fixture_ids%ROWTYPE; r record; BEGIN SELECT * INTO f FROM _metadata_fixture_ids; IF EXISTS (SELECT 1 FROM public.get_friend_settlement_operations(f.friend)) THEN RAISE EXCEPTION 'group observer received Friend metadata'; END IF; SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_cash; IF r.local_payment_amount IS DISTINCT FROM 8 OR r.local_payment_amount=99 THEN RAISE EXCEPTION 'group observer privacy failed'; END IF; END $$;
+DO $$ DECLARE f _metadata_fixture_ids%ROWTYPE; r record; BEGIN SELECT * INTO f FROM _metadata_fixture_ids; IF EXISTS (SELECT 1 FROM public.get_friend_settlement_operations(f.friend)) THEN RAISE EXCEPTION 'group observer received Friend metadata'; END IF; SELECT * INTO STRICT r FROM public.get_group_settlement_operations(f.group_id) WHERE operation_id=f.op_group_cash; IF r.local_payment_amount IS DISTINCT FROM 8 THEN RAISE EXCEPTION 'group observer privacy failed'; END IF; END $$;
 SELECT set_config('request.jwt.claims',json_build_object('sub',outsider::text,'role','authenticated')::text,true) FROM _metadata_fixture_ids;
 DO $$ DECLARE f _metadata_fixture_ids%ROWTYPE; BEGIN SELECT * INTO f FROM _metadata_fixture_ids; IF EXISTS (SELECT 1 FROM public.get_friend_settlement_operations(f.friend)) OR EXISTS (SELECT 1 FROM public.get_group_settlement_operations(f.group_id)) THEN RAISE EXCEPTION 'nonparticipant received metadata'; END IF; END $$;
 ROLLBACK;

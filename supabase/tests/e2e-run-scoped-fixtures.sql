@@ -306,15 +306,6 @@ BEGIN
     )
     AND NOT EXISTS (
       SELECT 1
-      FROM public.settlement_scope_transfers transfer
-      JOIN public.settlement_operations operation ON operation.id = transfer.operation_id
-      WHERE (operation.actor_user_id = v_actor_id
-             AND operation.friend_user_id = candidate.candidate_id)
-         OR (operation.actor_user_id = candidate.candidate_id
-             AND operation.friend_user_id = v_actor_id)
-    )
-    AND NOT EXISTS (
-      SELECT 1
       FROM public.settlement_cancellations cancellation
       JOIN public.settlement_operations operation ON operation.id = cancellation.operation_id
       WHERE (operation.actor_user_id = v_actor_id
@@ -687,7 +678,7 @@ BEGIN
   -- Dedicated cancellation surface: the server owns the allocation plan.
   -- The direct scope is zero here, so the full 12.00 payment allocates
   -- in-group (friend pays actor) with no residual and therefore no
-  -- cancellation legs; p_transfers stays frozen-empty. Reversal restores
+  -- cancellation legs. Reversal restores
   -- the 12.00 group balance.
   v_receipt := public.commit_settlement_operation(
     v_payment_intent_id,
@@ -802,12 +793,6 @@ BEGIN
         operation.group_id = run.group_id
         OR EXISTS (
           SELECT 1
-          FROM public.settlement_scope_transfers transfer
-          WHERE transfer.operation_id = operation.id
-            AND transfer.group_id = run.group_id
-        )
-        OR EXISTS (
-          SELECT 1
           FROM public.settlement_cancellations cancellation
           WHERE cancellation.operation_id = operation.id
             AND cancellation.group_id = run.group_id
@@ -876,6 +861,9 @@ BEGIN
 
     DELETE FROM public.settlement_operation_reversals
     WHERE operation_id = ANY(v_operation_ids);
+    -- Retired scope transfers: none can be created any more, but a Development
+    -- database may still hold fixture-era rows whose RESTRICT foreign keys
+    -- would block deleting the operation. Remove in Step 2 with the table.
     DELETE FROM public.settlement_scope_transfers
     WHERE operation_id = ANY(v_operation_ids);
     DELETE FROM public.settlement_cancellations
@@ -1288,15 +1276,6 @@ BEGIN
     )
     AND NOT EXISTS (
       SELECT 1
-      FROM public.settlement_scope_transfers transfer
-      JOIN public.settlement_operations operation ON operation.id = transfer.operation_id
-      WHERE (operation.actor_user_id = v_actor_id
-             AND operation.friend_user_id = candidate.candidate_id)
-         OR (operation.actor_user_id = candidate.candidate_id
-             AND operation.friend_user_id = v_actor_id)
-    )
-    AND NOT EXISTS (
-      SELECT 1
       FROM public.settlement_cancellations cancellation
       JOIN public.settlement_operations operation ON operation.id = cancellation.operation_id
       WHERE (operation.actor_user_id = v_actor_id
@@ -1669,7 +1648,7 @@ BEGIN
   -- Dedicated cancellation surface: the server owns the allocation plan.
   -- The direct scope is zero here, so the full 12.00 payment allocates
   -- in-group (friend pays actor) with no residual and therefore no
-  -- cancellation legs; p_transfers stays frozen-empty. Reversal restores
+  -- cancellation legs. Reversal restores
   -- the 12.00 group balance.
   v_receipt := public.commit_settlement_operation(
     v_payment_intent_id,
@@ -1784,12 +1763,6 @@ BEGIN
         operation.group_id = run.group_id
         OR EXISTS (
           SELECT 1
-          FROM public.settlement_scope_transfers transfer
-          WHERE transfer.operation_id = operation.id
-            AND transfer.group_id = run.group_id
-        )
-        OR EXISTS (
-          SELECT 1
           FROM public.settlement_cancellations cancellation
           WHERE cancellation.operation_id = operation.id
             AND cancellation.group_id = run.group_id
@@ -1858,6 +1831,9 @@ BEGIN
 
     DELETE FROM public.settlement_operation_reversals
     WHERE operation_id = ANY(v_operation_ids);
+    -- Retired scope transfers: none can be created any more, but a Development
+    -- database may still hold fixture-era rows whose RESTRICT foreign keys
+    -- would block deleting the operation. Remove in Step 2 with the table.
     DELETE FROM public.settlement_scope_transfers
     WHERE operation_id = ANY(v_operation_ids);
     DELETE FROM public.settlement_cancellations
@@ -2019,17 +1995,11 @@ BEGIN
 
   -- Capture every operation linked to the selected Groups before deleting any
   -- child rows. All-balance operations may have a NULL group_id, so include
-  -- links through transfers and settlements as well.
+  -- links through cancellations and settlements as well.
   SELECT coalesce(array_agg(DISTINCT operation.id), '{}')
     INTO v_operation_ids
   FROM public.settlement_operations operation
   WHERE operation.group_id = ANY(v_group_ids)
-     OR EXISTS (
-       SELECT 1
-       FROM public.settlement_scope_transfers transfer
-       WHERE transfer.operation_id = operation.id
-         AND transfer.group_id = ANY(v_group_ids)
-     )
      OR EXISTS (
        SELECT 1
        FROM public.settlement_cancellations cancellation
@@ -2054,6 +2024,10 @@ BEGIN
     DELETE FROM public.settlement_operation_reversals
      WHERE operation_id = ANY(v_operation_ids);
 
+    -- Retired scope transfers: none can be created any more, but a
+    -- Development database may still hold fixture-era rows whose RESTRICT
+    -- foreign keys would block deleting the operation. Remove in Step 2 with
+    -- the table.
     DELETE FROM public.settlement_scope_transfers
      WHERE operation_id = ANY(v_operation_ids);
 
@@ -2097,7 +2071,7 @@ REVOKE EXECUTE ON FUNCTION public.purge_e2e_groups(text) FROM PUBLIC, anon, serv
 GRANT EXECUTE ON FUNCTION public.purge_e2e_groups(text) TO authenticated;
 -- END inlined supabase/fixtures/e2e-purge-groups.sql
 
-SELECT plan(90);
+SELECT plan(88);
 
 CREATE TEMP TABLE fixture_test_users (
   auth_id uuid PRIMARY KEY,
@@ -2433,13 +2407,6 @@ SELECT is(
   'settlement-reversal scenario prepares one in-group settlement allocation'
 );
 SELECT is(
-  (SELECT count(*)::integer FROM public.settlement_scope_transfers transfer
-   JOIN public.e2e_fixture_runs run ON run.settlement_operation_id = transfer.operation_id
-   WHERE run.run_id = 'run-f' AND NOT transfer.is_reversal),
-  0,
-  'settlement-reversal scenario writes no transfer legs on the dedicated surface'
-);
-SELECT is(
   (SELECT count(*)::integer FROM public.settlement_cancellations cancellation
    JOIN public.e2e_fixture_runs run ON run.settlement_operation_id = cancellation.operation_id
    WHERE run.run_id = 'run-f' AND NOT cancellation.is_reversal),
@@ -2470,21 +2437,6 @@ BEGIN
     12.00, 12.00, gen_random_uuid(), 'committed'
   )
   RETURNING id INTO v_operation_id;
-
-  -- Legacy shape with a signed-convention transfer leg: the row-level
-  -- validator reads the committer's group balance (+12.00 actor view, no
-  -- operation cash yet), so from friend the delta is +12.00
-  -- (participant-relative orientation). The transfer is inserted before the
-  -- settlement below: settlement-first would zero the helper balance and
-  -- leave no nonzero delta valid (SETTLEMENT_TRANSFER_BALANCE_MISMATCH).
-  INSERT INTO public.settlement_scope_transfers (
-    operation_id, group_id, from_user_id, to_user_id, currency,
-    signed_group_balance_delta, note, is_reversal
-  )
-  VALUES (
-    v_operation_id, v_group_id, v_friend_id, v_actor_id, 'USD',
-    12.00, 'UI-style fixture scope transfer', false
-  );
 
   INSERT INTO public.settlements (
     group_id, from_user_id, to_user_id, amount, currency, date, notes, operation_id
@@ -2560,7 +2512,7 @@ DECLARE
   v_operation_id uuid;
 BEGIN
   -- Model a cancellation-only full settlement: the operation carries no
-  -- group link and has no transfer or settlement legs, so run-scoped
+  -- group link and has no settlement legs, so run-scoped
   -- cleanup can only discover it through its cancellation row.
   INSERT INTO public.settlement_operations (
     actor_user_id, friend_user_id, group_id, mode, currency,
@@ -2660,12 +2612,6 @@ SELECT is(
    WHERE id = ((SELECT payload->>'uiOperationId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
   0,
   'cleanup removes a UI-style operation tied to the fixture group'
-);
-SELECT is(
-  (SELECT count(*)::integer FROM public.settlement_scope_transfers
-   WHERE operation_id = ((SELECT payload->>'uiOperationId' FROM fixture_results WHERE key = 'run-a-first'))::uuid),
-  0,
-  'cleanup removes UI-style scope transfers before deleting the group'
 );
 SELECT is(
   (SELECT count(*)::integer FROM public.settlement_cancellations

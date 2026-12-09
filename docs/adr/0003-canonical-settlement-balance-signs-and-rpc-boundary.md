@@ -258,3 +258,24 @@ The participant-based durable sign convention remains authoritative for
 existing records and any reused representation. Partial payments preserve
 opposing balances, naturally zero totals create no operation, and the
 reverse command remains available for whole-settlement Delete.
+
+## Amendment — 2026-12-09: scope transfers removed
+
+Decision by the product owner, following ADR-0004. Scope transfers
+(`settlement_scope_transfers`) are retired: production holds no transfer rows
+and no settlement with a `backfilled_transfer_id`, and no client or database
+path creates one. Everything above about transfer signs, transfer orientation,
+and transfer-aware readers now describes history only. The participant-based
+sign convention still governs `settlement_cancellations`.
+
+Step 1 (`20261209140000_remove_scope_transfers.sql`) removes the transfer terms
+and converted-transfer exclusions from every balance, settlement, and reversal
+function, drops the transfer validation trigger, and makes the table read-only.
+It keeps a compatibility layer for app versions up to v1.0.31: stub
+`get_friend_scope_transfers` / `get_group_scope_transfers` that return no rows,
+the `p_transfers` parameter on `commit_settlement_operation` (non-empty still
+raises `SETTLEMENT_TRANSFERS_FROZEN`), `commit_zero_net_settlement_operation`
+reduced to the same error, and the table's Realtime publication membership.
+
+Step 2 (a later release, after older app versions age out) drops that layer,
+the table, and `settlements.backfilled_transfer_id`.

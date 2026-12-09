@@ -98,6 +98,7 @@ private schema.
   payment.
 * Good: Payment rows and scope-transfer rows provide an auditable history.
 * Good: Existing settlement rows remain readable as legacy actual payments.
+  *(Converted to operations on 2026-12-09; see the amendment in ADR-0004.)*
 * Bad: Balance projections, activities, and settlement RPCs must understand a
   second financial event type in addition to payments.
 * Bad: Group activity must explain scope transfers to all affected members.
@@ -169,6 +170,8 @@ The first implementation will use these conceptual records:
   timestamp. The direct-ledger delta is the exact opposite.
 * `settlements.operation_id`: optional link from an actual payment to its
   operation. Existing rows without this link remain valid legacy payments.
+  *(Every such row became its own operation on 2026-12-09; see the
+  amendment in ADR-0004.)*
 
 An all-balances operation may create zero or more scope transfers and zero or
 one actual payment. A zero-net operation creates transfers but no payment.

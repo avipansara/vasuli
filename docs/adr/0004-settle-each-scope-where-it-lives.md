@@ -225,3 +225,43 @@ ownership. [ADR-0003](0003-canonical-settlement-balance-signs-and-rpc-boundary.m
 continues to govern canonical signs and command boundaries. Revisit this
 ADR for zero-payment clearing, other currencies, or other-member debt
 simplification.
+
+## Amendment — 2026-12-09: legacy payments become operations
+
+Decision by the product owner. Payments recorded before settlement operations
+existed (`settlements.operation_id IS NULL`; 39 rows in production, 20 direct
+and 19 group-scoped, all one currency) are converted by
+`20261209130000_convert_legacy_payments_to_operations.sql` into one settlement
+operation each. Every payment now shares one read and Delete path, and older
+payments are deletable through `reverse_settlement_operation`. The client no
+longer carries operation-less payment branches.
+
+- The conversion changes no balance, adds no settlement, transfer, or
+  cancellation rows, and queues no notifications or activity.
+- Each operation keeps the payment's `created_at`, payer as actor, and amount.
+  Direct payments are `all_balances` operations and group payments are `group`
+  operations; user-facing copy never reads `mode`, so a partial direct payment
+  is shown as a payment, not as settling all balances.
+- `expected_balance` is a reconstruction (today's expenses plus only the
+  pair's earlier payments), because the 2026 pre-payment balance was never
+  stored. Delete's stale-balance guard therefore works newest payment first,
+  like native operations.
+- Payments are no longer a legacy case in this ADR's "legacy/backfilled
+  projections" criteria; backfilled scope-transfer cash remains separate.
+
+## Amendment — 2026-12-09: scope transfers removed
+
+Decision by the product owner. The transfer machinery this ADR replaced is now
+gone from the database logic: `20261209140000_remove_scope_transfers.sql`
+(Step 1) removes transfer terms, converted-transfer exclusions, transfer
+validation, and transfer reversal mirroring from the balance, settlement, and
+read functions, and makes `settlement_scope_transfers` read-only. Balance
+cancellations are the only non-cash effect. A compatibility layer remains for
+app versions up to v1.0.31 (empty `get_*_scope_transfers` stubs, an ignored
+empty `p_transfers` argument, the frozen-error behavior for non-empty
+transfers, and the table in the Realtime publication).
+
+Step 2 (a later release) drops the compatibility layer, the table, and
+`settlements.backfilled_transfer_id`. "Backfilled scope-transfer cash remains
+separate" in the legacy-payments amendment above no longer applies: no such
+rows exist.

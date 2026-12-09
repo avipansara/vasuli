@@ -288,15 +288,6 @@ BEGIN
     )
     AND NOT EXISTS (
       SELECT 1
-      FROM public.settlement_scope_transfers transfer
-      JOIN public.settlement_operations operation ON operation.id = transfer.operation_id
-      WHERE (operation.actor_user_id = v_actor_id
-             AND operation.friend_user_id = candidate.candidate_id)
-         OR (operation.actor_user_id = candidate.candidate_id
-             AND operation.friend_user_id = v_actor_id)
-    )
-    AND NOT EXISTS (
-      SELECT 1
       FROM public.settlement_cancellations cancellation
       JOIN public.settlement_operations operation ON operation.id = cancellation.operation_id
       WHERE (operation.actor_user_id = v_actor_id
@@ -669,7 +660,7 @@ BEGIN
   -- Dedicated cancellation surface: the server owns the allocation plan.
   -- The direct scope is zero here, so the full 12.00 payment allocates
   -- in-group (friend pays actor) with no residual and therefore no
-  -- cancellation legs; p_transfers stays frozen-empty. Reversal restores
+  -- cancellation legs. Reversal restores
   -- the 12.00 group balance.
   v_receipt := public.commit_settlement_operation(
     v_payment_intent_id,
@@ -784,12 +775,6 @@ BEGIN
         operation.group_id = run.group_id
         OR EXISTS (
           SELECT 1
-          FROM public.settlement_scope_transfers transfer
-          WHERE transfer.operation_id = operation.id
-            AND transfer.group_id = run.group_id
-        )
-        OR EXISTS (
-          SELECT 1
           FROM public.settlement_cancellations cancellation
           WHERE cancellation.operation_id = operation.id
             AND cancellation.group_id = run.group_id
@@ -858,6 +843,9 @@ BEGIN
 
     DELETE FROM public.settlement_operation_reversals
     WHERE operation_id = ANY(v_operation_ids);
+    -- Retired scope transfers: none can be created any more, but a Development
+    -- database may still hold fixture-era rows whose RESTRICT foreign keys
+    -- would block deleting the operation. Remove in Step 2 with the table.
     DELETE FROM public.settlement_scope_transfers
     WHERE operation_id = ANY(v_operation_ids);
     DELETE FROM public.settlement_cancellations
