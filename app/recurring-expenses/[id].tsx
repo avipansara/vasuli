@@ -74,7 +74,7 @@ export default function RecurringExpenseDetailScreen() {
   );
 
   const usersQuery = useQuery({
-    queryKey: ['users', 'by-ids', participantIds.join(',')],
+    queryKey: queryKeys.users.byIds(participantIds),
     enabled: participantIds.length > 0,
     queryFn: () => userService.getByIds(participantIds),
   });

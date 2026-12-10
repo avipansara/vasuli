@@ -171,17 +171,11 @@ export default function ExpenseDetailScreen() {
                 groupId: expense?.groupId,
                 currency: expense?.currency,
               });
-              const otherParticipantIds = splits
-                .filter(split => split.amount > 0)
-                .map(split => split.userId)
-                .filter(userId => userId !== currentUserId);
               await Promise.allSettled(
                 getExpenseDeletionInvalidationKeys(currentUserId, {
                   expenseId: id,
                   recurringRuleId: expense?.recurringRuleId,
                   groupId: group?.id,
-                  paidBy: expense?.paidBy,
-                  participantIds: otherParticipantIds,
                 }).map(queryKey => Promise.resolve().then(() => queryClient.invalidateQueries({ queryKey }))),
               );
               router.back();

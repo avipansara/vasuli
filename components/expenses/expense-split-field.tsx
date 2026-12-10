@@ -25,12 +25,17 @@ interface Props {
   currency: string;
   description: string;
   canEditPayer?: boolean;
+  /** Lets people be added or removed from `people`; defaults to `group`. */
+  participantPicker?: boolean;
+  /** People who must stay in the split, such as a recurring rule's owner. */
+  lockedParticipantIds?: string[];
   savedSplits?: CalculatedSplit[];
   previous?: { payerId: string; splits: CalculatedSplit[] };
 }
 
 export function ExpenseSplitField(props: Props) {
   const { value, people, group, currentUserId, amount, currency, canEditPayer = true, savedSplits, previous } = props;
+  const participantPicker = props.participantPicker ?? group;
   const { colors, settle } = useThemeColors();
   const [editing, setEditing] = useState(false);
   const sheet = useExpenseSplitSheet();
@@ -83,7 +88,7 @@ export function ExpenseSplitField(props: Props) {
               : `${value.participantIds.length} ${value.participantIds.length === 1 ? 'person' : 'people'}`}
             {amount > 0 && value.method === SplitMethod.EQUAL && sameShare ? ` · ${money(shares[0])} each` : ''}
           </ThemedText>
-          {group && value.participantIds.length < people.length && (
+          {participantPicker && value.participantIds.length < people.length && (
             <ThemedText style={{ color: colors.textSecondary }} numberOfLines={2}>
               {value.participantIds.map(name).join(', ')}
             </ThemedText>
@@ -138,7 +143,7 @@ function getOutcome(payerId: string, splits: CalculatedSplit[], currentUserId: s
 
 function ExpenseSplitEditor({
   value, onApply, people, group, currentUserId, amount, currency, description,
-  canEditPayer = true, onClose, nativeSheet = false,
+  canEditPayer = true, participantPicker = group, lockedParticipantIds = [], onClose, nativeSheet = false,
 }: Props & { onClose: () => void; nativeSheet?: boolean }) {
   const { colors, settle } = useThemeColors();
   const friend = group ? undefined : people.find(person => person.id !== currentUserId);
@@ -180,6 +185,7 @@ function ExpenseSplitEditor({
   };
 
   const allMembersSelected = memberSelection?.length === people.length;
+  const lockedSelection = people.filter(person => lockedParticipantIds.includes(person.id)).map(person => person.id);
   const memberPicker = memberSelection && (
     <>
       <View style={[styles.listRow, insetGroup]}>
@@ -202,7 +208,7 @@ function ExpenseSplitEditor({
           {memberSelection.length} of {people.length} selected
         </ThemedText>
         <TouchableOpacity accessibilityRole="button" style={styles.memberPickerAction}
-          onPress={() => setMemberSelection(allMembersSelected ? [] : people.map(person => person.id))}>
+          onPress={() => setMemberSelection(allMembersSelected ? lockedSelection : people.map(person => person.id))}>
           <ThemedText type="defaultSemiBold" style={{ color: colors.tint }}>
             {allMembersSelected ? 'Clear all' : 'Select all'}
           </ThemedText>
@@ -212,10 +218,12 @@ function ExpenseSplitEditor({
         <View style={insetGroup}>
           {visibleMembers.map((person, index) => {
             const checked = memberSelection.includes(person.id);
+            const locked = lockedParticipantIds.includes(person.id);
             return (
               <TouchableOpacity key={person.id} testID="expense-split-member-option"
-                style={[styles.listRow, index > 0 && listDivider]}
-                accessibilityRole="checkbox" accessibilityLabel={person.name} accessibilityState={{ checked }}
+                style={[styles.listRow, index > 0 && listDivider]} disabled={locked}
+                accessibilityRole="checkbox" accessibilityLabel={person.name}
+                accessibilityState={{ checked, disabled: locked }}
                 onPress={() => setMemberSelection(current => current && (
                   current.includes(person.id) ? current.filter(id => id !== person.id)
                     : people.filter(item => item.id === person.id || current.includes(item.id)).map(item => item.id)
@@ -224,6 +232,7 @@ function ExpenseSplitEditor({
                   {checked && <IconSymbol name="checkmark" size={14} color={colors.tint} />}
                 </View>
                 <ThemedText style={styles.rowCopy}>{person.name}</ThemedText>
+                {locked && <ThemedText style={{ color: colors.textSecondary }}>Always included</ThemedText>}
               </TouchableOpacity>
             );
           })}
@@ -305,7 +314,7 @@ function ExpenseSplitEditor({
             );
           })}
         </View>}
-        {group && (
+        {participantPicker && (
           <TouchableOpacity testID="expense-split-members-button" accessibilityRole="button"
             style={[styles.listRow, insetGroup]} onPress={() => {
               setMemberSearch('');
