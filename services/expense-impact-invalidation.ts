@@ -33,7 +33,9 @@ export function getExpenseImpactKeys(
 ): QueryKey[] {
   const groups = [...new Set(groupIds.filter((groupId): groupId is string => !!groupId))];
   return uniqueQueryKeys([
-    ...(expenseId ? [queryKeys.expenses.detail(expenseId)] : []),
+    ...(expenseId
+      ? [queryKeys.expenses.detail(expenseId), queryKeys.expenses.editForm(currentUserId, expenseId)]
+      : []),
     ...(recurringRuleId
       ? [
         queryKeys.recurringExpenses.detail(currentUserId, recurringRuleId),

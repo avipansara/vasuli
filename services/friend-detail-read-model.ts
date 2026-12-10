@@ -3,6 +3,7 @@ import { ActivityType, type User } from '@/types/database';
 import type { FriendActivityItem, FriendDetailData } from './friend-detail-service';
 import type { FriendDetailReadResult } from './friend-detail-module';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
+import { devLog } from '@/lib/dev-log';
 
 type FriendDetailRpcClient = {
   rpc: (functionName: string, args: Record<string, string>) => Promise<{
@@ -273,8 +274,8 @@ export function createFriendDetailReadModel(rpcClient: FriendDetailRpcClient = d
       const groupSettlements = row.groupSettlements ?? [];
       const activities = row.activities.filter(activity => !activity.groupId);
 
-      if (process.env.NODE_ENV === 'development') {
-        console.info('[FriendDetail] read model loaded', {
+      if (__DEV__) {
+        devLog('[FriendDetail] read model loaded', {
           durationMs: Date.now() - startedAt,
           expenseCount: expenses.length,
           activityCount: activities.length,

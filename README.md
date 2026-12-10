@@ -3,9 +3,8 @@
 Vasuli is a shared tab for friends: record shared expenses, see who owes whom,
 and settle balances without turning a friendly exchange into accounting work.
 It is an [Expo Router](https://docs.expo.dev/router/introduction) app for iOS
-and Android backed by Supabase (Auth, Postgres, and Edge Functions). See
-[`PRODUCT.md`](./PRODUCT.md) for product context, [`CONTEXT.md`](./CONTEXT.md)
-for domain terms, and [`DESIGN.md`](./DESIGN.md) for the visual language.
+and Android backed by Supabase (Auth, Postgres, and Edge Functions).
+Architecture decisions live in [`docs/adr/`](./docs/adr/README.md).
 
 ## Get started
 

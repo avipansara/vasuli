@@ -91,6 +91,7 @@ export const notificationService = {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'default',
+        // eslint-disable-next-line import/namespace -- re-exported enum the import plugin cannot follow; tsc checks it
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#2DD4BF',

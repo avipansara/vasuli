@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 import type { Group, GroupMember, GroupWithMembers } from '@/types/database';
 import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import { mapGroupMemberRow, mapGroupRow } from './database-row-mappers';
+import { devLog } from '@/lib/dev-log';
 
 type GroupHomeRow = {
   id: string;
@@ -47,7 +48,7 @@ export const groupService = {
 
     if (error) throw error;
     if (__DEV__) {
-      console.log('[GroupsHome] loaded summaries', {
+      devLog('[GroupsHome] loaded summaries', {
         project: (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').replace(/^https:\/\//, '').replace(/\.supabase\.co\/?$/, ''),
         count: data?.length ?? 0,
         balances: ((data ?? []) as GroupHomeRow[]).map(row => ({ groupId: row.id, balance: row.your_balance })),

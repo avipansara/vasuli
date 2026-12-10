@@ -5,6 +5,7 @@ describe('expense deletion cache invalidation', () => {
   it('invalidates all direct-expense surfaces, covering each Friend detail through its scope', () => {
     expect(getExpenseDeletionInvalidationKeys('current-user', { expenseId: 'expense-1' })).toEqual([
       ['expenses', 'detail', 'expense-1'],
+      ['expenses', 'edit-form', 'current-user', 'expense-1'],
       ['expenses', 'list', 'current-user'],
       ['activity', 'list', 'current-user'],
       ['friends', 'home', 'current-user'],
@@ -20,6 +21,7 @@ describe('expense deletion cache invalidation', () => {
       groupId: 'group-1',
     })).toEqual([
       ['expenses', 'detail', 'expense-1'],
+      ['expenses', 'edit-form', 'current-user', 'expense-1'],
       ['expenses', 'list', 'current-user'],
       ['activity', 'list', 'current-user'],
       ['friends', 'home', 'current-user'],
