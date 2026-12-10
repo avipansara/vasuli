@@ -68,40 +68,10 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).toContain('operation.group_id = run.group_id');
     // Scope transfers are retired: discovery no longer matches them.
     expect(fixtureSql).not.toContain('transfer.group_id = run.group_id');
-    expect(fixtureSql).toContain('v_legacy_settlement_ids uuid[]');
-    expect(fixtureSql).toContain('v_legacy_activity_ids uuid[]');
-    expect(fixtureSql).toContain("activity.type = 'settlement_created'");
-    expect(fixtureSql).toContain('settlement.id = activity.target_id');
-  });
-
-  it('removes only legacy UI settlements linked by the selected fixture activity', () => {
-    const purgeStart = fixtureSql.indexOf('CREATE OR REPLACE FUNCTION public.purge_e2e_fixture_run');
-    const purgeEnd = fixtureSql.indexOf('CREATE OR REPLACE FUNCTION public.purge_e2e_stale_fixture_runs');
-    const purgeSql = fixtureSql.slice(purgeStart, purgeEnd);
-
-    expect(purgeSql).toContain('activity.group_id = run.group_id');
-    expect(purgeSql).toContain('JOIN public.groups fixture_group');
-    expect(purgeSql).toContain('activity.group_name = fixture_group.name');
-    expect(purgeSql).toContain("activity.type = 'settlement_created'");
-    expect(purgeSql).toContain('settlement.id = activity.target_id');
-    expect(purgeSql).toContain('settlement.group_id = run.group_id');
-    expect(purgeSql).toContain('settlement.group_id IS NULL');
-    expect(purgeSql).toContain('settlement.operation_id IS NULL');
-    expect(purgeSql).toContain('settlement.commitment_id IS NULL');
-    expect(purgeSql).toContain('settlement.from_user_id = run.actor_user_id');
-    expect(purgeSql).toContain('settlement.to_user_id = run.friend_user_id');
-    expect(purgeSql).toContain('settlement.from_user_id = run.friend_user_id');
-    expect(purgeSql).toContain('settlement.to_user_id = run.actor_user_id');
-    expect(purgeSql).toContain('DELETE FROM public.activities');
-    expect(purgeSql).toContain('WHERE id = ANY(v_legacy_activity_ids)');
-    expect(purgeSql).toContain('WHERE id = ANY(v_legacy_settlement_ids)');
-
-    const activityDeleteIndex = purgeSql.indexOf('DELETE FROM public.activities');
-    const settlementDeleteIndex = purgeSql.indexOf('DELETE FROM public.settlements');
-    const groupDeleteIndex = purgeSql.indexOf('DELETE FROM public.groups');
-    expect(activityDeleteIndex).toBeGreaterThan(-1);
-    expect(activityDeleteIndex).toBeLessThan(settlementDeleteIndex);
-    expect(settlementDeleteIndex).toBeLessThan(groupDeleteIndex);
+    // Every payment is a settlement operation now, so cleanup no longer
+    // hunts for operation-less settlements through their activity rows.
+    expect(fixtureSql).not.toContain('v_legacy_settlement_ids');
+    expect(fixtureSql).not.toContain('settlement.operation_id IS NULL');
   });
 
   it('limits cleanup to the selected actor and run, with an explicit stale-run age guard', () => {
@@ -319,11 +289,6 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(cancellationIndex).toBeLessThan(settlementsIndex);
     expect(settlementsIndex).toBeLessThan(operationsIndex);
     expect(operationsIndex).toBeLessThan(groupsIndex);
-
-    // The legacy settlement path still only matches rows without operation
-    // links, and cancellations always carry one, so they can never leak there.
-    expect(fixtureSql).toContain('settlement.operation_id IS NULL');
-    expect(fixtureSql).toContain('settlement.commitment_id IS NULL');
   });
 
   it('keeps the self-contained pgTAP regression test in sync with the fixture sources', () => {

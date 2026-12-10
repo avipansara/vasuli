@@ -46,7 +46,7 @@ test('friend settlement commits the seeded combined amount', async ({ app, scree
     await screen.getByTestId('friend-settlement-confirm-button').tap();
     await expect(screen.getByTestId('friend-settlement-success')).toBeVisible({ timeout: 20_000 });
     await screen.getByTestId('friend-settlement-done-button').tap();
-    await expect(screen.getByLabel('Activity filter')).toBeVisible();
+    await expect(screen.getByRole('button', 'Updates')).toBeVisible();
   } finally {
     await fixtures.purgeFixtureRun({ testKey });
   }

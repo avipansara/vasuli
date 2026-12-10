@@ -1,6 +1,6 @@
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
-import { groupCard, openSignedInApp, openTab, replaceText } from './helpers';
+import { fixtures, groupCard, openSignedInApp, openTab, replaceText } from './helpers';
 
 test('a group can be created, renamed from the list, and deleted from its detail screen', async ({ app, screen, device }) => {
   const runId = process.env.E2E_RUN_ID;
@@ -43,4 +43,33 @@ test('a group can be created, renamed from the list, and deleted from its detail
   await expect(screen.getByText('Delete Group')).toBeVisible();
   await screen.getByRole('button', /^delete$/i).tap();
   await expect(screen.getByLabel(`Restore ${renamed}`)).toBeVisible({ timeout: 15_000 });
+});
+
+test('a group with an outstanding balance cannot be deleted', async ({ app, screen, device }) => {
+  const testKey = 'tester-army-group-delete-blocked';
+  const fixture = await fixtures.seedOutstandingGroup({ testKey });
+  try {
+    await openSignedInApp(app, screen, device);
+    await openTab(screen, 'Groups');
+    await groupCard(screen, fixture.groupName!).tap();
+    await expect(screen.getByLabel(new RegExp(fixture.friendName!)).first()).toBeVisible();
+
+    // Delete waits for the server pair totals; until they load it shows a
+    // "Checking Balances" alert instead, so retry until the real answer.
+    const deleteButton = screen.getByTestId('delete-group-button');
+    await expect.poll(async () => {
+      await deleteButton.tap();
+      if (await screen.getByText('Settle Group First').isVisible()) return 'blocked';
+      if (await screen.getByText('Delete Group').isVisible()) return 'confirm';
+      const ok = screen.getByRole('button', 'OK');
+      if (await ok.isVisible()) await ok.tap();
+      return 'loading';
+    }, { timeout: 20_000 }).toBe('blocked');
+
+    await screen.getByRole('button', 'OK').tap();
+    await expect(deleteButton).toBeVisible();
+    await expect(screen.getByText(fixture.groupName!).first()).toBeVisible();
+  } finally {
+    await fixtures.purgeFixtureRun({ testKey });
+  }
 });

@@ -30,7 +30,8 @@ test('a seeded group member can add and edit a group expense', async ({ app, scr
     await screen.getByRole('checkbox', 'You').tap();
     await screen.getByRole('button', 'Done').tap();
     await screen.getByText('Apply split').tap();
-    await expect(screen.getByText('1 person · $12.00 each')).toBeVisible();
+    // The split summary is part of the split button's accessibility label.
+    await expect(screen.getByLabel(/1 person · \$12\.00 each/)).toBeVisible();
     await screen.getByTestId('add-expense-submit-button').tap();
 
     const expenseRow = screen.getByLabel(`View details for ${description}`);
@@ -43,10 +44,12 @@ test('a seeded group member can add and edit a group expense', async ({ app, scr
     await expect(screen.getByTestId('edit-expense-amount-input')).toBeVisible();
     await replaceText(screen.getByTestId('edit-expense-amount-input'), 5, '24.50');
     await device.dismissKeyboard();
-    await expect(screen.getByText('1 person · $24.50 each')).toBeVisible();
+    // The split summary is part of the split button's accessibility label.
+    await expect(screen.getByLabel(/1 person · \$24\.50 each/)).toBeVisible();
     await expect(screen.getByText(/Previously: .* owes you \$12\.00/)).toBeVisible();
     await screen.getByTestId('edit-expense-save-button').tap();
-    await expect(screen.getByText('$24.50')).toBeVisible({ timeout: 20_000 });
+    // The new amount appears in the summary and the split, as separate nodes.
+    await expect(screen.getByText('$24.50').first()).toBeVisible({ timeout: 20_000 });
     await screen.getByTestId('expense-detail-delete-button').tap();
     await expect(screen.getByText('Delete Expense')).toBeVisible();
     await screen.getByRole('button', /^delete$/i).tap();

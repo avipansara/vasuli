@@ -39,17 +39,18 @@ test('Profile opens privacy policy', async ({ app, screen, device }) => {
 
 test('Profile opens terms and conditions', async ({ app, screen, device }) => {
   await openProfile(app, screen, device);
-  await screen.scrollUntilVisible(screen.getByLabel(/Help & Support/));
+  await screen.scrollUntilVisible(screen.getByLabel(/Help & Feedback/));
   await screen.getByLabel(/Terms & Conditions/).tap();
   await expect(screen.getByText('Agreement to Terms')).toBeVisible();
 });
 
-test('Profile opens Help and Support', async ({ app, screen, device }) => {
+test('Profile opens Help and Feedback', async ({ app, screen, device }) => {
   await openProfile(app, screen, device);
-  const help = screen.getByLabel(/Help & Support/);
+  const help = screen.getByLabel(/Help & Feedback/);
   await screen.scrollUntilVisible(help);
   await help.tap();
-  await expect(screen.getByText('Frequently Asked Questions')).toBeVisible();
+  // The screen opens on the feedback form; the FAQs sit below the fold.
+  await expect(screen.getByText('Send feedback').first()).toBeVisible();
 });
 
 test('sign-in keeps Continue disabled for a malformed email', async ({ app, screen, device }) => {

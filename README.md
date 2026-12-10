@@ -249,60 +249,25 @@ account credentials.
 
 ## Workflows
 
-### GitHub Actions iOS E2E
+### iOS E2E
 
-The repository runs TesterArmy verification in two GitHub Actions workflows. They
-are separate from the EAS build and release workflows below.
-
-- [`e2e-smoke.yml`](./.github/workflows/e2e-smoke.yml) is manual-only
-  (**Run workflow**): simulator E2E is too slow to gate pull requests, which
-  stay covered by lint, typecheck, and unit checks.
-- [`e2e-full.yml`](./.github/workflows/e2e-full.yml) runs the serial full suite
-  on app-related pushes to master, weekly, and through **Run workflow**. It is intentionally not a
-  job in general CI or a release build. Both workflows use `macos-26`, build
-  the ignored iOS project from the checked-in Expo config, build the release
-  app once, and run the selected suite against that installed binary. A
-  lock-keyed CocoaPods cache has no partial fallback restore, so native inputs
-  are regenerated when the runner or project inputs change. A shared
-  concurrency group prevents the development account and simulator from being
-  used by two runs at once.
-
-Repository administrators must add these GitHub Actions secrets, all pointing
-at the development Supabase project:
-
-```text
-E2E_SUPABASE_URL
-E2E_SUPABASE_DEV_HOST
-E2E_SUPABASE_ANON_KEY
-E2E_TEST_ACCOUNT_EMAIL
-E2E_TEST_ACCOUNT_OTP
-```
-
-Set `E2E_SUPABASE_DEV_HOST` separately to the development project's hostname
-(without `https://`). The runner checks it against `E2E_SUPABASE_URL` before
-seeding or cleaning fixtures; a missing or mismatched host stops the run.
-
-Apply the guarded SQL files in
-[`supabase/fixtures/`](./supabase/fixtures/) to that development project
-before enabling the workflows. Both workflows need the run-scoped fixture,
-its account setup, and `e2e-purge-groups.sql`, because legacy cleanup reuses
-the same development and allowlisted-actor boundary. The full suite also
-uses the seeded run-scoped RPCs. Never add these values to workflow YAML,
-tracked files, or an artifact. Neither workflow runs on pull requests.
-
-The local reused-binary commands are the same commands used after the CI
-build step:
+The TesterArmy suite runs locally on a Mac against the development Supabase
+project; no GitHub Actions workflow runs it. Hosted macOS runners were slow
+and their simulators flaky, and the shared Dev project pauses when idle.
+Before merging a change that affects the app, build the release app once
+and run the suite against it:
 
 ```bash
 npm run e2e:build:ios
-npm run e2e:ios:smoke
 npm run e2e:ios
 npm run e2e:ios -- tester-e2e/group-management.e2e.ts
 ```
 
-CI uploads build and test logs, TesterArmy artifacts, and Xcode build logs
-even when a run fails. Smoke artifacts are retained for 14 days and full-suite
-artifacts for 30 days.
+`.env.development.local` supplies the Dev URL, anon key, and E2E account.
+The development project needs the guarded SQL files in
+[`supabase/fixtures/`](./supabase/fixtures/): the run-scoped fixture, its
+account setup, and `e2e-purge-groups.sql`. Reinstall a fixture there after
+changing it. Never point the fixtures or cleanup at production.
 
 This project is configured to use [EAS Workflows](https://docs.expo.dev/eas/workflows/get-started/) to automate some development and release processes. These commands are set up in [`package.json`](./package.json) and can be run using NPM scripts in your terminal.
 

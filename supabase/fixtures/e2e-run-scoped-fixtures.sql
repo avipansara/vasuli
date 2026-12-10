@@ -725,8 +725,6 @@ DECLARE
   v_expense_ids uuid[];
   v_operation_ids uuid[];
   v_ui_operation_ids uuid[];
-  v_legacy_settlement_ids uuid[];
-  v_legacy_activity_ids uuid[];
   v_payment_intent_ids uuid[];
   v_recurring_rule_ids uuid[];
   v_recurring_expense_ids uuid[];
@@ -788,52 +786,6 @@ BEGIN
       )
   );
   v_operation_ids := v_operation_ids || v_ui_operation_ids;
-
-  -- The legacy group-settle UI writes a direct settlement without the newer
-  -- operation/group/commitment links. Its only fixture-owned link is the
-  -- settlement_created Activity, so discover exactly those rows before the
-  -- fixture Group is removed (activities.group_id would otherwise be nulled).
-  SELECT coalesce(array_agg(DISTINCT settlement.id), '{}'),
-         coalesce(array_agg(DISTINCT activity.id), '{}')
-    INTO v_legacy_settlement_ids, v_legacy_activity_ids
-  FROM public.e2e_fixture_runs run
-  JOIN public.groups fixture_group
-    ON fixture_group.id = run.group_id
-  JOIN public.activities activity
-    ON (
-      activity.group_id = run.group_id
-      OR activity.group_name = fixture_group.name
-    )
-   AND activity.type = 'settlement_created'
-  JOIN public.settlements settlement
-    ON settlement.id = activity.target_id
-  WHERE run.actor_user_id = v_actor_id
-    AND run.run_id = p_run_id
-    AND (p_worker_id IS NULL OR run.worker_id = p_worker_id)
-    AND (p_test_key IS NULL OR run.test_key = p_test_key)
-    AND (
-      settlement.group_id = run.group_id
-      OR settlement.group_id IS NULL
-    )
-    AND settlement.operation_id IS NULL
-    AND settlement.commitment_id IS NULL
-    AND (
-      (settlement.from_user_id = run.actor_user_id
-       AND settlement.to_user_id = run.friend_user_id)
-      OR (settlement.from_user_id = run.friend_user_id
-          AND settlement.to_user_id = run.actor_user_id)
-    );
-
-  -- Activities do not own their target settlement, so remove the activity
-  -- first and then the legacy settlement while the fixture pair is known.
-  IF coalesce(array_length(v_legacy_activity_ids, 1), 0) > 0 THEN
-    DELETE FROM public.activities
-    WHERE id = ANY(v_legacy_activity_ids);
-  END IF;
-  IF coalesce(array_length(v_legacy_settlement_ids, 1), 0) > 0 THEN
-    DELETE FROM public.settlements
-    WHERE id = ANY(v_legacy_settlement_ids);
-  END IF;
 
   IF coalesce(array_length(v_operation_ids, 1), 0) > 0 THEN
     SELECT coalesce(array_agg(operation.payment_intent_id), '{}')
