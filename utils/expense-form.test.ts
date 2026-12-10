@@ -127,7 +127,7 @@ describe('ruleToExpenseDetails', () => {
   it('keeps the rule split ratio and makes you the payer', () => {
     const state = ruleToExpenseDetails(rule, me);
     expect(state.split).toEqual({ payerId: me, method: SplitMethod.SHARES, participantIds: ['a', 'b'], values: { a: '2', b: '1' } });
-    expect(state.amount).toBe('30');
+    expect(state.amount).toBe('30.00');
   });
 
   it('adds a missing owner with a neutral value', () => {

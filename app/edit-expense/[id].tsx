@@ -20,7 +20,7 @@ import { queryKeys } from '@/services/query-keys';
 import type { Expense, ExpenseSplit, User } from '@/types/database';
 import { getCurrencySymbol, normalizeBalance } from '@/utils/currency';
 import { dateOnlyToLocalDate, getExpenseDateUpdate } from '@/utils/expense-date';
-import { createExpenseDetails } from '@/utils/expense-form';
+import { createExpenseDetails, formatAmountInput } from '@/utils/expense-form';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
 import { getSavedExpenseSplit, hasSameAllocation } from '@/utils/saved-expense-split';
 import { trackExpenseUpdated } from '@/lib/analytics/track';
@@ -129,7 +129,7 @@ export default function EditExpenseScreen() {
 
     hydrate(createExpenseDetails(currentUserId, {
       description: formData.expense.description,
-      amount: formData.expense.amount.toString(),
+      amount: formatAmountInput(formData.expense.amount),
       date: formData.expense.effectiveDate
         ? dateOnlyToLocalDate(formData.expense.effectiveDate)
         : new Date(formData.expense.date),

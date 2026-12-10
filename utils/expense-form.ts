@@ -114,6 +114,11 @@ export function resolveSplitDraft(split: Pick<ExpenseSplitDraft, 'participantIds
   }).splits;
 }
 
+/** A saved amount as the form shows it: two decimals, like a typed amount. */
+export function formatAmountInput(amount: number): string {
+  return amount.toFixed(2);
+}
+
 export function toLocalDateString(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -229,7 +234,7 @@ export function ruleToExpenseDetails(
   }
   return createExpenseDetails(currentUserId, {
     description: rule.description,
-    amount: rule.amount.toString(),
+    amount: formatAmountInput(rule.amount),
     date,
     split: { payerId: currentUserId, method, values, participantIds },
   });
