@@ -14,21 +14,24 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useSystemColorScheme();
-  const initialColorScheme: ColorScheme = systemColorScheme === 'light' ? 'light' : 'dark';
-  const [colorScheme, setColorSchemeState] = useState<ColorScheme>(initialColorScheme);
+  // Follow the device appearance, including changes while the app runs, until the
+  // person picks a theme in Profile for this session.
+  const [override, setOverride] = useState<ColorScheme | null>(null);
+  const colorScheme: ColorScheme = override ?? (systemColorScheme === 'light' ? 'light' : 'dark');
 
   function setTheme(scheme: ColorScheme) {
-    setColorSchemeState(scheme);
+    setOverride(scheme);
   }
 
   function toggleTheme() {
-    const newScheme = colorScheme === 'dark' ? 'light' : 'dark';
-    setTheme(newScheme);
+    setTheme(colorScheme === 'dark' ? 'light' : 'dark');
   }
 
   useEffect(() => {
-    Appearance?.setColorScheme?.(colorScheme);
-  }, [colorScheme]);
+    // Native controls (pickers, alerts, keyboard) match an override; 'unspecified'
+    // hands appearance back to the system instead of pinning the launch value.
+    Appearance?.setColorScheme?.(override ?? 'unspecified');
+  }, [override]);
 
   const value: ThemeContextType = {
     colorScheme,
