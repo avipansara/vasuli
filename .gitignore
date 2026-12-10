@@ -57,3 +57,6 @@ marketing/
 PRODUCT.md
 
 google-services.json
+
+# Local MCP config (contains API keys)
+/.mcp.json
