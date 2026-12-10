@@ -5,8 +5,7 @@ import type {
   FriendTimelineItem,
 } from './friend-detail-service';
 import {
-  projectSettlementOperations,
-  synthesizeReversedOperations,
+  projectScopeSettlementOperations,
   type SettlementOperationProjection,
   type SettlementOperationStatusRecord,
 } from './settlement-operation-projection';
@@ -115,19 +114,11 @@ export function buildFriendSettlementOperationActivity(input: FriendSettlementOp
     passthrough.push(item);
   }
 
-  const cancellations = [...(input.cancellations ?? [])];
-
-  const explicit = new Map<string, SettlementOperationStatusRecord>();
-  for (const record of input.operations ?? []) {
-    explicit.set(record.operationId, record);
-  }
-
-  const { operations } = projectSettlementOperations({
+  const { operations } = projectScopeSettlementOperations({
     settlements,
-    cancellations,
-    operations: [...explicit.values(), ...synthesizeReversedOperations(settlements, cancellations, explicit)],
+    cancellations: input.cancellations,
+    operations: input.operations,
   });
-
 
   const operationItems: FriendTimelineItem[] = operations.map((projection): FriendSettlementOperationItem => {
     const names: Record<string, string> = {};
