@@ -356,13 +356,31 @@ export function hasMirroredCashPair(rows: Settlement[]): boolean {
 }
 
 /**
+ * Project the operations visible in one scope (a friend pair or a group).
+ * Status records from the server win; an operation without one reads as
+ * deleted only when this scope holds both its original and compensating rows.
+ */
+export function projectScopeSettlementOperations(input: SettlementOperationProjectionInput): SettlementOperationProjectionResult {
+  const cancellations = input.cancellations ?? [];
+  const explicit = new Map<string, SettlementOperationStatusRecord>();
+  for (const record of input.operations ?? []) {
+    explicit.set(record.operationId, record);
+  }
+  return projectSettlementOperations({
+    settlements: input.settlements,
+    cancellations,
+    operations: [...explicit.values(), ...synthesizeReversedOperations(input.settlements, cancellations, explicit)],
+  });
+}
+
+/**
  * Synthesize `reversed` status from explicit local reversal links only.
  * A lone `is_reversal` row is never enough; deletion requires a paired original
  * plus its compensating row for the same operation within this scope. Explicit
  * caller metadata always wins. Cancellation rows split the same way: a paired
  * original plus compensating cancellation marks the operation deleted.
  */
-export function synthesizeReversedOperations(
+function synthesizeReversedOperations(
   settlements: Settlement[],
   cancellations: SettlementCancellation[],
   explicit: Map<string, SettlementOperationStatusRecord>,

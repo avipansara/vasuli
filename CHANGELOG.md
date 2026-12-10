@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-09 · Deleting an expense from a group's page now also removes it from Activity, friend pages, and the groups list right away, instead of after the next refresh.
 - 2026-12-09 · The app switches between light and dark when the device appearance changes, instead of only at launch. The Dark Mode switch in Profile still overrides it until the app restarts.
 - 2026-12-09 · Editing a recurring expense uses the same amount, description, and split controls as adding one, and keeps you in the split. Saving a share-based split no longer drops people with zero shares, and the end date can no longer be set before the next due date. Editing an expense uses the same fields and works in dark mode.
 - 2026-12-09 · Retire scope transfers: balances, settlement history, and reversal no longer read or write them. Requires the scope transfer removal migration; a later release drops the compatibility functions and table once older app versions age out.

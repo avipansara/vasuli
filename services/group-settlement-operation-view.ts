@@ -1,8 +1,7 @@
 import {
   getGroupLocalCashAmount,
   operationAffectsGroup,
-  projectSettlementOperations,
-  synthesizeReversedOperations,
+  projectScopeSettlementOperations,
   type SettlementOperationProjection,
   type SettlementOperationStatusRecord,
 } from './settlement-operation-projection';
@@ -156,18 +155,6 @@ export function getGroupSettlementDeleteRequest(input: GroupSettlementOperationV
 export function buildGroupSettlementOperationActivity(
   input: GroupSettlementOperationViewInput,
 ): GroupSettlementOperationActivityResult {
-  const explicit = new Map<string, SettlementOperationStatusRecord>();
-  for (const record of input.operations ?? []) {
-    explicit.set(record.operationId, record);
-  }
-
-  const { operations } = projectSettlementOperations({
-    settlements: input.settlements,
-    cancellations: input.cancellations ?? [],
-    operations: [...explicit.values(), ...synthesizeReversedOperations(input.settlements, input.cancellations ?? [], explicit)],
-  });
-
-  const groupOperations = operations.filter(projection => operationAffectsGroup(projection, input.groupId));
-
-  return { operations: groupOperations };
+  const { operations } = projectScopeSettlementOperations(input);
+  return { operations: operations.filter(projection => operationAffectsGroup(projection, input.groupId)) };
 }

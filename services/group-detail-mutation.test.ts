@@ -80,6 +80,8 @@ function createCache(initial: { group: GroupDetailReadModel; home: HomeFriend[] 
     groupKey: ['group-detail'] as const,
     pairTotalsKey: ['group-pair-totals'] as const,
     homeKey: ['friends-home'] as const,
+    activityKey: ['activity', 'list'] as const,
+    get refreshKeys() { return [this.pairTotalsKey, this.activityKey]; },
     getGroup: () => values.get(key(['group-detail'])) as GroupDetailReadModel | undefined,
     getHome: () => values.get(key(['friends-home'])) as HomeFriend[] | undefined,
   };
@@ -117,8 +119,8 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
-      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
+      invalidationKeys: state.refreshKeys,
       cache: state.cache,
     });
 
@@ -126,6 +128,8 @@ describe('Group detail mutation module', () => {
     expect(state.getHome()).toEqual([{ ...friend, balance: 0, recentExpenses: [] }]);
     expect(state.getGroup()?.expenses).toEqual([]);
     expect(state.invalidate).toHaveBeenCalledWith(state.pairTotalsKey);
+    // Deleting from the group screen refreshes every surface that can list the expense.
+    expect(state.invalidate).toHaveBeenCalledWith(state.activityKey);
   });
 
   it('restores optimistic state when Expense deletion fails', async () => {
@@ -143,8 +147,8 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
-      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
+      invalidationKeys: state.refreshKeys,
       cache: state.cache,
     })).rejects.toBe(error);
 
@@ -169,8 +173,8 @@ describe('Group detail mutation module', () => {
       currentUser,
       groupName: group.name,
       groupDetailKey: state.groupKey,
-      groupPairTotalsKey: state.pairTotalsKey,
       friendsHomeKey: state.homeKey,
+      invalidationKeys: state.refreshKeys,
       cache: state.cache,
     })).resolves.toBeUndefined();
 

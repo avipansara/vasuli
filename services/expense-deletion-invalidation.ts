@@ -17,7 +17,7 @@ export function getExpenseDeletionInvalidationKeys(
 ): readonly QueryKey[] {
   return uniqueQueryKeys([
     ...getExpenseImpactKeys(currentUserId, { expenseId, recurringRuleId, groupIds: [groupId] }),
-    ['expenses', 'detail'],
+    queryKeys.expenses.detailScope(),
     ...(groupId
       ? [queryKeys.groups.detailScope(currentUserId), queryKeys.groups.pairTotalsScope(currentUserId)]
       : []),

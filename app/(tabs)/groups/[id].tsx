@@ -24,6 +24,7 @@ import {
   getGroupSettlementDeleteRequest,
 } from '@/services/group-settlement-operation-view';
 import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
+import { getExpenseDeletionInvalidationKeys } from '@/services/expense-deletion-invalidation';
 import { queryKeys } from '@/services/query-keys';
 import type { Expense, GroupMember, Settlement, SettlementCancellation, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
@@ -521,8 +522,12 @@ export default function GroupDetailScreen() {
                 currentUser: { id: currentUserId, name: user?.name || 'Unknown' },
                 groupName: group?.name,
                 groupDetailKey: groupDetailQueryKey,
-                groupPairTotalsKey: pairTotalsQueryKey,
                 friendsHomeKey: friendsHomeQueryKey,
+                invalidationKeys: getExpenseDeletionInvalidationKeys(currentUserId, {
+                  expenseId,
+                  recurringRuleId: expenseToDelete?.recurringRuleId,
+                  groupId: id,
+                }),
                 cache: queryCache,
               });
               trackExpenseDeleted(analytics, {

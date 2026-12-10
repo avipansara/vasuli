@@ -48,9 +48,12 @@ export type DeleteGroupDetailExpenseParams = {
   splits: ExpenseSplit[];
   currentUser: Pick<User, 'id' | 'name'>;
   groupName?: string;
+  /** Updated optimistically and restored if the delete fails. */
   groupDetailKey: QueryCacheKey;
-  groupPairTotalsKey: QueryCacheKey;
+  /** Updated optimistically and restored if the delete fails. */
   friendsHomeKey: QueryCacheKey;
+  /** Everything to refresh once the delete succeeds; see `getExpenseDeletionInvalidationKeys`. */
+  invalidationKeys: readonly QueryCacheKey[];
   cache: QueryCacheAdapter;
 };
 
@@ -102,9 +105,7 @@ export function createGroupDetailMutationModule(
         throw error;
       }
 
-      await safelyInvalidate(params.cache, params.groupDetailKey);
-      await safelyInvalidate(params.cache, params.groupPairTotalsKey);
-      await safelyInvalidate(params.cache, params.friendsHomeKey);
+      await Promise.all(params.invalidationKeys.map(key => safelyInvalidate(params.cache, key)));
       await notifyExpenseParticipants(params, dependencies);
     },
   };
