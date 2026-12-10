@@ -10,15 +10,12 @@ import { useCurrency } from '@/contexts/currency-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { activityService } from '@/services/activity-service';
 import { expenseService } from '@/services/expense-service';
 import { groupService } from '@/services/group-service';
 import { userService } from '@/services/user-service';
-import { createExpenseUpdatedNotification, notificationService } from '@/services/notification-service';
-import { getExpenseImpactKeys } from '@/services/expense-impact-invalidation';
 import { queryKeys } from '@/services/query-keys';
-import type { Expense, ExpenseSplit, User } from '@/types/database';
-import { getCurrencySymbol, normalizeBalance } from '@/utils/currency';
+import type { Expense, ExpenseSplit } from '@/types/database';
+import { getCurrencySymbol } from '@/utils/currency';
 import { dateOnlyToLocalDate, getExpenseDateUpdate } from '@/utils/expense-date';
 import { createExpenseDetails, formatAmountInput } from '@/utils/expense-form';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
@@ -27,7 +24,8 @@ import { trackExpenseUpdated } from '@/lib/analytics/track';
 import { ExpenseAmountField, ExpenseDateField, ExpenseDescriptionField } from '@/components/expenses/expense-form-fields';
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useExpenseMutations } from '@/hooks/use-expense-mutations';
+import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
@@ -41,9 +39,6 @@ import {
   View,
 } from 'react-native';
 
-type HomeFriend = User & { balance: number; recentExpenses?: Expense[] };
-type EditableSplit = Pick<ExpenseSplit, 'userId' | 'amount' | 'splitType' | 'percentage'>;
-
 export default function EditExpenseScreen() {
   const { gradients, colors, settle, isDark, recurring } = useThemeColors();
   const { user } = useAuth();
@@ -51,10 +46,9 @@ export default function EditExpenseScreen() {
   const { service: analytics } = useAnalytics();
   const { id } = useLocalSearchParams<{ id: string }>();
   const currentUserId = user?.id || '';
-  const queryClient = useQueryClient();
-  const friendsHomeQueryKey = useMemo(() => queryKeys.friends.home(currentUserId), [currentUserId]);
+  const expenseMutations = useExpenseMutations(user);
+  const loading = expenseMutations.update.isPending;
 
-  const [loading, setLoading] = useState(false);
   const loadedExpenseId = useRef<string | null>(null);
   const [originalExpense, setOriginalExpense] = useState<Expense | null>(null);
   const [originalSplits, setOriginalSplits] = useState<ExpenseSplit[]>([]);
@@ -166,140 +160,33 @@ export default function EditExpenseScreen() {
     form.issues.every(issue => issue === 'split-invalid');
   const selectedGroup = groups.find(group => group.id === selectedGroupId);
 
-  const getHomeBalanceDelta = useCallback((expense: Expense, splits: EditableSplit[], friendId: string) => {
-    const currentUserSplit = splits.find(split => split.userId === currentUserId);
-    const friendSplit = splits.find(split => split.userId === friendId);
-
-    if (expense.paidBy === currentUserId) return friendSplit?.amount ?? 0;
-    if (expense.paidBy === friendId) return -(currentUserSplit?.amount ?? 0);
-    return 0;
-  }, [currentUserId]);
-
-  const updateHomeFriendsForEditedExpense = useCallback((
-    previousExpense: Expense,
-    previousSplits: EditableSplit[],
-    nextExpense: Expense,
-    nextSplits: EditableSplit[]
-  ) => {
-    queryClient.setQueryData<HomeFriend[]>(
-      friendsHomeQueryKey,
-      current => current?.map(friend => {
-        const removePreviousDelta = -getHomeBalanceDelta(previousExpense, previousSplits, friend.id);
-        const addNextDelta = getHomeBalanceDelta(nextExpense, nextSplits, friend.id);
-        const netDelta = removePreviousDelta + addNextDelta;
-        const nextBalance = friend.balance + netDelta;
-        const recentExpenses = friend.recentExpenses?.filter(expense => expense.id !== previousExpense.id) ?? [];
-
-        return {
-          ...friend,
-          balance: normalizeBalance(nextBalance),
-          recentExpenses: addNextDelta === 0
-            ? recentExpenses
-            : [
-              { ...nextExpense, amount: Math.abs(addNextDelta) },
-              ...recentExpenses,
-            ].slice(0, 2),
-        };
-      })
-    );
-  }, [friendsHomeQueryKey, getHomeBalanceDelta, queryClient]);
-
   const handleSubmit = async () => {
     if (!canSubmit || !originalExpense || !splits || loading) return;
-
-    setLoading(true);
-    let previousHomeFriends: HomeFriend[] | undefined;
-    let didOptimisticallyUpdate = false;
+    const changes = {
+      description: form.state.description.trim(),
+      amount: total,
+      paidBy: splitDraft.payerId,
+      ...getExpenseDateUpdate(originalExpense, form.state.date),
+    };
     try {
-      const newAmount = total;
-      const trimmedDescription = form.state.description.trim();
-      const dateChange = getExpenseDateUpdate(originalExpense, form.state.date);
-      const updatedExpense: Expense = {
-        ...originalExpense,
-        description: trimmedDescription,
-        amount: newAmount,
-        ...dateChange,
-        paidBy: splitDraft.payerId,
-        updatedAt: Date.now(),
-      };
-
-      await queryClient.cancelQueries({ queryKey: friendsHomeQueryKey });
-      previousHomeFriends = queryClient.getQueryData<HomeFriend[]>(friendsHomeQueryKey);
-      updateHomeFriendsForEditedExpense(originalExpense, originalSplits, updatedExpense, splits);
-      didOptimisticallyUpdate = true;
-      router.back();
-
-      await expenseService.update(id, {
-        description: trimmedDescription,
-        amount: newAmount,
-        ...dateChange,
-        ...(splitDraft.payerId !== originalExpense.paidBy ? { paidBy: splitDraft.payerId } : {}),
-      }, unchangedSplit ? undefined : splits);
-      trackExpenseUpdated(analytics, {
-        groupId: updatedExpense.groupId,
-        currency: updatedExpense.currency,
+      await expenseMutations.update.mutateAsync({
+        original: originalExpense,
+        originalSplits,
+        changes,
+        splits,
+        splitsChanged: !unchangedSplit,
+        group: selectedGroup,
+        navigateBack: () => router.back(),
       });
-
-      // Refresh visible surfaces before the slow side effects below so
-      // updated balances and amounts appear without waiting on push
-      // notifications.
-      await Promise.allSettled(getExpenseImpactKeys(currentUserId, {
-        expenseId: id,
-        recurringRuleId: originalExpense.recurringRuleId,
-        groupIds: [originalExpense.groupId, updatedExpense.groupId],
-      }).map(queryKey => queryClient.invalidateQueries({ queryKey })));
-
-      try {
-        const group = selectedGroup;
-        const participantIds = Array.from(new Set([
-          ...originalSplits.map(split => split.userId),
-          ...splits.map(split => split.userId),
-        ]));
-        await activityService.logExpenseUpdated({
-          expenseId: id,
-          userId: currentUserId,
-          userName: user?.name || 'Someone',
-          description: trimmedDescription,
-          amount: newAmount,
-          groupId: group?.id,
-          groupName: group?.name,
-          participantIds,
-        });
-        queryClient.invalidateQueries({ queryKey: queryKeys.activity.listScope(currentUserId) });
-
-        const usersToNotify = await userService.getByIds(
-          participantIds.filter(userId => userId !== currentUserId)
-        );
-        const pushTokens = usersToNotify
-          .filter(u => u.pushToken)
-          .map(u => u.pushToken!);
-        if (pushTokens.length > 0) {
-          const notification = createExpenseUpdatedNotification(
-            id,
-            trimmedDescription,
-            newAmount,
-            user?.name || 'Someone',
-            group?.name,
-            group?.id
-          );
-          await notificationService.sendNotificationToUsers(pushTokens, notification);
-        }
-      } catch (sideEffectError) {
-        console.warn('Expense updated, but follow-up work failed:', sideEffectError);
-      }
+      trackExpenseUpdated(analytics, {
+        groupId: originalExpense.groupId,
+        currency: originalExpense.currency,
+      });
     } catch (error) {
-      if (previousHomeFriends) {
-        queryClient.setQueryData(friendsHomeQueryKey, previousHomeFriends);
-      }
-      if (didOptimisticallyUpdate) {
-        queryClient.invalidateQueries({ queryKey: friendsHomeQueryKey });
-      }
       console.error('Error updating expense:', error);
       Alert.alert('Error', 'Failed to update expense');
-    } finally {
-      setLoading(false);
     }
-  }
+  };
 
   if (dataLoading) {
     return (

@@ -8,9 +8,6 @@ import { useAuth } from '@/contexts/auth-context-otp';
 import { useAnalytics } from '@/contexts/analytics-context';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { activityService } from '@/services/activity-service';
-import { submitExpense } from '@/services/expense-intake';
-import { getExpenseImpactKeys } from '@/services/expense-impact-invalidation';
 import { expenseService } from '@/services/expense-service';
 import { createRecurringExpenseSubmission, waitForRecurringOccurrence } from '@/services/recurring-expense-submission';
 import { recurringExpenseService } from '@/services/recurring-expense-service';
@@ -20,7 +17,6 @@ import {
   trackExpenseCreationFailed,
   trackExpenseStarted,
 } from '@/lib/analytics/track';
-import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
 import { queryKeys } from '@/services/query-keys';
 import { userService } from '@/services/user-service';
 import { useCurrency } from '@/contexts/currency-context';
@@ -55,8 +51,9 @@ import {
 } from '@/components/expenses/expense-form-fields';
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
+import { useExpenseMutations } from '@/hooks/use-expense-mutations';
 import NetInfo from '@react-native-community/netinfo';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { webSafeAreaProps } from '@/utils/web-safe-area';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -116,9 +113,8 @@ function ExpenseForm() {
     prefillRuleId?: string;
   }>();
   const currentUserId = user?.id || '';
-  const queryClient = useQueryClient();
   const recurringMutations = useRecurringExpenseMutations(currentUserId);
-  const friendsHomeQueryKey = useMemo(() => queryKeys.friends.home(currentUserId), [currentUserId]);
+  const expenseMutations = useExpenseMutations(user);
 
   const prefillRuleQuery = useRecurringExpenseRule(currentUserId, prefillRuleId || '');
   const prefillAppliedRef = useRef(false);
@@ -161,7 +157,6 @@ function ExpenseForm() {
   const friends = useMemo(() => friendsQuery.data ?? [], [friendsQuery.data]);
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(preselectedFriendId ? [preselectedFriendId] : []);
-  const [loading, setLoading] = useState(false);
   const dataLoading = groupsQuery.isLoading || friendsQuery.isLoading;
   const dataLoadError = groupsQuery.error || friendsQuery.error;
   const groupMemberIds = groupMembersQuery.data?.memberIds;
@@ -291,6 +286,7 @@ function ExpenseForm() {
     .map(friendId => friends.find(friend => friend.id === friendId)?.name)
     .filter((name): name is string => !!name);
   const activePayerId = split.payerId;
+  const loading = expenseMutations.create.isPending;
   const canSubmit = canContinue && form.issues.length === 0 &&
     (splitType !== SplitType.GROUP || groupMembersQuery.isSuccess);
   const formattedExpenseDate = formatDate(expenseDate);
@@ -433,54 +429,22 @@ function ExpenseForm() {
 
   const handleSubmit = async () => {
     if (!canSubmit || !resolvedSplits || loading) return;
-
-    setLoading(true);
+    const isGroup = splitType === SplitType.GROUP;
+    const participantIds = resolvedSplits.map(split => split.userId);
     try {
-      const amountNum = total;
-      const trimmedDescription = description.trim();
-      const participantIds = resolvedSplits.map(split => split.userId);
-
-      const isGroup = splitType === SplitType.GROUP;
-      const group = groups.find(item => item.id === selectedGroupId);
-      const friendDetailKeys = selectedFriendIds.map(friendId => queryKeys.friends.detail(currentUserId, friendId));
-      const keys = {
-        home: friendsHomeQueryKey,
-        groupDetail: isGroup ? queryKeys.groups.detail(currentUserId, selectedGroupId) : undefined,
-        friendDetails: isGroup ? [] : friendDetailKeys,
-      };
-
-      await submitExpense({
+      await expenseMutations.create.mutateAsync({
         target: isGroup
           ? { kind: 'group', groupId: selectedGroupId, memberIds: participantIds }
           : { kind: 'friends', friendIds: selectedFriendIds },
-        description: trimmedDescription,
-        amount: amountNum,
+        description: description.trim(),
+        amount: total,
         currency: formCurrency,
         date: expenseDate.getTime(),
         payerId: activePayerId,
-        currentUserId,
-        currentUser: user!,
         splits: resolvedSplits,
-        group,
-        cache: createReactQueryCacheAdapter(queryClient),
-        keys,
-        invalidationKeys: getExpenseImpactKeys(currentUserId, { groupIds: [isGroup ? selectedGroupId : undefined] }),
-        save: (expense, expenseSplits) => expenseService.create(expense, expenseSplits),
+        group: groups.find(item => item.id === selectedGroupId),
         navigateBack: () => router.back(),
-        logActivity: async ({ expense, userName, groupName }) => {
-          await activityService.logExpenseCreated({
-            expenseId: expense.id,
-            userId: currentUserId,
-            userName,
-            description: expense.description,
-            amount: expense.amount,
-            groupId: expense.groupId,
-            groupName,
-          });
-        },
-        warn: error => console.warn('Expense follow-up failed:', error),
       });
-
       trackExpenseCreated(analytics, {
         groupId: isGroup ? selectedGroupId : undefined,
         memberCount: participantIds.length || undefined,
@@ -489,14 +453,12 @@ function ExpenseForm() {
     } catch (error) {
       console.error('Error creating expense:', error);
       trackExpenseCreationFailed(analytics, {
-        groupId: splitType === SplitType.GROUP ? selectedGroupId || undefined : undefined,
+        groupId: isGroup ? selectedGroupId || undefined : undefined,
         error,
       });
       Alert.alert('Error', 'Failed to create expense');
-    } finally {
-      setLoading(false);
     }
-  }
+  };
   if (dataLoadError && !dataLoading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
