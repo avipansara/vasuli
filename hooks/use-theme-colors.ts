@@ -1,4 +1,4 @@
-import { Colors, ExpenseDetailTheme, FriendDetailTheme, FriendsTheme, Gradients, InvitationsTheme, RecurringTheme, SettleTheme } from '@/constants/theme';
+import { Colors, ExpenseDetailTheme, FeedbackTheme, FriendDetailTheme, FriendsTheme, Gradients, InvitationsTheme, RecurringTheme, SettingsTheme, SettleTheme } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export function useThemeColors() {
@@ -11,6 +11,8 @@ export function useThemeColors() {
   const invitations = InvitationsTheme[colorScheme];
   const settle = SettleTheme[colorScheme];
   const recurring = RecurringTheme[colorScheme];
+  const feedback = FeedbackTheme[colorScheme];
+  const settings = SettingsTheme[colorScheme];
 
   return {
     colors,
@@ -21,6 +23,8 @@ export function useThemeColors() {
     invitations,
     settle,
     recurring,
+    feedback,
+    settings,
     colorScheme,
     isDark,
   };

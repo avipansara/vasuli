@@ -34,7 +34,7 @@ export default function PrivacyPolicyScreen() {
           <BulletPoint text="Profile information (profile picture, display name)" color={colors.textSecondary} />
           <BulletPoint text="Expense and transaction data you enter into the app" color={colors.textSecondary} />
           <BulletPoint text="Group and friend information you create or join" color={colors.textSecondary} />
-          <BulletPoint text="Feedback you submit, including an optional reply email and screenshot, your device platform, and app version" color={colors.textSecondary} />
+          <BulletPoint text="Feedback you submit, including an optional subject, reply email, and up to three pictures, plus your app version, device platform and model, operating system version, language, and the screen you sent it from" color={colors.textSecondary} />
           <BulletPoint text="Device information and usage data" color={colors.textSecondary} />
         </Section>
 
@@ -61,7 +61,7 @@ export default function PrivacyPolicyScreen() {
 
         <Section title="Feedback">
           <ThemedText style={[styles.paragraph, { color: colors.textSecondary }]}>
-            Feedback and optional screenshots are stored privately for one year, then removed by a daily cleanup. Your feedback category and message are emailed to the maintainers and may remain in email after the database record is deleted. Screenshots are not included in those emails. Your account ID is not stored with feedback. To limit abuse, your account ID is retained separately for abuse prevention and removed by an hourly cleanup after one hour. Contact support if you need help with feedback you submitted.
+            Feedback and optional pictures are stored privately for one year, then removed by a daily cleanup. Your feedback category, subject, message, reply email if you give one, and the device details listed above are emailed to the maintainers and may remain in email after the database record is deleted. Pictures are not included in those emails. Your account ID is not stored with feedback. To limit abuse, your account ID is retained separately for abuse prevention and removed by an hourly cleanup after one hour. Contact support if you need help with feedback you submitted.
           </ThemedText>
         </Section>
 

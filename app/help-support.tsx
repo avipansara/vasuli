@@ -1,12 +1,12 @@
-import { FeedbackForm } from '@/components/feedback-form';
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
+import { ThemedButton } from '@/components/ui/themed-button';
 import { NavigationHeader } from '@/components/ui/screen-header';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 interface FAQItem {
   question: string;
@@ -109,15 +109,20 @@ export default function HelpSupportScreen() {
     <LinearGradient colors={gradients.screenBackground} style={styles.container}>
       <NavigationHeader title="Help & Support" onBack={() => router.back()} />
       
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
-        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.section, styles.contactCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ThemedText type="subtitle" style={{ color: colors.text }}>Send feedback</ThemedText>
-          <FeedbackForm />
+          <ThemedText style={[styles.contactDescription, { color: colors.textSecondary }]}>
+            Report a problem, share an idea, or ask a question.
+          </ThemedText>
+          <ThemedButton
+            label="Send feedback"
+            icon="message.fill"
+            onPress={() => router.push({ pathname: '/feedback', params: { source: 'help-support' } })}
+          />
           <ThemedText style={[styles.contactDescription, { color: colors.textSecondary }]}>
             You can also contact us by email.
           </ThemedText>
@@ -215,7 +220,6 @@ export default function HelpSupportScreen() {
         </View>
 
       </ScrollView>
-      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }

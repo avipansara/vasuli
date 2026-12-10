@@ -17,7 +17,7 @@ export async function handleFeedbackWorker(request: Request): Promise<Response> 
   }
   if (!resend) return new Response('Email is not configured', { status: 500 });
   try {
-    const pending = await fetch(`${url}/rest/v1/feedback_submissions?notified_at=is.null&select=id,category,message&order=created_at.asc&limit=50`, { headers: adminHeaders });
+    const pending = await fetch(`${url}/rest/v1/feedback_submissions?notified_at=is.null&select=id,category,subject,message,reply_email,platform,app_version,device_model,os_version,locale,source_screen,picture_count&order=created_at.asc&limit=50`, { headers: adminHeaders });
     if (!pending.ok) throw new Error('Failed to load pending notifications');
     let failures = 0;
     for (const row of await pending.json()) {

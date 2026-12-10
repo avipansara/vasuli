@@ -14,6 +14,7 @@ it('emails the stored message when retrying a failed notification', async () => 
   const query = calls.find(call => call.url.includes('select='));
   expect(query?.url).toContain('message');
   expect(query?.url).not.toContain('screenshot');
+  expect(query?.url).not.toMatch(/[,=]pictures[,&]/);
   const email = JSON.parse(calls.find(call => call.url === 'https://api.resend.com/emails')?.init?.body as string);
   expect(email.to).toEqual(['support@split-space.com', 'varun.y.n@gmail.com']);
   expect(email.text).toContain('Add a dark theme');

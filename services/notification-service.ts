@@ -79,6 +79,12 @@ export const notificationService = {
     await AsyncStorage.removeItem(notificationPreferenceKey(userId));
   },
 
+  /** True when the person denied notifications and only the system Settings app can allow them again. */
+  async isBlockedBySystem(): Promise<boolean> {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+    return status === 'denied' && !canAskAgain;
+  },
+
   async registerForPushNotificationsAsync(): Promise<string | null> {
     let token: string | null = null;
 

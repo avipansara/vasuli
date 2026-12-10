@@ -1,43 +1,53 @@
+import {
+  APPEARANCE_STORAGE_KEY,
+  parseAppearancePreference,
+  resolveColorScheme,
+  type AppearancePreference,
+  type ColorScheme,
+} from '@/utils/appearance';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Appearance, useColorScheme as useSystemColorScheme } from 'react-native';
-
-type ColorScheme = 'light' | 'dark';
 
 interface ThemeContextType {
   colorScheme: ColorScheme;
   isDark: boolean;
-  toggleTheme: () => void;
-  setTheme: (scheme: ColorScheme) => void;
+  /** What the person chose in Profile; `system` follows the device. */
+  preference: AppearancePreference;
+  setPreference: (preference: AppearancePreference) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useSystemColorScheme();
-  // Follow the device appearance, including changes while the app runs, until the
-  // person picks a theme in Profile for this session.
-  const [override, setOverride] = useState<ColorScheme | null>(null);
-  const colorScheme: ColorScheme = override ?? (systemColorScheme === 'light' ? 'light' : 'dark');
+  const [preference, setPreferenceState] = useState<AppearancePreference>('system');
+  const colorScheme = resolveColorScheme(preference, systemColorScheme);
 
-  function setTheme(scheme: ColorScheme) {
-    setOverride(scheme);
-  }
+  useEffect(() => {
+    let cancelled = false;
+    AsyncStorage.getItem(APPEARANCE_STORAGE_KEY)
+      .then(stored => { if (!cancelled && stored) setPreferenceState(parseAppearancePreference(stored)); })
+      .catch(error => console.warn('Failed to load appearance preference:', error));
+    return () => { cancelled = true; };
+  }, []);
 
-  function toggleTheme() {
-    setTheme(colorScheme === 'dark' ? 'light' : 'dark');
+  function setPreference(next: AppearancePreference) {
+    setPreferenceState(next);
+    AsyncStorage.setItem(APPEARANCE_STORAGE_KEY, next).catch(error => console.warn('Failed to save appearance preference:', error));
   }
 
   useEffect(() => {
-    // Native controls (pickers, alerts, keyboard) match an override; 'unspecified'
-    // hands appearance back to the system instead of pinning the launch value.
-    Appearance?.setColorScheme?.(override ?? 'unspecified');
-  }, [override]);
+    // Native controls (pickers, alerts, keyboard) match a chosen appearance;
+    // 'unspecified' hands appearance back to the system.
+    Appearance?.setColorScheme?.(preference === 'system' ? 'unspecified' : preference);
+  }, [preference]);
 
   const value: ThemeContextType = {
     colorScheme,
     isDark: colorScheme === 'dark',
-    toggleTheme,
-    setTheme,
+    preference,
+    setPreference,
   };
 
   return (

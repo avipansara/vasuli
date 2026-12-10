@@ -138,8 +138,7 @@ export async function openTab(screen: Screen, label: 'Friends' | 'Groups' | 'Act
     Friends: screen.getByTestId('friends-screen'),
     Groups: screen.getByLabel('Create Group'),
     Activity: screen.getByTestId('activity-search-input'),
-    // The Profile screen labels its settings section "Settings" in uppercase.
-    Profile: screen.getByText(/^settings$/i).first(),
+    Profile: screen.getByTestId('profile-screen'),
   }[label];
   await expect(routeMarker).toBeVisible({ timeout: 15_000 });
 }
