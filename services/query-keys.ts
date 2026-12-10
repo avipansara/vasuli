@@ -14,6 +14,7 @@ export const queryKeys = {
   expenses: {
     list: (userId: string) => ['expenses', 'list', userId] as const,
     detail: (expenseId: string) => ['expenses', 'detail', expenseId] as const,
+    detailScope: () => ['expenses', 'detail'] as const,
     formGroups: (userId: string) => ['expenses', 'form-groups', userId] as const,
     formFriends: (userId: string) => ['expenses', 'form-friends', userId] as const,
     formMembers: (groupId: string) => ['expenses', 'form-members', groupId] as const,
