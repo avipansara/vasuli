@@ -4,6 +4,7 @@ import { KeyboardAwareScroll } from '@/components/ui/keyboard-aware-scroll';
 import { NavigationHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context-otp';
+import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useRecurringExpenseMutations } from '@/hooks/use-recurring-expense-mutations';
 import { useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
@@ -12,32 +13,37 @@ import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { userService } from '@/services/user-service';
 import { groupService } from '@/services/group-service';
 import { queryKeys } from '@/services/query-keys';
-import { formatCurrency, getCurrencySymbol } from '@/utils/currency';
+import { getCurrencySymbol } from '@/utils/currency';
 import type { RecurringExpenseRuleInput } from '@/types/database';
+import type { ExpenseParticipant } from '@/components/expenses';
 import {
-  CustomSplitBreakdown,
-  ExpenseParticipant,
-  SplitMethod,
-  SplitMethodSelector,
-} from '@/components/expenses';
+  ExpenseAmountField,
+  ExpenseDescriptionField,
+  RecurringEndDateField,
+  RecurringIssueBanner,
+} from '@/components/expenses/expense-form-fields';
+import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
+import { dateOnlyToLocalDate } from '@/utils/expense-date';
+import {
+  getRecurringScheduleIssueMessage,
+  ruleToExpenseDetails,
+  toLocalDateString,
+  toRecurringParticipants,
+  validateRecurringSchedule,
+} from '@/utils/expense-form';
 import {
   canManageRecurringRule,
   formatCadence,
   formatRecurringLocalDate,
 } from '@/utils/recurring-management';
-import { getEvenSplitValues, getSplitProgress, resolveExpenseSplits } from '@/utils/split-validation';
-import { normalizeCurrencyInput } from '@/utils/validation';
-import { getRecurringSplitFormValues, getRecurringSplitType, isRecurringParticipantSetValid } from '@/utils/recurring-edit-form';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { getRecurringSplitType } from '@/utils/recurring-edit-form';
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -58,20 +64,12 @@ export default function EditRecurringExpenseScreen() {
 
   const recurringMutations = useRecurringExpenseMutations(currentUserId);
 
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [splitMethod, setSplitMethod] = useState<SplitMethod>(SplitMethod.EQUAL);
-  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
-  const [customPercentages, setCustomPercentages] = useState<Record<string, string>>({});
-  const [customShares, setCustomShares] = useState<Record<string, string>>({});
   const [lastDueDate, setLastDueDate] = useState<Date | null>(null);
-  const [showLastDuePicker, setShowLastDuePicker] = useState(false);
-  const [initialized, setInitialized] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveLockRef = useRef(false);
-  const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>([]);
+  const hydratedRuleId = useRef<string | null>(null);
 
-  const participantIds = useMemo(
+  const ruleParticipantIds = useMemo(
     () => rule?.participants.map(p => p.userId) ?? [],
     [rule?.participants]
   );
@@ -106,164 +104,83 @@ export default function EditRecurringExpenseScreen() {
     return (data as { memberIds: string[] } | undefined)?.memberIds ?? [];
   }, [eligibleQuery.data]);
 
-  const lookupIds = useMemo(
-    () => [...new Set([...participantIds, ...eligibleIds])],
-    [participantIds, eligibleIds],
+  // Current participants come first (even ones no longer eligible, so they can be removed), then everyone who could be added.
+  const peopleIds = useMemo(
+    () => [...new Set([...ruleParticipantIds, currentUserId, ...eligibleIds])],
+    [currentUserId, eligibleIds, ruleParticipantIds],
+  );
+  const defaultParticipantIds = useMemo(
+    () => [...new Set([...ruleParticipantIds, currentUserId])],
+    [currentUserId, ruleParticipantIds],
   );
 
   const usersQuery = useQuery({
-    queryKey: ['users', 'by-ids', lookupIds.join(',')],
-    enabled: lookupIds.length > 0,
-    queryFn: () => userService.getByIds(lookupIds),
+    queryKey: queryKeys.users.byIds(peopleIds),
+    enabled: peopleIds.length > 0,
+    queryFn: () => userService.getByIds(peopleIds),
   });
 
-  const usersById = useMemo(() => {
-    const map = new Map<string, string>();
-    (usersQuery.data ?? []).forEach(u => map.set(u.id, u.name));
-    return map;
-  }, [usersQuery.data]);
-
-  // Populate initial state from the loaded rule
-  useEffect(() => {
-    if (rule && !initialized) {
-      setDescription(rule.description);
-      setAmount(rule.amount.toString());
-      setLastDueDate(rule.lastDueOn ? new Date(`${rule.lastDueOn}T12:00:00`) : null);
-
-      let method = SplitMethod.EQUAL;
-      if (rule.splitMethod === 'unequal') method = SplitMethod.UNEQUAL;
-      else if (rule.splitMethod === 'percentage') method = SplitMethod.PERCENTAGE;
-      else if (rule.splitMethod === 'shares') method = SplitMethod.SHARES;
-      setSplitMethod(method);
-
-      const formValues = getRecurringSplitFormValues(rule.participants);
-      const ownerIsSaved = rule.participants.some(participant => participant.userId === currentUserId);
-      if (!ownerIsSaved) {
-        formValues.amounts[currentUserId] = '0';
-        formValues.percentages[currentUserId] = '0';
-        formValues.shares[currentUserId] = '1';
-      }
-      setCustomAmounts(formValues.amounts);
-      setCustomPercentages(formValues.percentages);
-      setCustomShares(formValues.shares);
-      setSelectedParticipantIds([...new Set([...rule.participants.map(p => p.userId), currentUserId])]);
-      setInitialized(true);
-    }
-  }, [rule, initialized, currentUserId]);
-
-  const participants = useMemo<ExpenseParticipant[]>(() => {
-    if (!rule) return [];
-    return selectedParticipantIds.map(userId => ({
+  const people = useMemo<ExpenseParticipant[]>(() => {
+    const names = new Map((usersQuery.data ?? []).map(person => [person.id, person.name]));
+    return peopleIds.map(userId => ({
       id: userId,
-      name: userId === currentUserId ? 'You' : usersById.get(userId) || 'Friend',
+      name: userId === currentUserId ? 'You' : names.get(userId) || 'Friend',
       isCurrentUser: userId === currentUserId,
     }));
-  }, [rule, currentUserId, usersById, selectedParticipantIds]);
+  }, [currentUserId, peopleIds, usersQuery.data]);
 
-  const numericAmount = parseFloat(amount) || 0;
+  const form = useExpenseDetails({ currentUserId, peopleIds, defaultParticipantIds });
+  const { hydrate } = form;
 
-  const participantIdsList = useMemo(() => participants.map(p => p.id), [participants]);
-
-  // Split calculation
   useEffect(() => {
-    if (splitMethod === SplitMethod.EQUAL && numericAmount > 0 && participantIdsList.length > 0) {
-      const nextAmounts = getEvenSplitValues(participantIdsList, 'equal', numericAmount);
-      setCustomAmounts(nextAmounts);
-    }
-  }, [splitMethod, numericAmount, participantIdsList]);
+    if (!rule || !currentUserId || hydratedRuleId.current === rule.id) return;
+    hydratedRuleId.current = rule.id;
+    // The owner always shares the rule; repair a rule that no longer lists them.
+    hydrate(ruleToExpenseDetails(rule, currentUserId, { ensureParticipantId: currentUserId }));
+    setLastDueDate(rule.lastDueOn ? dateOnlyToLocalDate(rule.lastDueOn) : null);
+  }, [currentUserId, hydrate, rule]);
 
-  const activeValues = useMemo(() => {
-    if (splitMethod === SplitMethod.UNEQUAL) return customAmounts;
-    if (splitMethod === SplitMethod.PERCENTAGE) return customPercentages;
-    return customShares;
-  }, [splitMethod, customAmounts, customPercentages, customShares]);
-
-  const splitProgress = useMemo(() => {
-    return getSplitProgress(
-      participantIdsList,
-      numericAmount,
-      splitMethod as 'equal' | 'unequal' | 'percentage' | 'shares',
-      activeValues
-    );
-  }, [participantIdsList, numericAmount, splitMethod, activeValues]);
-
-  const resolvedSplits = useMemo(
-    () => resolveExpenseSplits(participantIdsList, numericAmount, splitMethod, {
-      amounts: customAmounts,
-      percentages: customPercentages,
-      shares: customShares,
-    }).splits ?? [],
-    [participantIdsList, numericAmount, splitMethod, customAmounts, customPercentages, customShares],
-  );
-
+  const { split, total, resolvedSplits } = form;
   const isOwner = rule ? canManageRecurringRule(rule, currentUserId) : false;
-
-  const validateLastDueDate = useCallback((): boolean => {
-    if (!lastDueDate || !rule?.nextDueOn) return true;
-    const [year, month, day] = rule.nextDueOn.split('-').map(Number);
-    const nextDueDateObj = new Date(Date.UTC(year, month - 1, day));
-    const lastDateUtc = new Date(
-      Date.UTC(lastDueDate.getFullYear(), lastDueDate.getMonth(), lastDueDate.getDate())
-    );
-    return lastDateUtc >= nextDueDateObj;
-  }, [lastDueDate, rule]);
-
-  const canSave = useMemo(() => {
-    if (!description.trim()) return false;
-    if (numericAmount <= 0) return false;
-    if (!splitProgress.isBalanced) return false;
-    if (!validateLastDueDate()) return false;
-    if (!rule || eligibleQuery.isLoading || eligibleQuery.isError) return false;
-    if (!isRecurringParticipantSetValid(participantIdsList, eligibleIds, currentUserId, rule.scopeType)) return false;
-    return true;
-  }, [description, numericAmount, splitProgress.isBalanced, validateLastDueDate, rule, eligibleQuery.isLoading, eligibleQuery.isError, participantIdsList, eligibleIds, currentUserId]);
+  const nextDueLabel = rule?.nextDueOn ? formatRecurringLocalDate(rule.nextDueOn) : undefined;
+  const scheduleIssues = rule ? validateRecurringSchedule({
+    currentUserId,
+    scopeType: rule.scopeType,
+    payerId: split.payerId,
+    participantIds: split.participantIds,
+    eligibleIds,
+    firstDueOn: rule.firstDueOn,
+    lastDueOn: lastDueDate ? toLocalDateString(lastDueDate) : undefined,
+    earliestLastDueOn: rule.nextDueOn,
+  }) : [];
+  // Eligibility is only known once the eligible people load, so hide participant issues until then.
+  const visibleScheduleIssues = eligibleQuery.isSuccess
+    ? scheduleIssues
+    : scheduleIssues.filter(issue => issue === 'end-too-early');
+  const canSave = !!rule && form.issues.length === 0 && scheduleIssues.length === 0 &&
+    eligibleQuery.isSuccess && !saving;
 
   const handleSave = async () => {
-    if (!rule || !canSave || saveLockRef.current) return;
+    if (!rule || !canSave || !resolvedSplits || saveLockRef.current) return;
     saveLockRef.current = true;
     setSaving(true);
 
     try {
-      const result = resolveExpenseSplits(
-        participantIdsList,
-        numericAmount,
-        splitMethod as 'equal' | 'unequal' | 'percentage' | 'shares',
-        {
-          amounts: customAmounts,
-          percentages: customPercentages,
-          shares: customShares,
-        }
-      );
-
-      if (!result.splits) {
-        throw new Error(result.error || 'Please review your split amounts');
-      }
-
-      const participantPayload = result.splits.map(s => ({
-        userId: s.userId,
-        shareAmount: s.amount,
-        percentage: s.percentage,
-      }));
-
-      const lastDueStr = lastDueDate
-        ? `${lastDueDate.getFullYear()}-${String(lastDueDate.getMonth() + 1).padStart(2, '0')}-${String(lastDueDate.getDate()).padStart(2, '0')}`
-        : undefined;
-
       const ruleInput: RecurringExpenseRuleInput = {
         scopeType: rule.scopeType,
         groupId: rule.groupId,
-        description: description.trim(),
-        amount: numericAmount,
+        description: form.state.description.trim(),
+        amount: total,
         currency: rule.currency,
         paidBy: currentUserId,
-        splitMethod,
-        splitType: getRecurringSplitType(splitMethod),
+        splitMethod: split.method,
+        splitType: getRecurringSplitType(split.method),
         cadence: rule.cadence,
         anchorDay: rule.anchorDay,
         timeZone: rule.timeZone,
         firstDueOn: rule.firstDueOn,
-        lastDueOn: lastDueStr,
-        participants: participantPayload,
+        lastDueOn: lastDueDate ? toLocalDateString(lastDueDate) : undefined,
+        participants: toRecurringParticipants(split.participantIds, resolvedSplits, split.method),
       };
 
       const cmdResult = await recurringMutations.edit.mutateAsync({
@@ -367,12 +284,13 @@ export default function EditRecurringExpenseScreen() {
               testID="save-recurring-edit-button"
               accessibilityRole="button"
               accessibilityLabel="Save recurring expense changes"
-              disabled={!canSave || saving}
+              accessibilityState={{ disabled: !canSave, busy: saving }}
+              disabled={!canSave}
               onPress={handleSave}
               style={[
                 styles.saveButton,
                 {
-                  backgroundColor: canSave && !saving ? colors.tint : recurring.secondaryActionBackground,
+                  backgroundColor: canSave ? colors.tint : recurring.secondaryActionBackground,
                 },
               ]}
             >
@@ -387,7 +305,6 @@ export default function EditRecurringExpenseScreen() {
           </View>
         }
       >
-        {/* Notice Banner */}
         <View
           style={[
             styles.banner,
@@ -409,213 +326,66 @@ export default function EditRecurringExpenseScreen() {
           </ThemedText>
         </View>
 
-        {/* Description Field */}
-        <View style={styles.formGroup}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Description</ThemedText>
-          <TextInput
-            testID="edit-recurring-description"
-            accessibilityLabel="Description"
-            value={description}
-            onChangeText={setDescription}
-            placeholder="e.g. WiFi, Rent, Streaming"
-            placeholderTextColor={colors.textSecondary}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                color: colors.text,
-              },
-            ]}
-          />
-        </View>
+        <ExpenseAmountField
+          value={form.state.amount}
+          onChangeText={form.setAmount}
+          currencySymbol={getCurrencySymbol(rule.currency)}
+          testID="edit-recurring-amount"
+        />
 
-        {/* Amount Field */}
-        <View style={styles.formGroup}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Amount</ThemedText>
-          <View
-            style={[
-              styles.amountInputRow,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <ThemedText style={[styles.currencyPrefix, { color: colors.tint }]}>
-              {getCurrencySymbol(rule.currency)}
-            </ThemedText>
-            <TextInput
-              testID="edit-recurring-amount"
-              accessibilityLabel="Amount"
-              value={amount}
-              onChangeText={val => setAmount(normalizeCurrencyInput(val))}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={colors.textSecondary}
-              style={[styles.amountInput, { color: colors.text }]}
-            />
-          </View>
-        </View>
+        <ExpenseDescriptionField
+          value={form.state.description}
+          onChangeText={form.setDescription}
+          placeholder="e.g. WiFi, Rent, Streaming"
+          testID="edit-recurring-description"
+        />
 
-        {/* Split Method Selector */}
-        <View style={styles.formGroup}>
-          <SplitMethodSelector
-            splitMethod={splitMethod}
-            onSelectSplitMethod={setSplitMethod}
-          />
-        </View>
-
-        {/* Equal is informational; custom methods expose their editable allocation inputs. */}
-        {splitMethod === SplitMethod.EQUAL ? (
-          <View
-            accessibilityLabel="Equal split allocation"
-            style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <ThemedText style={[styles.summaryTitle, { color: colors.textSecondary }]}>Equal split</ThemedText>
-            {resolvedSplits.map(split => (
-              <View key={split.userId} style={styles.summaryRow}>
-                <ThemedText style={[styles.summaryLabel, styles.summaryParticipant, { color: colors.text }]}>
-                  {usersById.get(split.userId) || (split.userId === currentUserId ? 'You' : 'Friend')}
-                </ThemedText>
-                <ThemedText style={[styles.summaryValue, { color: colors.text }]}>
-                  {formatCurrency(split.amount, rule.currency)}
-                </ThemedText>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <CustomSplitBreakdown
-            splitMethod={splitMethod}
-            totalAmount={numericAmount}
-            currency={rule.currency}
-            participants={participants}
-            customAmounts={customAmounts}
-            customPercentages={customPercentages}
-            customShares={customShares}
-            onChangeCustomAmount={(userId: string, val: string) =>
-              setCustomAmounts(prev => ({ ...prev, [userId]: normalizeCurrencyInput(val) }))
-            }
-            onChangeCustomPercentage={(userId: string, val: string) =>
-              setCustomPercentages(prev => ({ ...prev, [userId]: normalizeCurrencyInput(val) }))
-            }
-            onChangeCustomShare={(userId: string, val: string) =>
-              setCustomShares(prev => ({ ...prev, [userId]: val.replace(/[^0-9]/g, '') }))
-            }
-            splitProgress={splitProgress}
-            readyLabel="Ready to save"
-          />
-        )}
-
-        <View style={styles.formGroup}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Participants</ThemedText>
+        <View style={styles.splitSection}>
           {rule.status === 'paused' && rule.pausedReason && (
-            <ThemedText style={[styles.validationError, { color: colors.textSecondary }]}>
+            <ThemedText style={[styles.note, { color: colors.textSecondary }]}>
               Repair this paused rule by removing people who are no longer eligible or adding a current group member/friend. Resolve the split before saving.
             </ThemedText>
           )}
-          {participants.map(participant => (
-            <View key={participant.id} style={[styles.participantEditRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <ThemedText style={{ color: colors.text, flex: 1 }}>{participant.name}</ThemedText>
-              {participant.isCurrentUser ? (
-                <ThemedText style={{ color: colors.textSecondary }}>Owner</ThemedText>
-              ) : (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${participant.name}`}
-                  onPress={() => {
-                    setSelectedParticipantIds(ids => ids.filter(id => id !== participant.id));
-                    setCustomAmounts(values => { const next = { ...values }; delete next[participant.id]; return next; });
-                    setCustomPercentages(values => { const next = { ...values }; delete next[participant.id]; return next; });
-                    setCustomShares(values => { const next = { ...values }; delete next[participant.id]; return next; });
-                  }}
-                  style={styles.participantEditButton}
-                ><ThemedText style={{ color: colors.error }}>Remove</ThemedText></TouchableOpacity>
-              )}
-            </View>
-          ))}
-          {eligibleQuery.isLoading ? <ActivityIndicator size="small" color={colors.tint} /> : null}
-          {eligibleIds.filter(id => id !== currentUserId && !selectedParticipantIds.includes(id)).map(id => (
-            <TouchableOpacity
-              key={id}
-              accessibilityRole="button"
-              accessibilityLabel={`Add ${usersById.get(id) || 'eligible person'}`}
-              onPress={() => {
-                setSelectedParticipantIds(ids => [...ids, id]);
-                setCustomAmounts(values => ({ ...values, [id]: '0' }));
-                setCustomPercentages(values => ({ ...values, [id]: '0' }));
-                setCustomShares(values => ({ ...values, [id]: '1' }));
-              }}
-              style={[styles.participantEditRow, styles.participantEditButton, { borderColor: colors.border, backgroundColor: colors.card }]}
-            ><ThemedText style={{ color: colors.tint }}>Add {usersById.get(id) || 'eligible person'}</ThemedText></TouchableOpacity>
-          ))}
-          {eligibleQuery.isError && (
-            <View style={{ gap: 8 }}>
-              <ThemedText style={{ color: colors.error }}>Could not load eligible participants. Retry before saving changes.</ThemedText>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading eligible participants" onPress={() => void eligibleQuery.refetch()} style={[styles.participantEditRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                <ThemedText style={{ color: colors.tint }}>Retry</ThemedText>
-              </TouchableOpacity>
-            </View>
-          )}
-          {!eligibleQuery.isLoading && !eligibleQuery.isError && rule.scopeType === 'group' && !eligibleIds.includes(currentUserId) && <ThemedText style={[styles.validationError, { color: colors.error }]}>You must be an eligible group member to keep this rule active.</ThemedText>}
-          {participants.length < 2 && <ThemedText style={[styles.validationError, { color: colors.error }]}>Add at least one eligible person besides you.</ThemedText>}
-        </View>
-
-        {/* Optional Last Due Date */}
-        <View style={styles.formGroup}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>
-            End date (Optional)
-          </ThemedText>
-          <View style={styles.datePickerRow}>
-            <TouchableOpacity
-              testID="edit-recurring-last-date-button"
-              accessibilityRole="button"
-              accessibilityLabel={lastDueDate ? `End date: ${formatRecurringLocalDate(`${lastDueDate.getFullYear()}-${String(lastDueDate.getMonth() + 1).padStart(2, '0')}-${String(lastDueDate.getDate()).padStart(2, '0')}`)}` : 'No end date'}
-              onPress={() => setShowLastDuePicker(true)}
-              style={[
-                styles.dateButton,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <ThemedText style={{ color: lastDueDate ? colors.text : colors.textSecondary }}>
-                {lastDueDate
-                  ? formatRecurringLocalDate(
-                      `${lastDueDate.getFullYear()}-${String(lastDueDate.getMonth() + 1).padStart(2, '0')}-${String(lastDueDate.getDate()).padStart(2, '0')}`
-                    )
-                  : 'No end date (repeats until stopped)'}
-              </ThemedText>
-            </TouchableOpacity>
-
-            {lastDueDate && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Clear end date"
-                onPress={() => setLastDueDate(null)}
-                style={[styles.clearDateButton, { borderColor: colors.border }]}
-              >
-                <ThemedText style={{ color: colors.textSecondary, fontSize: 13 }}>Clear</ThemedText>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {!validateLastDueDate() && (
-            <ThemedText style={[styles.validationError, { color: colors.error }]}>
-              End date cannot precede the next due date ({formatRecurringLocalDate(rule.nextDueOn || '')}).
-            </ThemedText>
-          )}
-
-          {showLastDuePicker && (
-            <DateTimePicker
-              value={lastDueDate || new Date()}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onValueChange={(_, date) => {
-                if (Platform.OS !== 'ios') setShowLastDuePicker(false);
-                if (date) setLastDueDate(date);
-              }}
-              onDismiss={() => setShowLastDuePicker(false)}
+          {eligibleQuery.isError ? (
+            <AsyncErrorState
+              variant="compact"
+              title="Couldn't load eligible people"
+              message="Retry before saving changes."
+              onRetry={() => void eligibleQuery.refetch()}
+            />
+          ) : eligibleQuery.isPending || usersQuery.isPending ? (
+            <Skeleton height={64} borderRadius={12} />
+          ) : (
+            <ExpenseSplitField
+              value={split}
+              onApply={form.applySplit}
+              people={people}
+              group={rule.scopeType === 'group'}
+              participantPicker
+              canEditPayer={false}
+              lockedParticipantIds={[currentUserId]}
+              currentUserId={currentUserId}
+              amount={total}
+              currency={rule.currency}
+              description={form.state.description}
             />
           )}
+        </View>
+
+        <View style={[styles.scheduleCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <RecurringEndDateField
+            value={lastDueDate}
+            onChange={setLastDueDate}
+            minimumDate={rule.nextDueOn ? dateOnlyToLocalDate(rule.nextDueOn) : new Date()}
+            buttonTestID="edit-recurring-last-date-button"
+            pickerTestID="edit-recurring-last-date-picker"
+          />
+          {visibleScheduleIssues.map(issue => (
+            <RecurringIssueBanner
+              key={issue}
+              message={getRecurringScheduleIssueMessage(issue, { earliestLastDueLabel: nextDueLabel })}
+            />
+          ))}
         </View>
 
         {/* Non-editable schedule parameters summary */}
@@ -650,10 +420,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 160,
-    gap: 16,
   },
   loadingContainer: {
     paddingHorizontal: 20,
@@ -669,6 +438,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     gap: 4,
+    marginBottom: 22,
   },
   bannerTitle: {
     fontSize: 15,
@@ -679,74 +449,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  formGroup: {
+  splitSection: {
     gap: 8,
+    marginBottom: 24,
   },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  input: {
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    fontSize: 16,
-  },
-  amountInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 52,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-  },
-  currencyPrefix: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    marginRight: 6,
-  },
-  amountInput: {
-    flex: 1,
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    paddingVertical: 0,
-  },
-  datePickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  dateButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  clearDateButton: {
-    paddingHorizontal: 14,
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  participantEditRow: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' },
-  participantEditButton: { justifyContent: 'center', paddingVertical: 10 },
-  validationError: {
+  note: {
     fontSize: 12,
-    marginTop: 2,
+    lineHeight: 16,
+  },
+  scheduleCard: {
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 14,
+    marginBottom: 16,
   },
   summaryCard: {
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
     gap: 8,
-    marginTop: 4,
   },
   summaryTitle: {
     fontSize: 13,
@@ -766,10 +488,6 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  summaryParticipant: {
-    flex: 1,
-    flexShrink: 1,
   },
   footerContainer: {
     paddingHorizontal: 20,

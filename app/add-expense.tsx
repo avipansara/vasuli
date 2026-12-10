@@ -29,18 +29,31 @@ import type { RecurringExpenseCadence, RecurringExpenseRuleInput } from '@/types
 import { formatDate } from '@/utils/date';
 import { filterFriendsForExpenseSearch } from '@/utils/friend-search';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
-import { resolveExpenseSplits } from '@/utils/split-validation';
-import { getVisibleEmail, normalizeCurrencyInput } from '@/utils/validation';
+import { getVisibleEmail } from '@/utils/validation';
 import { getInitialPostingState } from '@/utils/recurring-schedule';
-import { getRecurringSplitFormValues, isRecurringParticipantSetValid } from '@/utils/recurring-edit-form';
+import { getRecurringSplitType } from '@/utils/recurring-edit-form';
 import { getCurrencySymbol } from '@/utils/currency';
+import {
+  getRecurringScheduleIssueMessage,
+  ruleToExpenseDetails,
+  toLocalDateString,
+  toRecurringParticipants,
+  validateRecurringSchedule,
+} from '@/utils/expense-form';
 import {
   ExpenseParticipant,
   SplitMethod,
   SplitType,
 } from '@/components/expenses';
+import {
+  ExpenseAmountField,
+  ExpenseDateField,
+  ExpenseDescriptionField,
+  RecurringEndDateField,
+  RecurringIssueBanner,
+} from '@/components/expenses/expense-form-fields';
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { useExpenseDetails } from '@/hooks/use-expense-details';
 import NetInfo from '@react-native-community/netinfo';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -88,6 +101,10 @@ function RecurringReviewSheetContainer({ children, style }: RecurringReviewSheet
 }
 
 export default function AddExpenseScreen() {
+  return <ExpenseForm />;
+}
+
+function ExpenseForm() {
   const { colors, recurring, settle, isDark } = useThemeColors();
   const { user } = useAuth();
   const { currency: preferredCurrency } = useCurrency();
@@ -105,16 +122,11 @@ export default function AddExpenseScreen() {
   const prefillRuleQuery = useRecurringExpenseRule(currentUserId, prefillRuleId || '');
   const prefillAppliedRef = useRef(false);
 
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
   const [formCurrency, setFormCurrency] = useState<string>(preferredCurrency);
   const formCurrencySymbol = getCurrencySymbol(formCurrency);
-  const [expenseDate, setExpenseDate] = useState(() => new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
   const [repeatCadence, setRepeatCadence] = useState<'none' | RecurringExpenseCadence>('none');
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [lastDueDate, setLastDueDate] = useState<Date | null>(null);
-  const [showLastDuePicker, setShowLastDuePicker] = useState(false);
   const [showRecurringReview, setShowRecurringReview] = useState(false);
   const [recurringError, setRecurringError] = useState('');
   const [recurringSaving, setRecurringSaving] = useState(false);
@@ -124,7 +136,6 @@ export default function AddExpenseScreen() {
   const [expenseStep, setExpenseStep] = useState<1 | 2>(preselectedGroupId || preselectedFriendId ? 2 : 1);
   const [splitType, setSplitType] = useState<SplitType>(preselectedFriendId ? SplitType.FRIENDS : (preselectedGroupId ? SplitType.GROUP : SplitType.GROUP));
   const [selectedGroupId, setSelectedGroupId] = useState(preselectedGroupId || '');
-  const [groupSplitSelection, setGroupSplitSelection] = useState<{ groupId: string; participantIds: string[] } | null>(null);
   const groupsQuery = useQuery({
     queryKey: queryKeys.expenses.formGroups(currentUserId),
     enabled: !!currentUserId,
@@ -149,7 +160,6 @@ export default function AddExpenseScreen() {
   const friends = useMemo(() => friendsQuery.data ?? [], [friendsQuery.data]);
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(preselectedFriendId ? [preselectedFriendId] : []);
-  const [selectedPayerId, setSelectedPayerId] = useState(currentUserId);
   const [loading, setLoading] = useState(false);
   const dataLoading = groupsQuery.isLoading || friendsQuery.isLoading;
   const dataLoadError = groupsQuery.error || friendsQuery.error;
@@ -157,72 +167,54 @@ export default function AddExpenseScreen() {
   const groupMembers = useMemo(() => groupMemberIds ?? [], [groupMemberIds]);
   const groupMemberUsers = useMemo(() => groupMembersQuery.data?.memberUsers ?? [], [groupMembersQuery.data?.memberUsers]);
   const groupMembersLoadError = groupMembersQuery.error;
-  const [splitMethod, setSplitMethod] = useState<SplitMethod>(SplitMethod.EQUAL);
-  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
-  const [customPercentages, setCustomPercentages] = useState<Record<string, string>>({});
-  const [customShares, setCustomShares] = useState<Record<string, string>>({});
+  const splitPeopleIds = useMemo(
+    () => splitType === SplitType.GROUP ? groupMembers : [currentUserId, ...selectedFriendIds],
+    [currentUserId, groupMembers, selectedFriendIds, splitType],
+  );
+  const splitPeople = useMemo<ExpenseParticipant[]>(() => splitPeopleIds.map(id => {
+    if (id === currentUserId) return { id, name: 'You', isCurrentUser: true };
+    const person = getGroupExpenseParticipant(id, groupMemberUsers, friends);
+    return { id, name: person?.name || 'Member' };
+  }), [currentUserId, friends, groupMemberUsers, splitPeopleIds]);
+  // Everyone in the group, or you and the chosen friends, shares the expense until the split picks people.
+  const form = useExpenseDetails({ currentUserId, peopleIds: splitPeopleIds, defaultParticipantIds: splitPeopleIds });
+  const { hydrate } = form;
+  const { description, amount, date: expenseDate } = form.state;
+  const { split, total, resolvedSplits } = form;
+  const activeUserIds = split.participantIds;
 
   useEffect(() => {
     const rule = prefillRuleQuery.data;
     if (rule && !prefillAppliedRef.current) {
       prefillAppliedRef.current = true;
-      setDescription(rule.description);
+      const details = ruleToExpenseDetails(rule, currentUserId);
+      const isGroupRule = rule.scopeType === 'group' && !!rule.groupId;
+      // A friends rule shares between you and its friends, which the friend selection already expresses.
+      hydrate(isGroupRule ? details : { ...details, split: { ...details.split, participantIds: null } });
       setShowMoreOptions(true);
-      setAmount(rule.amount.toString());
       setFormCurrency(rule.currency);
       setRepeatCadence(rule.cadence);
       setExpenseStep(2);
-      if (rule.scopeType === 'group' && rule.groupId) {
+      if (isGroupRule) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Query data prefills the form once the saved rule is available.
         setSplitType(SplitType.GROUP);
-        setSelectedGroupId(rule.groupId);
-        setGroupSplitSelection({ groupId: rule.groupId, participantIds: rule.participants.map(p => p.userId) });
+        setSelectedGroupId(rule.groupId!);
       } else {
         setSplitType(SplitType.FRIENDS);
-        const friendIds = rule.participants
-          .map(p => p.userId)
-          .filter(id => id !== currentUserId);
-        setSelectedFriendIds(friendIds);
+        setSelectedFriendIds(rule.participants.map(p => p.userId).filter(id => id !== currentUserId));
       }
-      let method = SplitMethod.EQUAL;
-      if (rule.splitMethod === 'unequal') method = SplitMethod.UNEQUAL;
-      else if (rule.splitMethod === 'percentage') method = SplitMethod.PERCENTAGE;
-      else if (rule.splitMethod === 'shares') method = SplitMethod.SHARES;
-      setSplitMethod(method);
-
-      const formValues = getRecurringSplitFormValues(rule.participants);
-      setCustomAmounts(formValues.amounts);
-      setCustomPercentages(formValues.percentages);
-      setCustomShares(formValues.shares);
     }
-  }, [prefillRuleQuery.data, currentUserId, preferredCurrency]);
+  }, [prefillRuleQuery.data, currentUserId, hydrate]);
 
-  const activeUserIds = useMemo(
-    () => splitType === SplitType.GROUP
-      ? (groupSplitSelection?.groupId === selectedGroupId ? groupSplitSelection.participantIds : groupMembers)
-      : [currentUserId, ...selectedFriendIds],
-    [currentUserId, groupMembers, groupSplitSelection, selectedFriendIds, selectedGroupId, splitType]
-  );
-
-  const splitPeople = useMemo<ExpenseParticipant[]>(() => {
-    const ids = splitType === SplitType.GROUP ? groupMembers : [currentUserId, ...selectedFriendIds];
-    return ids.map(id => {
-      if (id === currentUserId) return { id, name: 'You', isCurrentUser: true };
-      const person = getGroupExpenseParticipant(id, groupMemberUsers, friends);
-      return { id, name: person?.name || 'Member' };
-    });
-  }, [currentUserId, friends, groupMemberUsers, groupMembers, selectedFriendIds, splitType]);
   const participants = activeUserIds
     .map(id => splitPeople.find(person => person.id === id))
     .filter((person): person is ExpenseParticipant => !!person);
-  const activeValues = splitMethod === SplitMethod.UNEQUAL ? customAmounts
-    : splitMethod === SplitMethod.PERCENTAGE ? customPercentages : customShares;
 
   // Animations
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(30));
 
   // Input refs for focus management
-  const amountInputRef = useRef<TextInputInstance>(null);
   const descriptionInputRef = useRef<TextInputInstance>(null);
 
   const visibleFriends = useMemo(() => {
@@ -276,7 +268,14 @@ export default function AddExpenseScreen() {
     await groupMembersQuery.refetch();
   }, [groupMembersQuery]);
 
+  const selectGroup = (groupId: string) => {
+    if (groupId === selectedGroupId) return;
+    setSelectedGroupId(groupId);
+    form.resetParticipants();
+  };
+
   const toggleFriend = (friendId: string) => {
+    form.resetParticipants();
     if (selectedFriendIds.includes(friendId)) {
       setSelectedFriendIds(selectedFriendIds.filter(id => id !== friendId));
     } else {
@@ -284,42 +283,38 @@ export default function AddExpenseScreen() {
     }
   };
 
-  const isValid = description.trim() && amount.trim() && parseFloat(amount) > 0 &&
-    (splitType === SplitType.GROUP ? selectedGroupId : selectedFriendIds.length > 0);
   const canContinue = splitType === SplitType.GROUP ? !!selectedGroupId : selectedFriendIds.length > 0;
   const isRecurring = repeatCadence !== 'none';
   const selectedGroup = groups.find(group => group.id === selectedGroupId);
   const selectedFriendNames = selectedFriendIds
     .map(friendId => friends.find(friend => friend.id === friendId)?.name)
     .filter((name): name is string => !!name);
-  const activePayerId = splitPeople.some(person => person.id === selectedPayerId) ? selectedPayerId : currentUserId;
-  const resolvedSplits = resolveExpenseSplits(activeUserIds, parseFloat(amount) || 0, splitMethod, {
-    amounts: customAmounts,
-    percentages: customPercentages,
-    shares: customShares,
-  }).splits;
-  const canSubmit = !!isValid && !!resolvedSplits &&
+  const activePayerId = split.payerId;
+  const canSubmit = canContinue && form.issues.length === 0 &&
     (splitType !== SplitType.GROUP || groupMembersQuery.isSuccess);
   const formattedExpenseDate = formatDate(expenseDate);
   const formattedLastDueDate = lastDueDate ? formatDate(lastDueDate) : 'No end date';
-  const localDateString = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const formatRecurringLocalDate = (date: string) => formatDate(new Date(`${date}T12:00:00`));
-  const firstDueOn = localDateString(expenseDate);
-  const recurringDatesValid = firstDueOn >= localDateString(new Date()) && (!lastDueDate || localDateString(lastDueDate) >= firstDueOn);
-  const recurringParticipantsValid = isRecurringParticipantSetValid(activeUserIds, splitPeople.map(person => person.id), currentUserId, splitType);
-  const canSaveRecurring = !!canSubmit && recurringParticipantsValid && activePayerId === currentUserId && recurringDatesValid && !recurringSuccess && !loading && !recurringSaving && !recurringMutations.create.isPending;
+  const firstDueOn = toLocalDateString(expenseDate);
+  const todayLocal = toLocalDateString(new Date());
+  const recurringIssues = validateRecurringSchedule({
+    currentUserId,
+    scopeType: splitType,
+    payerId: activePayerId,
+    participantIds: activeUserIds,
+    eligibleIds: splitPeopleIds,
+    firstDueOn,
+    earliestFirstDueOn: todayLocal,
+    lastDueOn: lastDueDate ? toLocalDateString(lastDueDate) : undefined,
+    earliestLastDueOn: firstDueOn,
+  });
+  const canSaveRecurring = canSubmit && recurringIssues.length === 0 && !recurringSuccess && !loading && !recurringSaving && !recurringMutations.create.isPending;
   const resolvedTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const recurrencePostingState = isRecurring
     ? getInitialPostingState({ dueDate: firstDueOn, timeZone: resolvedTimeZone, createdAt: new Date() })
     : 'future';
-  const resolvedRecurringShares = activeUserIds.map(userId => {
-    const split = resolvedSplits?.find(item => item.userId === userId);
-    return {
-      userId,
-      shareAmount: split?.amount ?? 0,
-      ...(splitMethod === SplitMethod.PERCENTAGE ? { percentage: split?.percentage ?? 0 } : {}),
-    };
-  });
+  const splitMethod = split.method;
+  const resolvedRecurringShares = toRecurringParticipants(activeUserIds, resolvedSplits ?? [], splitMethod);
   const recurringSplitLabel = splitMethod === SplitMethod.EQUAL ? 'Split evenly' : splitMethod === SplitMethod.UNEQUAL ? 'Custom amounts' : splitMethod === SplitMethod.PERCENTAGE ? 'Percentage split' : 'Share-based split';
   const recurringScopeLabel = splitType === SplitType.GROUP ? selectedGroup?.name || 'Selected group' : selectedFriendNames.join(', ');
   const [recurringSubmission] = useState(() => createRecurringExpenseSubmission({
@@ -343,8 +338,6 @@ export default function AddExpenseScreen() {
     if (isRecurring) {
       if (canSaveRecurring) {
         Keyboard.dismiss();
-        setShowDatePicker(false);
-        setShowLastDuePicker(false);
         setShowRecurringReview(true);
       }
       return;
@@ -356,16 +349,16 @@ export default function AddExpenseScreen() {
     scopeType: splitType === SplitType.GROUP ? 'group' : 'friends',
     ...(splitType === SplitType.GROUP ? { groupId: selectedGroupId } : {}),
     description: description.trim(),
-    amount: Number(amount),
+    amount: total,
     currency: formCurrency,
     paidBy: currentUserId,
     splitMethod,
-    splitType: splitMethod === SplitMethod.EQUAL ? 'equal' : splitMethod === SplitMethod.PERCENTAGE ? 'percentage' : 'exact',
+    splitType: getRecurringSplitType(splitMethod),
     cadence: repeatCadence as RecurringExpenseCadence,
     anchorDay: repeatCadence === 'weekly' ? expenseDate.getDay() : expenseDate.getDate(),
     timeZone: resolvedTimeZone,
     firstDueOn,
-    ...(lastDueDate ? { lastDueOn: localDateString(lastDueDate) } : {}),
+    ...(lastDueDate ? { lastDueOn: toLocalDateString(lastDueDate) } : {}),
     participants: resolvedRecurringShares,
   });
 
@@ -442,7 +435,7 @@ export default function AddExpenseScreen() {
 
     setLoading(true);
     try {
-      const amountNum = parseFloat(amount);
+      const amountNum = total;
       const trimmedDescription = description.trim();
       const participantIds = resolvedSplits.map(split => split.userId);
 
@@ -608,64 +601,21 @@ export default function AddExpenseScreen() {
                   </ThemedText>
                 </View>
               </View>
-              {/* Amount Input - Hero Style */}
-              <View style={styles.amountSection}>
-                <View
-                  style={[
-                    styles.amountCard,
-                    {
-                      backgroundColor: settle.heroBackground,
-                      borderColor: settle.heroBorder,
-                    },
-                  ]}>
-                  <View style={styles.amountHeader}>
-                    <ThemedText style={[styles.amountLabel, { color: colors.textSecondary }]}>
-                      Amount
-                    </ThemedText>
-                  </View>
-                  <View style={styles.amountInputRow}>
-                    <Text style={[styles.currencySymbol, { color: settle.accentText }]}>{formCurrencySymbol}</Text>
-                    <TextInput
-                      ref={amountInputRef}
-                      style={[styles.amountInput, { color: settle.accentText }]}
-                      value={amount}
-                      onChangeText={(text) => setAmount(normalizeCurrencyInput(text))}
-                      placeholder="0.00"
-                      placeholderTextColor={colors.textSecondary}
-                      keyboardType="decimal-pad"
-                      returnKeyType="next"
-                      maxFontSizeMultiplier={1.4}
-                      onSubmitEditing={() => descriptionInputRef.current?.focus()}
-                      blurOnSubmit={false}
-                      testID="expense-amount-input"
-                    />
-                  </View>
-                </View>
-              </View>
+              <ExpenseAmountField
+                value={amount}
+                onChangeText={form.setAmount}
+                currencySymbol={formCurrencySymbol}
+                onSubmitEditing={() => descriptionInputRef.current?.focus()}
+                testID="expense-amount-input"
+              />
 
-              {/* Description Input */}
-              <View style={styles.inputSection}>
-                <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  Description
-                </ThemedText>
-                <View style={[styles.inputContainer, {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                }]}>
-                  <IconSymbol name="doc.text" size={20} color={colors.textSecondary} />
-                  <TextInput
-                    ref={descriptionInputRef}
-                    style={[styles.textInput, { color: colors.text }]}
-                    value={description}
-                    onChangeText={setDescription}
-                    placeholder="e.g. Dinner, Groceries, Uber..."
-                    placeholderTextColor={colors.textSecondary}
-                    returnKeyType="done"
-                    onSubmitEditing={() => Keyboard.dismiss()}
-                    testID="expense-description-input"
-                  />
-                </View>
-              </View>
+              <ExpenseDescriptionField
+                inputRef={descriptionInputRef}
+                value={description}
+                onChangeText={form.setDescription}
+                placeholder="e.g. Dinner, Groceries, Uber..."
+                testID="expense-description-input"
+              />
 
               {splitType === SplitType.GROUP && groupMembersLoadError ? (
                 <AsyncErrorState variant="compact" title="Couldn't load members"
@@ -674,54 +624,28 @@ export default function AddExpenseScreen() {
               ) : splitType === SplitType.GROUP && groupMembersQuery.isPending ? (
                 <Skeleton height={64} borderRadius={12} />
               ) : (
-                <ExpenseSplitField
-                  value={{ payerId: activePayerId, participantIds: activeUserIds, method: splitMethod, values: activeValues }}
-                  people={splitPeople}
-                  group={splitType === SplitType.GROUP}
-                  currentUserId={currentUserId}
-                  amount={parseFloat(amount) || 0}
-                  currency={formCurrency}
-                  description={description}
-                  onApply={split => {
-                    setSelectedPayerId(split.payerId);
-                    setSplitMethod(split.method);
-                    if (splitType === SplitType.GROUP) {
-                      setGroupSplitSelection({ groupId: selectedGroupId, participantIds: split.participantIds });
-                    }
-                    if (split.method === SplitMethod.UNEQUAL) setCustomAmounts(split.values);
-                    if (split.method === SplitMethod.PERCENTAGE) setCustomPercentages(split.values);
-                    if (split.method === SplitMethod.SHARES) setCustomShares(split.values);
-                  }}
-                />
+                <View style={styles.splitSection}>
+                  <ExpenseSplitField
+                    value={split}
+                    people={splitPeople}
+                    group={splitType === SplitType.GROUP}
+                    currentUserId={currentUserId}
+                    amount={total}
+                    currency={formCurrency}
+                    description={description}
+                    onApply={form.applySplit}
+                  />
+                </View>
               )}
 
-              <View style={styles.inputSection}>
-                <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>{isRecurring ? 'First expense date' : 'Date'}</ThemedText>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={`${isRecurring ? 'First expense date' : 'Expense date'}, ${formattedExpenseDate}`}
-                  onPress={() => setShowDatePicker(current => !current)}
-                  style={[styles.inputContainer, {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                  }]}>
-                  <IconSymbol name="calendar" size={20} color={colors.textSecondary} />
-                  <ThemedText style={[styles.textInput, { color: colors.text }]}>{!isRecurring && firstDueOn === localDateString(new Date()) ? 'Today' : formattedExpenseDate}</ThemedText>
-                </TouchableOpacity>
-                {showDatePicker && (
-                  <DateTimePicker
-                    testID="expense-date-picker"
-                    value={expenseDate}
-                    mode="date"
-                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                    onValueChange={(_, selectedDate) => {
-                      if (Platform.OS !== 'ios') setShowDatePicker(false);
-                      setExpenseDate(selectedDate);
-                    }}
-                    onDismiss={() => setShowDatePicker(false)}
-                  />
-                )}
-              </View>
+              <ExpenseDateField
+                label={isRecurring ? 'First expense date' : 'Date'}
+                accessibilityLabel={isRecurring ? 'First expense date' : 'Expense date'}
+                value={expenseDate}
+                onChange={form.setDate}
+                displayText={!isRecurring && firstDueOn === todayLocal ? 'Today' : undefined}
+                pickerTestID="expense-date-picker"
+              />
 
               <TouchableOpacity testID="expense-more-options" accessibilityRole="button"
                 accessibilityState={{ expanded: showMoreOptions }}
@@ -775,100 +699,24 @@ export default function AddExpenseScreen() {
                       </View>
                     </View>
 
-                    {/* End Date Field */}
-                    <View style={styles.recurringFieldGroup}>
-                      <View style={styles.recurringFieldHeader}>
-                        <ThemedText style={[styles.recurringFieldLabel, { color: colors.text }]}>
-                          End date
-                        </ThemedText>
-                        <ThemedText style={[styles.recurringFieldOptional, { color: colors.textSecondary }]}>
-                          Optional
-                        </ThemedText>
-                      </View>
+                    <RecurringEndDateField
+                      value={lastDueDate}
+                      onChange={setLastDueDate}
+                      minimumDate={expenseDate}
+                      pickerTestID="expense-last-due-picker"
+                    />
 
-                      <View style={[styles.recurringDateRow, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)', borderColor: colors.border }]}>
-                        <IconSymbol name="calendar" size={18} color={colors.textSecondary} />
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          accessibilityLabel={lastDueDate ? `End date, last eligible date ${formattedLastDueDate}` : 'End date optional, no end date selected'}
-                          onPress={() => setShowLastDuePicker(current => !current)}
-                          style={styles.endDateButton}>
-                          <ThemedText style={[styles.endDateText, { color: lastDueDate ? colors.text : colors.textSecondary }]}>
-                            {lastDueDate ? formattedLastDueDate : 'No end date (repeats indefinitely)'}
-                          </ThemedText>
-                        </TouchableOpacity>
-                        {lastDueDate && (
-                          <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel="Remove end date"
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            onPress={() => setLastDueDate(null)}
-                            style={styles.clearEndDate}>
-                            <IconSymbol name="xmark.circle.fill" size={18} color={colors.textSecondary} />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-
-                      <ThemedText style={[styles.recurringFieldHint, { color: colors.textSecondary }]}>
-                        {lastDueDate
-                          ? `Schedule cutoff. No expenses will be added after this date.`
-                          : 'Expenses will post automatically until you pause or stop them.'}
-                      </ThemedText>
-                    </View>
-
-                    {showLastDuePicker && (
-                      <DateTimePicker
-                        testID="expense-last-due-picker"
-                        value={lastDueDate || expenseDate}
-                        minimumDate={expenseDate}
-                        mode="date"
-                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                        onValueChange={(_, selectedDate) => {
-                          if (Platform.OS !== 'ios') setShowLastDuePicker(false);
-                          if (selectedDate) setLastDueDate(selectedDate);
-                        }}
-                        onDismiss={() => setShowLastDuePicker(false)}
-                      />
-                    )}
-
-                    {!recurringParticipantsValid && (
-                      <ThemedText accessibilityRole="alert" style={{ color: colors.error }}>
-                        Include yourself and at least one other person in the recurring split.
-                      </ThemedText>
-                    )}
-                    {/* Alerts / Validation */}
-                    {activePayerId !== currentUserId && (
-                      <View style={[styles.recurringAlertBanner, { backgroundColor: recurring.pausedBannerBackground, borderColor: recurring.pausedBannerBorder }]}>
+                    {recurringIssues.map(issue => issue === 'payer-must-be-you' ? (
+                      <View key={issue} style={[styles.recurringAlertBanner, { backgroundColor: recurring.pausedBannerBackground, borderColor: recurring.pausedBannerBorder }]}>
                         <IconSymbol name="exclamationmark.triangle" size={16} color={recurring.paused} />
                         <ThemedText style={[styles.recurringAlertBannerText, { color: recurring.pausedText }]}>
-                          Choose You as the payer before saving a recurring expense.
+                          {getRecurringScheduleIssueMessage(issue)}
                         </ThemedText>
                       </View>
-                    )}
-                    {firstDueOn < localDateString(new Date()) && (
-                      <View style={[styles.recurringAlertBanner, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.1)', borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.2)' }]}>
-                        <IconSymbol name="exclamationmark.circle" size={16} color={colors.error} />
-                        <ThemedText accessibilityRole="alert" style={[styles.recurringAlertBannerText, { color: colors.error }]}>
-                          A recurring expense must start today or later.
-                        </ThemedText>
-                      </View>
-                    )}
-                    {lastDueDate && localDateString(lastDueDate) < firstDueOn && (
-                      <View style={[styles.recurringAlertBanner, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.1)', borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.2)' }]}>
-                        <IconSymbol name="exclamationmark.circle" size={16} color={colors.error} />
-                        <ThemedText accessibilityRole="alert" style={[styles.recurringAlertBannerText, { color: colors.error }]}>
-                          The last due date must be on or after the first expense.
-                        </ThemedText>
-                      </View>
-                    )}
-                    {!!recurringError && (
-                      <View style={[styles.recurringAlertBanner, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.1)', borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.2)' }]}>
-                        <IconSymbol name="exclamationmark.circle" size={16} color={colors.error} />
-                        <ThemedText accessibilityRole="alert" style={[styles.recurringAlertBannerText, { color: colors.error }]}>
-                          {recurringError}
-                        </ThemedText>
-                      </View>
-                    )}
+                    ) : (
+                      <RecurringIssueBanner key={issue} message={getRecurringScheduleIssueMessage(issue)} />
+                    ))}
+                    {!!recurringError && <RecurringIssueBanner message={recurringError} />}
                   </View>
                 )}
               </View>
@@ -905,6 +753,7 @@ export default function AddExpenseScreen() {
                   onPress={() => {
                     setFriendSearchQuery('');
                     setSplitType(SplitType.GROUP);
+                    form.resetParticipants();
                   }}>
                   <IconSymbol
                     name="person.3.fill"
@@ -929,7 +778,10 @@ export default function AddExpenseScreen() {
                         : 'transparent',
                     },
                   ]}
-                  onPress={() => setSplitType(SplitType.FRIENDS)}>
+                  onPress={() => {
+                    setSplitType(SplitType.FRIENDS);
+                    form.resetParticipants();
+                  }}>
                   <IconSymbol
                     name="person.2.fill"
                     size={17}
@@ -992,7 +844,7 @@ export default function AddExpenseScreen() {
                           style={[
                             styles.optionRow
                           ]}
-                          onPress={() => !preselectedGroupId && setSelectedGroupId(group.id)}
+                          onPress={() => !preselectedGroupId && selectGroup(group.id)}
                           disabled={!!preselectedGroupId}>
                           <View style={[styles.optionIcon, {
                             backgroundColor: selectedGroupId === group.id
@@ -1186,29 +1038,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   footerButton: { minHeight: 48, justifyContent: 'center' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 16,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  headerRight: {
-    width: 44,
-  },
   headerButton: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -1251,12 +1080,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
   },
-  keyboardView: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: 18,
     paddingBottom: 115,
@@ -1267,44 +1090,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  amountSection: {
-    marginBottom: 22,
-  },
-  amountCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 18,
-  },
-  amountHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 10,
-  },
-  amountLabel: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  amountInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  currencySymbol: {
-    fontSize: 44,
-    fontWeight: '700',
-    marginRight: 4,
-  },
-  amountInput: {
-    flexShrink: 1,
-    fontSize: 44,
-    fontWeight: '700',
-    minWidth: 120,
-    textAlign: 'center',
+  splitSection: {
+    marginBottom: 24,
   },
   inputSection: {
     marginBottom: 24,
@@ -1376,52 +1163,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  recurringFieldGroup: {
-    gap: 6,
-  },
-  recurringFieldHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  recurringFieldLabel: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  recurringFieldOptional: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  recurringDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 48,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 10,
-  },
-  endDateButton: {
-    flex: 1,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  endDateText: {
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  clearEndDate: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recurringFieldHint: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginTop: 2,
-  },
   recurringAlertBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1436,21 +1177,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '500',
   },
-  recurrenceHint: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-  },
   recurrenceNotice: {
     fontSize: 13,
     lineHeight: 18,
     marginTop: 8,
-  },
-  lastDueRow: {
-    marginTop: 12,
-    marginBottom: 2,
-    minHeight: 52,
-    paddingVertical: 4,
   },
   recurringSuccess: {
     padding: 16,
@@ -1587,15 +1317,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#fff',
   },
-  toggleTextActive: {
-    color: '#2DD4BF',
-  },
   selectionSection: {
     marginBottom: 24,
-  },
-  loadingContainer: {
-    padding: 40,
-    alignItems: 'center',
   },
   optionsList: {
     gap: 10,
@@ -1670,24 +1393,5 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-  },
-  submitButton: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  submitButtonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingVertical: 18,
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '700',
   },
 });

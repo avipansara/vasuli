@@ -17,30 +17,24 @@ import { userService } from '@/services/user-service';
 import { createExpenseUpdatedNotification, notificationService } from '@/services/notification-service';
 import { queryKeys } from '@/services/query-keys';
 import type { Expense, ExpenseSplit, User } from '@/types/database';
-import { normalizeCurrencyInput } from '@/utils/validation';
 import { getCurrencySymbol, normalizeBalance } from '@/utils/currency';
-import { formatDate } from '@/utils/date';
 import { dateOnlyToLocalDate, getExpenseDateUpdate } from '@/utils/expense-date';
+import { createExpenseDetails } from '@/utils/expense-form';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
-import { resolveExpenseSplits } from '@/utils/split-validation';
 import { getSavedExpenseSplit, hasSameAllocation } from '@/utils/saved-expense-split';
 import { trackExpenseUpdated } from '@/lib/analytics/track';
+import { ExpenseAmountField, ExpenseDateField, ExpenseDescriptionField } from '@/components/expenses/expense-form-fields';
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
-import type { ExpenseSplitDraft } from '@/components/expenses/expense-split-types';
+import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Animated,
-  Keyboard,
-  Platform,
   StyleSheet,
-  Text,
-  TextInput,
   type TextInputInstance,
   TouchableOpacity,
   View,
@@ -52,20 +46,15 @@ type EditableSplit = Pick<ExpenseSplit, 'userId' | 'amount' | 'splitType' | 'per
 export default function EditExpenseScreen() {
   const { gradients, colors, settle, isDark, recurring } = useThemeColors();
   const { user } = useAuth();
-  const { currency: preferredCurrency, currencySymbol } = useCurrency();
+  const { currency: preferredCurrency } = useCurrency();
   const { service: analytics } = useAnalytics();
   const { id } = useLocalSearchParams<{ id: string }>();
   const currentUserId = user?.id || '';
   const queryClient = useQueryClient();
   const friendsHomeQueryKey = useMemo(() => queryKeys.friends.home(currentUserId), [currentUserId]);
 
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [expenseDate, setExpenseDate] = useState(() => new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
   const [loading, setLoading] = useState(false);
   const loadedExpenseId = useRef<string | null>(null);
-  const [editedSplit, setEditedSplit] = useState<ExpenseSplitDraft | null>(null);
   const [originalExpense, setOriginalExpense] = useState<Expense | null>(null);
   const [originalSplits, setOriginalSplits] = useState<ExpenseSplit[]>([]);
 
@@ -74,7 +63,6 @@ export default function EditExpenseScreen() {
   const [slideAnim] = useState(() => new Animated.Value(30));
 
   // Input refs
-  const amountInputRef = useRef<TextInputInstance>(null);
   const descriptionInputRef = useRef<TextInputInstance>(null);
   const editFormQuery = useQuery({
     queryKey: queryKeys.expenses.editForm(currentUserId, id),
@@ -112,6 +100,20 @@ export default function EditExpenseScreen() {
   const dataLoading = editFormQuery.isLoading;
   const loadError = editFormQuery.error;
   const groupMembersLoadError = groupMembersQuery.error;
+  const people = useMemo(() => [...new Set([
+    ...originalSplits.map(split => split.userId),
+    ...(originalExpense ? [originalExpense.paidBy] : []),
+    ...groupMembers,
+  ])].map(personId => ({
+    id: personId,
+    name: personId === currentUserId ? 'You'
+      : getGroupExpenseParticipant(personId, groupMemberUsers, friends)?.name
+        ?? editFormQuery.data?.savedPeople.find(person => person.id === personId)?.name ?? 'Member',
+  })), [currentUserId, editFormQuery.data?.savedPeople, friends, groupMemberUsers, groupMembers, originalExpense, originalSplits]);
+  const peopleIds = useMemo(() => people.map(person => person.id), [people]);
+  const savedParticipantIds = useMemo(() => originalSplits.map(split => split.userId), [originalSplits]);
+  const form = useExpenseDetails({ currentUserId, peopleIds, defaultParticipantIds: savedParticipantIds });
+  const { hydrate } = form;
 
   useEffect(() => {
     const formData = editFormQuery.data;
@@ -124,14 +126,16 @@ export default function EditExpenseScreen() {
       return;
     }
 
+    hydrate(createExpenseDetails(currentUserId, {
+      description: formData.expense.description,
+      amount: formData.expense.amount.toString(),
+      date: formData.expense.effectiveDate
+        ? dateOnlyToLocalDate(formData.expense.effectiveDate)
+        : new Date(formData.expense.date),
+      split: { payerId: formData.expense.paidBy, ...getSavedExpenseSplit(formData.splits) },
+    }));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Query data hydrates the editable form state once the server record is available.
-    setDescription(formData.expense.description);
-    setAmount(formData.expense.amount.toString());
-    setExpenseDate(formData.expense.effectiveDate
-      ? dateOnlyToLocalDate(formData.expense.effectiveDate)
-      : new Date(formData.expense.date));
     setOriginalExpense(formData.expense);
-    setEditedSplit(null);
     setOriginalSplits(formData.splits);
 
     Animated.parallel([
@@ -146,36 +150,20 @@ export default function EditExpenseScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [currentUserId, editFormQuery.data, fadeAnim, slideAnim]);
+  }, [currentUserId, editFormQuery.data, fadeAnim, hydrate, slideAnim]);
 
   const loadData = useCallback(async () => {
     await editFormQuery.refetch();
   }, [editFormQuery]);
 
-  const initialSplit = originalExpense && {
-    payerId: originalExpense.paidBy,
-    ...getSavedExpenseSplit(originalSplits),
-  };
-  const splitDraft = editedSplit ?? initialSplit;
-  const total = parseFloat(amount) || 0;
-  const unchangedSplit = total === originalExpense?.amount &&
-    (!editedSplit || (!!initialSplit && hasSameAllocation(initialSplit, editedSplit)));
-  const splits = unchangedSplit ? originalSplits : splitDraft && resolveExpenseSplits(
-    splitDraft.participantIds, total, splitDraft.method,
-    { amounts: splitDraft.values, percentages: splitDraft.values, shares: splitDraft.values },
-  ).splits;
-  const canSubmit = !!description.trim() && total > 0 && !!splits?.length;
+  const { total, split: splitDraft } = form;
+  // An untouched split keeps the saved rows (and their rounding) instead of being recalculated.
+  const unchangedSplit = !!originalExpense && total === originalExpense.amount &&
+    hasSameAllocation(getSavedExpenseSplit(originalSplits), splitDraft);
+  const splits = unchangedSplit ? originalSplits : form.resolvedSplits;
+  const canSubmit = !!originalExpense && !!splits?.length &&
+    form.issues.every(issue => issue === 'split-invalid');
   const selectedGroup = groups.find(group => group.id === selectedGroupId);
-  const people = [...new Set([
-    ...originalSplits.map(split => split.userId),
-    ...(originalExpense ? [originalExpense.paidBy] : []),
-    ...groupMembers,
-  ])].map(personId => ({
-    id: personId,
-    name: personId === currentUserId ? 'You'
-      : getGroupExpenseParticipant(personId, groupMemberUsers, friends)?.name
-        ?? editFormQuery.data?.savedPeople.find(person => person.id === personId)?.name ?? 'Member',
-  }));
 
   const getHomeBalanceDelta = useCallback((expense: Expense, splits: EditableSplit[], friendId: string) => {
     const currentUserSplit = splits.find(split => split.userId === currentUserId);
@@ -216,15 +204,15 @@ export default function EditExpenseScreen() {
   }, [friendsHomeQueryKey, getHomeBalanceDelta, queryClient]);
 
   const handleSubmit = async () => {
-    if (!canSubmit || !originalExpense || !splitDraft || !splits || loading) return;
+    if (!canSubmit || !originalExpense || !splits || loading) return;
 
     setLoading(true);
     let previousHomeFriends: HomeFriend[] | undefined;
     let didOptimisticallyUpdate = false;
     try {
-      const newAmount = parseFloat(amount);
-      const trimmedDescription = description.trim();
-      const dateChange = getExpenseDateUpdate(originalExpense, expenseDate);
+      const newAmount = total;
+      const trimmedDescription = form.state.description.trim();
+      const dateChange = getExpenseDateUpdate(originalExpense, form.state.date);
       const updatedExpense: Expense = {
         ...originalExpense,
         description: trimmedDescription,
@@ -486,62 +474,32 @@ export default function EditExpenseScreen() {
             </View>
           )}
 
-          {/* Amount Input */}
-          <View style={styles.amountSection}>
-            <ThemedText style={[styles.amountLabel, !isDark && { color: colors.textSecondary }]}>
-              How much?
-            </ThemedText>
-            <View style={styles.amountInputRow}>
-              <Text style={[styles.currencySymbol, { color: settle.accentText }]}>{editFormQuery.data?.expense?.currency ? getCurrencySymbol(editFormQuery.data.expense.currency) : currencySymbol}</Text>
-              <TextInput
-                ref={amountInputRef}
-                style={[styles.amountInput, { color: isDark ? '#fff' : colors.text }]}
-                value={amount}
-                onChangeText={(text) => setAmount(normalizeCurrencyInput(text))}
-                placeholder="0.00"
-                placeholderTextColor={isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)'}
-                keyboardType="decimal-pad"
-                returnKeyType="next"
-                onSubmitEditing={() => descriptionInputRef.current?.focus()}
-                blurOnSubmit={false}
-                testID="edit-expense-amount-input"
-              />
-            </View>
-          </View>
+          <ExpenseAmountField
+            value={form.state.amount}
+            onChangeText={form.setAmount}
+            currencySymbol={getCurrencySymbol(originalExpense?.currency ?? preferredCurrency)}
+            onSubmitEditing={() => descriptionInputRef.current?.focus()}
+            testID="edit-expense-amount-input"
+          />
 
-          {/* Description Input */}
-          <View style={styles.inputSection}>
-            <ThemedText style={[styles.inputLabel, !isDark && { color: colors.textSecondary }]}>
-              What was it for?
-            </ThemedText>
-            <View style={[styles.inputContainer, {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-            }]}>
-              <IconSymbol name="text.alignleft" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'} />
-              <TextInput
-                ref={descriptionInputRef}
-                style={[styles.textInput, { color: isDark ? '#fff' : colors.text }]}
-                value={description}
-                onChangeText={setDescription}
-                placeholder="e.g., Dinner, Groceries"
-                placeholderTextColor={isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'}
-                returnKeyType="done"
-                onSubmitEditing={() => Keyboard.dismiss()}
-                testID="edit-expense-description-input"
-              />
-            </View>
-          </View>
+          <ExpenseDescriptionField
+            inputRef={descriptionInputRef}
+            value={form.state.description}
+            onChangeText={form.setDescription}
+            placeholder="e.g. Dinner, Groceries, Uber..."
+            testID="edit-expense-description-input"
+          />
 
           {selectedGroupId && groupMembersLoadError ? (
             <AsyncErrorState variant="compact" title="Couldn't load members"
               message={getFetchErrorMessage(groupMembersLoadError)} onRetry={() => void groupMembersQuery.refetch()} />
           ) : selectedGroupId && groupMembersQuery.isPending ? (
             <Skeleton height={64} borderRadius={12} />
-          ) : splitDraft && originalExpense && (
+          ) : originalExpense && (
+            <View style={styles.splitSection}>
             <ExpenseSplitField
               value={splitDraft}
-              onApply={setEditedSplit}
+              onApply={form.applySplit}
               canEditPayer={originalExpense.createdBy === currentUserId}
               savedSplits={unchangedSplit ? originalSplits : undefined}
               group={!!selectedGroupId}
@@ -549,39 +507,19 @@ export default function EditExpenseScreen() {
               currentUserId={currentUserId}
               amount={total}
               currency={originalExpense.currency ?? preferredCurrency}
-              description={description}
+              description={form.state.description}
               previous={{ payerId: originalExpense.paidBy, splits: originalSplits }}
             />
+            </View>
           )}
 
-          <View style={styles.inputSection}>
-            <ThemedText style={[styles.inputLabel, !isDark && { color: colors.textSecondary }]}>Date</ThemedText>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Expense date, ${formatDate(expenseDate)}`}
-              onPress={() => setShowDatePicker(current => !current)}
-              style={[styles.inputContainer, {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              }]}>
-              <IconSymbol name="calendar" size={20} color={isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'} />
-              <ThemedText style={[styles.textInput, { color: isDark ? '#fff' : colors.text }]}>
-                {formatDate(expenseDate)}
-              </ThemedText>
-            </TouchableOpacity>
-            {showDatePicker && (
-              <DateTimePicker
-                testID="edit-expense-date-picker"
-                value={expenseDate}
-                mode="date"
-                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                onChange={(_, selectedDate) => {
-                  if (Platform.OS !== 'ios') setShowDatePicker(false);
-                  if (selectedDate) setExpenseDate(selectedDate);
-                }}
-              />
-            )}
-          </View>
+          <ExpenseDateField
+            label="Date"
+            value={form.state.date}
+            onChange={form.setDate}
+            accessibilityLabel="Expense date"
+            pickerTestID="edit-expense-date-picker"
+          />
 
         </Animated.View>
       </KeyboardAwareScroll>
@@ -595,27 +533,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   footerButton: { minHeight: 48, justifyContent: 'center' },
-  context: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 16, padding: 10 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 16,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
+  context: { marginBottom: 22, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 16, padding: 10 },
   headerButton: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -628,93 +546,23 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 115,
   },
-  content: {
-    gap: 24,
-  },
+  content: {},
+  splitSection: { marginBottom: 24 },
   amountSection: {
     gap: 8,
   },
-  amountLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    opacity: 0.8,
-    textAlign: 'center',
-  },
-  amountInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  currencySymbol: {
-    fontSize: 48,
-    fontWeight: '700',
-  },
-  amountInput: {
-    minWidth: 50,
-    fontSize: 48,
-    fontWeight: '700',
-    fontFamily: 'Manrope_700Bold',
-    textAlign: 'center',
-  },
   inputSection: {
     gap: 8,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    opacity: 0.8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-    fontFamily: 'Manrope_400Regular',
-  },
-  toggleSection: {
-    gap: 8,
-  },
-  toggleContainer: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  toggleButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  toggleButtonActive: {},
-  toggleButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   recurringNoticeBanner: {
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
-    marginBottom: 16,
+    marginBottom: 22,
     gap: 8,
   },
   recurringNoticeHeader: {

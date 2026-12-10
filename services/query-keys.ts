@@ -40,4 +40,7 @@ export const queryKeys = {
   settlements: {
     detail: (settlementId: string) => ['settlements', 'detail', settlementId] as const,
   },
+  users: {
+    byIds: (userIds: readonly string[]) => ['users', 'by-ids', userIds.join(',')] as const,
+  },
 };

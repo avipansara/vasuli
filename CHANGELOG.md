@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-09 · Editing a recurring expense uses the same amount, description, and split controls as adding one, and keeps you in the split. Saving a share-based split no longer drops people with zero shares, and the end date can no longer be set before the next due date. Editing an expense uses the same fields and works in dark mode.
 - 2026-12-09 · Retire scope transfers: balances, settlement history, and reversal no longer read or write them. Requires the scope transfer removal migration; a later release drops the compatibility functions and table once older app versions age out.
 - 2026-12-09 · Delete older payments the same way as newer ones. Requires the legacy payment conversion migration.
 - 2026-12-09 · Group stats no longer add expenses in different currencies together. Total spent, per person, and top payers use one currency and note any expenses left out.
