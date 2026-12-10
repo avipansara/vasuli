@@ -29,6 +29,7 @@ against the local stack.
 
 ## Git and releases
 
-- Do not commit, tag, push, or submit builds unless asked. Pushes to `master`
-  start the EAS preview workflow; `v*` tags build production.
+- Do not commit, tag, push, or submit builds unless asked.
+- Pushes to `master` trigger CI validation. Run the Staging Build workflow
+  manually for EAS preview builds. Pushing a `v*` tag triggers Production Build.
 - Note user-visible changes in `CHANGELOG.md` under today's date.
