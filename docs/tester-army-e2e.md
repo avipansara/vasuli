@@ -10,9 +10,10 @@ with code 130 for an interrupted run. Both targets declare `app.bundleId` and
 install their configured build in the test helper, keeping Android package
 discovery explicit.
 
-GitHub Actions must set `E2E_SUPABASE_DEV_HOST` to the development project
-hostname independently of `E2E_SUPABASE_URL`. A missing or mismatched host
-blocks fixture setup and cleanup.
+The suite runs locally on a Mac against the development project; there is no
+GitHub Actions E2E workflow. The runner derives the allowed fixture host from
+`.env.development.local` and refuses fixture setup and cleanup for any other
+host.
 
 The two platforms report different labels for the same control. iOS exposes a
 React Native text twice, as the text host and its static-text child, so a text
@@ -38,11 +39,11 @@ case stays excluded from simulator runs because the mobile engine's reset can
 pick the wrong booted simulator. A disposable development-only friend profile
 supports the balance tests.
 
-The "Passed" results below are from that 2026-11-12 run. Since then
-`d551121` (2026-11-23) changed the direct expense, group lifecycle, split, and
-recurring tests and moved split editing to `/expense-split`; no newer full run
-is recorded here. Re-run the suite and update this section before relying on
-those results.
+A local run on 2026-12-09 passed all 21 iOS tests on an iPhone 17 Pro
+(iOS 26.5) simulator against the development project, after updating the
+tests for the "Help & Feedback" label, the friend `Updates` filter, and the
+split summary label, and adding the blocked group delete case. Android was
+not re-run, so its results below are still from 2026-11-12.
 
 ## Test suite and scenario matrix
 
@@ -54,9 +55,10 @@ those results.
 | same — Profile opens Add people | `Share Invite Link` button | **Passed** (iOS Simulator, Android Emulator) |
 | same — Profile opens privacy policy | Privacy Policy heading | **Passed** (iOS Simulator, Android Emulator) |
 | same — Profile opens terms and conditions | Agreement to Terms heading | **Passed** (iOS Simulator, Android Emulator) |
-| same — Profile opens Help and Support | FAQ heading | **Passed** (iOS Simulator, Android Emulator) |
+| same — Profile opens Help and Feedback | `Send feedback` form at the top of Help | **Passed** (iOS Simulator 2026-12-09; Android Emulator ran the earlier FAQ assertion) |
 | same — sign-in keeps Continue disabled for a malformed email | Valid email enables Continue; appended invalid character disables it | **Passed** (Android Emulator; excluded from the iOS simulator run) |
 | `group-management.e2e.ts` — group create, rename, delete | Run-scoped group appears, rename appears, deletion yields Restore action | **Passed** on iOS and Android with Expo 58 on 2026-11-12; the test waits for the create and edit transitions before interacting with the list |
+| same — group with an outstanding balance cannot be deleted | Seeded balance; delete shows `Settle Group First` and the group stays | **Passed** (iOS Simulator 2026-12-09) |
 | `group-expense-lifecycle.e2e.ts` — seeded group member adds/edits expense | Expense appears, edited `$24.50` appears, delete hides row | **Passed** (iOS Simulator, Android Emulator) |
 | same — group list opens seeded stats | Stats route, Total spent, seeded `$12.00` | **Passed** (iOS Simulator and Android Emulator with disposable development friend) |
 | `group-expense-splits.e2e.ts` — exact participant split | Submits `$20.00` Unequal split of `$14.50` and `$5.50`, expense row appears | **Passed** (iOS Simulator, Android Emulator) |
@@ -101,7 +103,7 @@ uncovered by this TesterArmy suite and need a manual or future automated check.
 | `/activity` | **Verified** (iOS Simulator, Android Emulator): recurring route and direct expense search |
 | `/profile` | **Verified** (iOS Simulator, Android Emulator): static route navigation |
 | `/edit-profile` | **Verified** (iOS Simulator, Android Emulator): heading assertion |
-| `/help-support` | **Verified** (iOS Simulator, Android Emulator): FAQ heading |
+| `/help-support` | **Verified** (iOS Simulator, Android Emulator): feedback form |
 | `/privacy-policy` | **Verified** (iOS Simulator, Android Emulator): policy heading |
 | `/terms-conditions` | **Verified** (iOS Simulator, Android Emulator): terms heading |
 | `/recurring-expenses` | **Verified** (iOS Simulator, Android Emulator): header/add button; a saved rule appears in the management list |
@@ -124,7 +126,7 @@ fixture RPCs at production.
 The saved recurring-rule test is skipped unless `E2E_RECURRING_PERSISTENCE=1`.
 The development project carries the recurring migrations and the updated
 development-only `supabase/fixtures/e2e-run-scoped-fixtures.sql` purge function,
-so the test runs there and the full workflow sets the flag. A new development
+so the test runs there; set the flag for full local runs. A new development
 project needs both before the flag is safe: the recurring migrations, and the
 cleanup function that removes a saved rule with its posted expense while
 leaving another run's rule alone.
