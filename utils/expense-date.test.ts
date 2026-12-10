@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatExpenseDate, getExpenseDateUpdate } from './expense-date';
+import { formatExpenseDate, formatExpenseShortDate, getExpenseDateUpdate } from './expense-date';
 
 describe('getExpenseDateUpdate', () => {
   it('formats the effective calendar day even when the stored posting instant falls on another viewer day', () => {
@@ -17,5 +17,15 @@ describe('getExpenseDateUpdate', () => {
   it('keeps ordinary expense timestamp edits unchanged', () => {
     const selected = new Date(2026, 8, 30, 12);
     expect(getExpenseDateUpdate({ effectiveDate: undefined }, selected)).toEqual({ date: selected.getTime() });
+  });
+});
+
+describe('formatExpenseShortDate', () => {
+  it('shows month and day only', () => {
+    expect(formatExpenseShortDate({ date: new Date(2026, 11, 8, 12).getTime() })).toBe('Dec 8');
+  });
+
+  it('uses a recurring occurrence date as written, whatever the timezone', () => {
+    expect(formatExpenseShortDate({ date: 0, effectiveDate: '2026-12-01' })).toBe('Dec 1');
   });
 });

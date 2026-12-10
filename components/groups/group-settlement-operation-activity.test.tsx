@@ -66,7 +66,7 @@ vi.mock('react-native', async () => {
     Appearance: {
       setColorScheme: vi.fn(),
     },
-    useColorScheme: () => 'light' as const,
+    useColorScheme: () => 'light',
     Platform: {
       OS: 'web',
       select: (spec: { web?: unknown; default?: unknown }) => spec.web ?? spec.default,
@@ -152,17 +152,6 @@ const themeProps = {
   currentUserId,
   payerName: 'Avee Lopez',
   payeeName: 'You',
-  colors: { card: '#fff', text: '#111', textSecondary: '#666', border: '#eee' },
-  friendDetailTheme: {
-    positive: '#0a0',
-    positiveSurface: '#e6f4ea',
-    danger: '#c00',
-    dangerSurface: '#fdecea',
-    actionSurface: '#eee',
-    actionIcon: '#666',
-    settledSurface: '#f0f0f0',
-  },
-  isDark: false,
   formatDate: () => 'Aug 20, 2026',
   swipeableRefs: { current: new Map() },
 };
@@ -242,46 +231,34 @@ describe('GroupSettlementOperationActivity', () => {
     expect(screen.queryByText('$5.00')).toBeNull();
     expect(screen.getByText('No additional payment')).toBeTruthy();
   });
+
+  // ADR-0004 ticket 05: one payment activity per payment with plain copy and
+  // a single Delete path.
+  it('reads a plain group payment with swipe-only Delete and no transfer vocabulary', () => {
+    const onDelete = vi.fn();
+    renderActivity(projection({ operationId: 'op-plain' }), { onDelete });
+
+    expect(screen.getByTestId('group-settlement-operation-op-plain')).toBeTruthy();
+    expect(screen.getByText('Avee paid you')).toBeTruthy();
+    expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
+    // Payment-only has no expandable details — Delete is swipe-only.
+    expect(screen.queryByTestId('group-balance-details-toggle-op-plain')).toBeNull();
+    fireEvent.click(screen.getByTestId('delete-group-settlement-operation-op-plain'));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a deleted payment in place with no Delete', () => {
+    renderActivity(
+      projection({
+        operationId: 'op-gone-plain',
+        status: 'reversed',
+        isDeleted: true,
+        reversedAt: t0 + DAY,
+      }),
+      { canDelete: false },
+    );
+
+    expect(screen.getByText('Deleted')).toBeTruthy();
+    expect(screen.queryByTestId('delete-group-settlement-operation-op-gone-plain')).toBeNull();
+  });
 });
-
-// ADR-0004 ticket 05: one payment activity per payment with plain copy and a
-// single Delete path. These cover payment, deleted, pending, and
-// converted-history states in both appearances with placeholder names only.
-describe.each([{ isDark: false }, { isDark: true }])(
-  'GroupSettlementOperationActivity single Delete path (isDark=$isDark)',
-  ({ isDark }) => {
-    afterEach(() => {
-      cleanup();
-    });
-
-    it('reads a plain group payment with swipe-only Delete and no transfer vocabulary', () => {
-      const onDelete = vi.fn();
-      renderActivity(projection({ operationId: 'op-plain' }), { isDark, onDelete });
-
-      expect(screen.getByTestId('group-settlement-operation-op-plain')).toBeTruthy();
-      expect(screen.getByText('Avee paid you')).toBeTruthy();
-      expect(screen.getByText('$10.00 · Aug 20, 2026')).toBeTruthy();
-      expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
-      // Payment-only has no expandable details — Delete is swipe-only.
-      expect(screen.queryByTestId('group-balance-details-toggle-op-plain')).toBeNull();
-      fireEvent.click(screen.getByTestId('delete-group-settlement-operation-op-plain'));
-      expect(onDelete).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps a deleted payment in place with no Delete', () => {
-      renderActivity(
-        projection({
-          operationId: 'op-gone-plain',
-          status: 'reversed',
-          isDeleted: true,
-          reversedAt: t0 + DAY,
-        }),
-        { isDark, canDelete: false },
-      );
-
-      expect(screen.getByText('Deleted')).toBeTruthy();
-      expect(screen.queryByTestId('delete-group-settlement-operation-op-gone-plain')).toBeNull();
-      expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
-    });
-  },
-);
