@@ -69,8 +69,12 @@ a mocked Supabase client rather than rendered UI.
 When adding or changing behavior, add or update focused tests, especially for
 helpers, services, and Supabase Edge Functions. When adding a `queryKeys.*`
 entry, sweep every `invalidateQueries` site for the same entity so the new
-cache rides all existing mutation paths. Use stable `testID` props for
-important interactive UI when screen or device automation needs them.
+cache rides all existing mutation paths. Expense add, edit, and delete share
+one key list: add expense-dependent caches to `getExpenseImpactKeys` in
+`services/expense-impact-invalidation.ts` (deletion-only keys go in
+`services/expense-deletion-invalidation.ts`) rather than at a call site.
+Use stable `testID` props for important interactive UI when screen or device
+automation needs them.
 
 Keep production logs actionable: use `console.warn` for deprecations and
 `console.error` for actual errors; remove temporary debugging output.

@@ -19,3 +19,17 @@ This directory holds database migrations that are **under active development or 
    - Moves the `.sql` files to `supabase/migrations/`.
    - Regenerates `types/supabase.ts`.
    - Commits the changes back to `master`.
+
+## Access token
+
+`SUPABASE_ACCESS_TOKEN` is shared: the Dev migration job in CI Validation and
+the Prod release in `production-build.yml` both use it. Create it as a scoped
+personal access token that reaches **both** the Dev and Prod projects with
+**Database: Read and write**. Migrations need write access, and the same
+permission covers TypeScript type generation. No other permission is needed.
+
+A `403` reading "Your account does not have the necessary privileges" means
+the stored token cannot reach that project. Check the token's project access,
+that `SUPABASE_DEV_PROJECT_ID` or `SUPABASE_PROD_PROJECT_ID` matches the ID in
+the project's dashboard URL, and that the GitHub secret holds the token itself
+with nothing else pasted around it.
