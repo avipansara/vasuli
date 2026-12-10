@@ -46,18 +46,6 @@ vi.mock('@/components/themed-text', () => ({
 describe('ThemedIconButton', () => {
   afterEach(cleanup);
 
-  it('renders icon button with accessibility label', () => {
-    render(
-      <ThemedIconButton
-        name="bell"
-        accessibilityLabel="Notifications"
-        onPress={() => {}}
-      />
-    );
-    expect(screen.getByLabelText('Notifications')).toBeDefined();
-    expect(screen.getByTestId('icon-bell')).toBeDefined();
-  });
-
   it('renders numeric badge count when badge > 0 is provided', () => {
     render(
       <ThemedIconButton

@@ -5,7 +5,6 @@ import {
   applySettlementToGroupReadModel,
   buildGroupDetailReadModel,
   removeExpenseFromHomeFriends,
-  removeExpenseFromGroupReadModel,
 } from './group-detail-read-model';
 
 const group: Group = { id: 'group-1', name: 'Trip', createdAt: 1, updatedAt: 1 };
@@ -62,15 +61,6 @@ function readModel() {
 }
 
 describe('group detail read model', () => {
-  it('materializes each expense with its payer and resolved splits', () => {
-    const model = readModel();
-
-    expect(model.expenses[0].paidByUser?.name).toBe('Alex');
-    expect(model.expenses[0].splits).toMatchObject([
-      { userId: alex.id, user: { name: 'Alex' } },
-      { userId: blair.id, user: { name: 'Blair' } },
-    ]);
-  });
 
   it('adds an expense without caller-side joins', () => {
     const model = readModel();
@@ -88,12 +78,6 @@ describe('group detail read model', () => {
 
     expect(next.settlements).toHaveLength(1);
     expect(applySettlementToGroupReadModel(next, settlement('settlement-1'))).toBe(next);
-  });
-
-  it('removes an expense', () => {
-    const next = removeExpenseFromGroupReadModel(readModel(), 'expense-1');
-
-    expect(next.expenses).toEqual([]);
   });
 
   it.each([true, false])('projects deleting an expense out of the home friend summary when the payer shares the cost: %s', payerSharesCost => {

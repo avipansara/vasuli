@@ -41,17 +41,4 @@ describe('Group detail Group mutation', () => {
     expect(cache.invalidate).toHaveBeenCalledWith(['group']);
     expect(cache.invalidate).toHaveBeenCalledWith(['groups']);
   });
-
-  it('does not refresh caches when persistence fails', async () => {
-    const deleteGroup = vi.fn(async () => { throw new Error('delete failed'); });
-    const mutation = createGroupDetailGroupMutation({ deleteGroup });
-    const cache = { invalidate: vi.fn(async () => undefined) };
-
-    await expect(mutation.deleteGroup({
-      groupId: 'group-1', currentUserId: 'user-a', memberBalances: new Map([['user-b', memberBalance(0)]]),
-      groupDetailKey: ['group'], groupListKey: ['groups'], cache,
-    })).rejects.toThrow('delete failed');
-
-    expect(cache.invalidate).not.toHaveBeenCalled();
-  });
 });

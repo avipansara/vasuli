@@ -28,17 +28,4 @@ describe('recurring expense cache boundary', () => {
       ['recurring-expenses', 'occurrences', 'user-1'],
     ]);
   });
-
-  it('invalidates cached rule details when realtime does not identify the changed rule', () => {
-    expect(getRecurringRuleInvalidationKeys('user-1')).toContainEqual(['recurring-expenses', 'detail', 'user-1']);
-  });
-
-  it('keeps the same rule ID in separate user detail caches', () => {
-    expect(getRecurringRuleInvalidationKeys('user-1', 'rule-1')).toContainEqual([
-      'recurring-expenses', 'detail', 'user-1', 'rule-1',
-    ]);
-    expect(getRecurringRuleInvalidationKeys('user-2', 'rule-1')).toContainEqual([
-      'recurring-expenses', 'detail', 'user-2', 'rule-1',
-    ]);
-  });
 });

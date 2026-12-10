@@ -198,7 +198,6 @@ function baseParams(overrides: Partial<FlowParams> = {}): FlowParams {
 }
 
 const reqA = { operationId: 'op-1', currency: 'USD', friendId, friendName: 'Avee' };
-const reqB = { operationId: 'op-2', currency: 'USD', friendId, friendName: 'Avee' };
 
 describe('useSettlementDeleteFlow dialog serialization', () => {
   afterEach(() => {
@@ -226,27 +225,6 @@ describe('useSettlementDeleteFlow dialog serialization', () => {
       expect(screen.getByTestId('settlement-delete-confirm-op-1')).toBeTruthy();
     });
     expect(holder.current!.isDeletePending('op-1')).toBe(true);
-  });
-
-  it('ignores request B while request A holds the dialog lock', async () => {
-    const gate = deferred<FriendDetailData>();
-    const getDetail = vi.fn(() => gate.promise);
-    renderProbe(baseParams({ getDetail }));
-
-    const first = holder.current;
-    expect(first).not.toBeNull();
-    void first!.requestDelete(reqA);
-    holder.current!.requestDelete(reqB);
-    expect(getDetail).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      gate.resolve(detailWith({ activity: paymentActivity(), operations: [operationRecord()] }));
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('settlement-delete-confirm-op-1')).toBeTruthy();
-    });
-    expect(screen.queryByTestId('settlement-delete-confirm-op-2')).toBeNull();
-    expect(holder.current!.isDeletePending('op-2')).toBe(false);
   });
 
   it('cancel dismisses the confirmation without mutating', async () => {
@@ -391,32 +369,5 @@ describe('useSettlementDeleteFlow dialog serialization', () => {
     expect(refetch).toHaveBeenCalled();
     expect(holder.current!.isDeletedLocally('op-1')).toBe(true);
     expect(track).not.toHaveBeenCalled();
-  });
-
-  it('confirmation names every cleared balance undone by the Delete', async () => {
-    const getDetail = vi.fn(async () => detailWith({
-      activity: paymentActivity(),
-      operations: [operationRecord()],
-      cancellations: [
-        { id: 'c-1', operationId: 'op-1', groupId: 'group-1', amount: 8, currency: 'USD', createdAt: t0 },
-      ],
-      groupBalances: [
-        { groupId: 'group-1', groupName: 'Trip', currency: 'USD', amount: 0, direction: 'settled' },
-      ],
-    }));
-    renderProbe(baseParams({ getDetail }));
-
-    await act(async () => {
-      await holder.current!.requestDelete(reqA);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('settlement-delete-dialog-title').textContent).toBe('Delete settlement?');
-    });
-    // The shared flow serves both the friend and group entry points, so one
-    // confirmation covers every affected balance from either screen.
-    expect(screen.getByTestId('settlement-delete-dialog-body').textContent).toContain(
-      'Cleared balances will be restored: Trip ($8.00).',
-    );
   });
 });

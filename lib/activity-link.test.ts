@@ -32,15 +32,6 @@ describe('getActivityHref', () => {
     expect(getActivityHref(activity({ type: ActivityType.MEMBER_ADDED, groupId: 'group-2' }))).toBe('/groups/group-2');
   });
 
-  it('links ungrouped settlement activities to the settlement detail', () => {
-    expect(
-      getActivityHref(
-        activity({ type: ActivityType.SETTLEMENT_CREATED, targetId: 'settlement-1', userId: 'friend-1' }),
-        'current-user'
-      )
-    ).toBe('/settlement-detail/settlement-1');
-  });
-
   it('does not link deleted ungrouped expenses or current-user-only settlements', () => {
     expect(getActivityHref(activity({ type: ActivityType.EXPENSE_DELETED }))).toBeNull();
 

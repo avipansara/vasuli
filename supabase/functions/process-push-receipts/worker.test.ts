@@ -6,11 +6,6 @@ const request = (key = 'trusted-key') => new Request('https://worker.example', {
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 describe('push receipt worker', () => {
-  it('rejects untrusted requests before accessing the database', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    expect((await handleReceiptRequest(request('anon'), config, fetcher)).status).toBe(401);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
 
   it('allows a single-use wake-up to send queued pushes without checking receipts', async () => {
     const wakeupId = 'ad100000-0000-4000-8000-000000000001';

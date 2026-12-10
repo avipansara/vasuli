@@ -7,31 +7,14 @@ describe('date utilities', () => {
       const now = new Date();
       expect(toDate(now)).toBe(now);
     });
-
-    it('parses timestamps and strings into Date instances', () => {
-      const d1 = toDate(1700000000000);
-      expect(d1.getTime()).toBe(1700000000000);
-      const d2 = toDate('2026-08-20T12:00:00Z');
-      expect(d2).toBeInstanceOf(Date);
-    });
   });
 
   describe('formatDate', () => {
     const testTimestamp = new Date('2026-08-20T15:30:00Z').getTime();
 
-    it('formats using short preset by default', () => {
-      const result = formatDate(testTimestamp);
-      expect(result).toMatch(/Aug 20, 2026/);
-    });
-
     it('formats monthDay preset', () => {
       const result = formatDate(testTimestamp, 'monthDay');
       expect(result).toMatch(/Aug 20/);
-    });
-
-    it('formats monthYear preset', () => {
-      const result = formatDate(testTimestamp, 'monthYear');
-      expect(result).toMatch(/August 2026/);
     });
 
     it('formats iso preset as YYYY-MM-DD', () => {

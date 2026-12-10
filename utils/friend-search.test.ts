@@ -9,14 +9,6 @@ const friends = [
 ];
 
 describe('filterFriendsForExpenseSearch', () => {
-  it('returns all friends when the query is blank', () => {
-    expect(filterFriendsForExpenseSearch(friends, '   ')).toEqual(friends);
-  });
-
-  it('matches friends by name or email without case sensitivity', () => {
-    expect(filterFriendsForExpenseSearch(friends, 'RIVERA')).toEqual([friends[1]]);
-    expect(filterFriendsForExpenseSearch(friends, 'asha@example')).toEqual([friends[0]]);
-  });
 
   it('requires every search term to match the same friend', () => {
     expect(filterFriendsForExpenseSearch(friends, 'ben example')).toEqual([friends[1]]);

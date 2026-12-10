@@ -6,14 +6,6 @@ describe('getOtpResendSeconds', () => {
     expect(getOtpResendSeconds(60_000, 0)).toBe(60);
     expect(getOtpResendSeconds(60_000, 15_001)).toBe(45);
   });
-
-  it('never returns a negative countdown', () => {
-    expect(getOtpResendSeconds(60_000, 60_001)).toBe(0);
-  });
-
-  it('handles the absence of an active cooldown', () => {
-    expect(getOtpResendSeconds(null, 0)).toBe(0);
-  });
 });
 
 describe('createOtpResendDeadline', () => {

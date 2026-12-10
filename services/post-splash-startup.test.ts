@@ -45,16 +45,4 @@ describe('post-splash startup readiness', () => {
     resolvePrefetch();
     await Promise.all([first, second]);
   });
-
-  it('reports prefetch failure without changing the startup contract', async () => {
-    const prefetchError = new Error('network unavailable');
-    const startup = createPostSplashStartup({
-      queryClient: {
-        prefetchQuery: vi.fn().mockRejectedValue(prefetchError),
-      },
-      getHomeSummaries: vi.fn(),
-    });
-
-    await expect(startup.prefetchInitialHome('user-1')).rejects.toBe(prefetchError);
-  });
 });

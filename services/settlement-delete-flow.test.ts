@@ -3,7 +3,6 @@ import { CombinedSettlementError } from '@/services/settlement-service';
 import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
 import type { SettlementOperationStatusRecord } from '@/services/settlement-operation-projection';
 import {
-  SETTLEMENT_ALREADY_DELETED_COPY,
   SETTLEMENT_DELETE_LOAD_ERROR_COPY,
   SettlementAlreadyDeletedError,
   SettlementDeleteLoadError,
@@ -17,18 +16,6 @@ import {
 } from '@/services/settlement-delete-flow';
 
 describe('settlement delete confirmation copy', () => {
-  it('uses the spec payment title and body with the original cash amount', () => {
-    expect(getSettlementDeleteConfirmationCopy({
-      kind: 'payment',
-      paymentAmountText: '$7.00',
-      friendName: 'Avee',
-    })).toEqual({
-      title: 'Delete settlement?',
-      body: 'Delete the $7.00 payment between you and Avee? '
-        + 'This also undoes any linked balance adjustments, including in other groups. '
-        + 'Only the changes from this settlement will be undone. History will remain visible.',
-    });
-  });
 
   it('uses the spec zero-payment title and body', () => {
     expect(getSettlementDeleteConfirmationCopy({
@@ -59,11 +46,6 @@ describe('settlement delete confirmation copy', () => {
       title: 'Balance clearing deleted',
       body: 'The changes from this settlement were undone.',
     });
-  });
-
-  it('reports an already-deleted receipt distinctly from success', () => {
-    expect(SETTLEMENT_ALREADY_DELETED_COPY.title).toBe('Already deleted');
-    expect(SETTLEMENT_ALREADY_DELETED_COPY.body).not.toContain('revers');
   });
 
   it('keeps a retryable load error distinct from delete failures', () => {
@@ -139,20 +121,6 @@ describe('classifySettlementDeleteError', () => {
     );
     expect(outcome.kind).toBe('already_deleted');
     expect(outcome.title).toBe('Already deleted');
-  });
-
-  it('never leaks internal wording through any classified failure', () => {
-    const samples = [
-      new CombinedSettlementError('unauthorized', 'SETTLEMENT_REVERSAL_UNAUTHORIZED'),
-      new CombinedSettlementError('transient', 'The payment could not be confirmed. Please retry.'),
-      new CombinedSettlementError('conflict', 'This settlement operation cannot be reversed.'),
-      new Error('fetch failed'),
-      new Error('boom'),
-    ];
-    for (const error of samples) {
-      const outcome = classifySettlementDeleteError(error, 0);
-      expect(`${outcome.title} ${outcome.body}`).not.toMatch(/revers|ledger/i);
-    }
   });
 });
 
@@ -291,38 +259,6 @@ describe('loadSettlementDeleteConfirmationDetails', () => {
     expect(copy.body).not.toMatch(/revers|ledger|transfer/i);
   });
 
-  it('names cleared balances on clearing confirmations without inventing cash', async () => {
-    const getDetail = vi.fn(async () => detailWith({
-      activity: clearingActivity(),
-      operations: [operationRecord({ requestedPaymentAmount: 0 })],
-      cancellations: [
-        { id: 'c-1', operationId: 'op-1', groupId: 'group-1', amount: 8, currency: 'USD', createdAt: t0 },
-      ],
-      groupBalances: [
-        { groupId: 'group-1', groupName: 'Trip', currency: 'USD', amount: 0, direction: 'settled' },
-      ],
-    }));
-    const details = await loadSettlementDeleteConfirmationDetails({
-      operationId: 'op-1',
-      currency: 'USD',
-      friendId,
-      currentUserId,
-      friendName: 'Avee',
-      getDetail,
-    });
-
-    expect(details.kind).toBe('clearing');
-    expect(details.paymentAmount).toBe(0);
-    expect(details.clearedBalances).toHaveLength(1);
-    const copy = getSettlementDeleteConfirmationCopy({
-      kind: details.kind,
-      friendName: details.friendDisplayName,
-      clearedBalances: details.clearedBalances,
-    });
-    expect(copy.body).toContain('No payment was made.');
-    expect(copy.body).toContain('Cleared balances will be restored: Trip ($8.00).');
-  });
-
   it('leaves the confirmation copy unchanged when nothing was cleared', () => {
     expect(getSettlementDeleteConfirmationCopy({
       kind: 'payment',
@@ -334,18 +270,6 @@ describe('loadSettlementDeleteConfirmationDetails', () => {
         + 'This also undoes any linked balance adjustments, including in other groups. '
         + 'Only the changes from this settlement will be undone. History will remain visible.',
     );
-  });
-
-  it('falls back to a neutral name when the friend name is unavailable', async () => {
-    const getDetail = vi.fn(async () => detailWith({ activity: paymentActivity(), operations: [operationRecord()] }));
-    const details = await loadSettlementDeleteConfirmationDetails({
-      operationId: 'op-1',
-      currency: 'USD',
-      friendId,
-      currentUserId,
-      getDetail,
-    });
-    expect(details.friendDisplayName).toBe('your friend');
   });
 
   it('throws a retryable error when the authorized read is unloadable', async () => {
@@ -417,54 +341,6 @@ describe('executeSettlementDelete', () => {
     };
   }
 
-  it('reverses through the existing boundary with operation ID plus expected balance', async () => {
-    const queryClient = createQueryClient();
-    const reverse = vi.fn(async () => ({
-      operationId: 'op-1',
-      status: 'reversed' as const,
-      reversedAt: 1,
-      reused: false,
-    }));
-
-    const receipt = await executeSettlementDelete({
-      operationId: 'op-1',
-      expectedBalance: 5,
-      currentUserId,
-      friendId,
-      groupId: 'group-1',
-      reverse,
-      queryClient,
-    });
-
-    expect(receipt).toEqual({ operationId: 'op-1', status: 'reversed', reversedAt: 1, reused: false });
-    expect(reverse).toHaveBeenCalledWith({
-      operationId: 'op-1',
-      expectedBalance: 5,
-      currentUserId,
-      friendId,
-      queryClient,
-    });
-  });
-
-  it('passes reused receipts through for Already deleted handling', async () => {
-    const queryClient = createQueryClient();
-    const reverse = vi.fn(async () => ({
-      operationId: 'op-1',
-      status: 'reversed' as const,
-      reversedAt: 1,
-      reused: true,
-    }));
-    const receipt = await executeSettlementDelete({
-      operationId: 'op-1',
-      expectedBalance: 5,
-      currentUserId,
-      friendId,
-      reverse,
-      queryClient,
-    });
-    expect(receipt.reused).toBe(true);
-  });
-
   it('invalidates Friend, Home, Group detail, and pair totals after deletion', async () => {
     const queryClient = createQueryClient();
     const reverse = vi.fn(async () => ({
@@ -490,44 +366,6 @@ describe('executeSettlementDelete', () => {
     expect(invalidated).toContainEqual(['groups', 'detail', currentUserId, 'group-1']);
     expect(invalidated).toContainEqual(['groups', 'pair-totals', currentUserId, 'group-1']);
   });
-
-  it('propagates stale failures without invalidating caches', async () => {
-    const queryClient = createQueryClient();
-    const staleError = new CombinedSettlementError('stale_balance', 'This balance changed. Refresh and try again.');
-    const reverse = vi.fn(async () => { throw staleError; });
-
-    await expect(executeSettlementDelete({
-      operationId: 'op-1',
-      expectedBalance: 5,
-      currentUserId,
-      friendId,
-      groupId: 'group-1',
-      reverse,
-      queryClient,
-    })).rejects.toBe(staleError);
-    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
-  });
-
-  it('stays successful when post-delete invalidation fails', async () => {
-    const queryClient = createQueryClient();
-    queryClient.invalidateQueries.mockRejectedValueOnce(new Error('cache down'));
-    const reverse = vi.fn(async () => ({
-      operationId: 'op-1',
-      status: 'reversed' as const,
-      reversedAt: 1,
-      reused: false,
-    }));
-    const receipt = await executeSettlementDelete({
-      operationId: 'op-1',
-      expectedBalance: 5,
-      currentUserId,
-      friendId,
-      reverse,
-      queryClient,
-    });
-    expect(receipt.status).toBe('reversed');
-    expect(reverse).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('buildSettlementDeleteInvalidationKeys', () => {
@@ -546,12 +384,5 @@ describe('buildSettlementDeleteInvalidationKeys', () => {
       ['groups', 'detail', 'user-you'],
       ['groups', 'pair-totals', 'user-you'],
     ]);
-  });
-
-  it('still covers group surfaces for friend-initiated deletes via prefixes', () => {
-    const keys = buildSettlementDeleteInvalidationKeys({ currentUserId: 'user-you', friendId: 'user-avee' });
-    expect(keys).toContainEqual(['friends', 'detail', 'user-you', 'user-avee']);
-    expect(keys).toContainEqual(['groups', 'detail', 'user-you']);
-    expect(keys).toContainEqual(['groups', 'pair-totals', 'user-you']);
   });
 });

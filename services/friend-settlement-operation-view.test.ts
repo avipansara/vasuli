@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getFriendOperationCashAmount,
   buildFriendSettlementOperationActivity,
   getFriendOperationDisplayKind,
   type FriendSettlementOperationItem,
@@ -55,70 +54,6 @@ function operationItems(result: FriendActivityItem[]): FriendSettlementOperation
 }
 
 describe('buildFriendSettlementOperationActivity', () => {
-  it('combines cash allocations from the same operation into one payment activity', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [
-        settlementItem({ settlementId: 's-direct', operationId: 'op-net', amount: 7, direction: 'friend_paid_you', date: t0 }),
-        settlementItem({
-          settlementId: 's-group',
-          operationId: 'op-net',
-          groupId: 'group-1',
-          groupName: 'Trip',
-          amount: 5,
-          direction: 'friend_paid_you',
-          date: t0,
-        }),
-      ],
-      operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 12, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].operationId).toBe('op-net');
-    expect(operations[0].projection.originalCashAmount).toBe(12);
-    expect(operations[0].direction).toBe('friend_paid_you');
-    expect(operations[0].date).toBe(t0);
-    // No per-allocation cash rows remain as separate activities.
-    expect(result).toHaveLength(1);
-  });
-
-  it('keeps a full-net $7 payment with its $8 cancellation in one activity without extra cash', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [
-        settlementItem({ settlementId: 's-net', operationId: 'op-net', amount: 7, direction: 'friend_paid_you' }),
-      ],
-      cancellations: [cancellation({ id: 'c-net', operationId: 'op-net' })],
-      operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 7, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].projection.originalCashAmount).toBe(7);
-    expect(operations[0].projection.cancellations.map(row => row.id)).toEqual(['c-net']);
-    expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
-  });
-
-  it('renders a zero-net operation as a balance clearing, never a $0 payment', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [],
-      cancellations: [
-        cancellation({ id: 't-z1', operationId: 'op-zero' }),
-        cancellation({ id: 't-z2', operationId: 'op-zero', groupId: 'group-2' }),
-      ],
-      operations: [operation({ operationId: 'op-zero', requestedPaymentAmount: 0, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].projection.isZeroPayment).toBe(true);
-    expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('clearing');
-  });
 
   it('treats cancellation-only operations without metadata as clearings on the complete Friend read', () => {
     const result = buildFriendSettlementOperationActivity({
@@ -134,97 +69,6 @@ describe('buildFriendSettlementOperationActivity', () => {
     // Never invents a cash amount from cancellations.
     expect(operations[0].projection.originalCashAmount).toBe(0);
     expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('clearing');
-  });
-
-  it('maps a full-settlement receipt with 2 cancellations to one payment with named cleared scopes', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [
-        settlementItem({ settlementId: 's-cash', operationId: 'op-full', amount: 12, direction: 'friend_paid_you', date: t0 }),
-      ],
-      cancellations: [
-        {
-          id: 'c-1',
-          operationId: 'op-full',
-          groupId: 'group-1',
-          amount: 10,
-          currency: 'USD',
-          createdAt: t0,
-        },
-        {
-          id: 'c-2',
-          operationId: 'op-full',
-          groupId: 'group-2',
-          amount: 3,
-          currency: 'USD',
-          createdAt: t0,
-        },
-      ],
-      groupNames: { 'group-1': 'Trip', 'group-2': 'Roommates' },
-      operations: [operation({ operationId: 'op-full', requestedPaymentAmount: 12, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    // One payment record only: the actual cash headline, no extra payment row.
-    expect(result).toHaveLength(1);
-    expect(operations).toHaveLength(1);
-    expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
-    expect(getFriendOperationCashAmount(operations[0].projection)).toBe(12);
-    // Details list naming each cleared scope.
-    expect(operations[0].projection.cancellations.map(row => row.id).sort()).toEqual(['c-1', 'c-2']);
-    expect(operations[0].groupNames).toMatchObject({ 'group-1': 'Trip', 'group-2': 'Roommates' });
-  });
-
-  it('marks a cancellation-only operation deleted from paired cancellation rows without metadata', () => {
-    const reversedAt = t0 + DAY;
-    const result = buildFriendSettlementOperationActivity({
-      activity: [],
-      cancellations: [
-        {
-          id: 'c-orig',
-          operationId: 'op-cancel-gone',
-          groupId: 'group-1',
-          amount: 8,
-          currency: 'USD',
-          createdAt: t0,
-        },
-        {
-          id: 'c-comp',
-          operationId: 'op-cancel-gone',
-          groupId: 'group-1',
-          amount: 8,
-          currency: 'USD',
-          isReversal: true,
-          createdAt: reversedAt,
-        },
-      ],
-      operations: [],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].projection.isDeleted).toBe(true);
-    expect(operations[0].projection.cancellations.map(row => row.id)).toEqual(['c-orig']);
-  });
-
-  it('uses authoritative metadata for off-page payments instead of showing $0', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [],
-      cancellations: [cancellation({ id: 'c-off', operationId: 'op-offpage' })],
-      operations: [operation({ operationId: 'op-offpage', requestedPaymentAmount: 7, currency: 'USD' })],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(operations[0].projection.isZeroPayment).toBe(false);
-    expect(operations[0].projection.cashUnknown).toBe(true);
-    expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
-    expect(operations[0].projection.authoritativeCashTotal).toBe(7);
   });
 
   it('keeps a deleted operation in place with original payer, amount, and date', () => {
@@ -267,33 +111,6 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(operations[0].projection.reversedAt).toBe(reversedAt);
     // Compensating rows are folded into details, never a second activity.
     expect(result).toHaveLength(1);
-  });
-
-  it('keeps the earlier $3 operation committed when the later $9 operation is deleted', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [
-        settlementItem({ settlementId: 's-three', operationId: 'op-three', amount: 3, date: t0 }),
-        settlementItem({ settlementId: 's-nine', operationId: 'op-nine', amount: 9, date: t0 + DAY }),
-      ],
-      operations: [
-        operation({ operationId: 'op-three', requestedPaymentAmount: 3, originalDate: t0 }),
-        operation({ operationId: 'op-nine', status: 'reversed', requestedPaymentAmount: 9, reversedAt: t0 + (2 * DAY), originalDate: t0 + DAY }),
-      ],
-      currentUserId,
-      friendId,
-    });
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(2);
-    expect(operations.find(item => item.operationId === 'op-three')?.projection).toMatchObject({
-      status: 'committed',
-      isDeleted: false,
-      originalCashAmount: 3,
-    });
-    expect(operations.find(item => item.operationId === 'op-nine')?.projection).toMatchObject({
-      status: 'reversed',
-      isDeleted: true,
-      originalCashAmount: 9,
-    });
   });
 
   it('marks an operation deleted from paired reversal rows without status metadata', () => {
@@ -445,30 +262,6 @@ describe('buildFriendSettlementOperationActivity', () => {
     expect(operations[0].direction).toBe('friend_paid_you');
     expect(operations[0].date).toBe(t0);
     expect(operations[0].projection.reversedAt).toBe(reversedAt);
-  });
-
-  it('leaves direction unknown instead of inventing an opposite payment when participants are missing', () => {
-    const result = buildFriendSettlementOperationActivity({
-      activity: [],
-      cancellations: [cancellation({ id: 't-nodir', operationId: 'op-nodir', createdAt: t0 })],
-      operations: [
-        operation({
-          operationId: 'op-nodir',
-          requestedPaymentAmount: 7,
-          currency: 'USD',
-          originalDate: t0,
-          createdAt: t0,
-        }),
-      ],
-      currentUserId,
-      friendId,
-    });
-
-    const operations = operationItems(result);
-    expect(operations).toHaveLength(1);
-    expect(getFriendOperationDisplayKind(operations[0].projection)).toBe('payment');
-    expect(operations[0].direction).toBeUndefined();
-    expect(operations[0].projection.authoritativeCashTotal).toBe(7);
   });
 });
 

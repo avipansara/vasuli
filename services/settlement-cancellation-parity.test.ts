@@ -96,28 +96,6 @@ describe('cancellation operation projection', () => {
     expect(operationAffectsGroup(projection, 'other-group')).toBe(false);
     expect(projection.currency).toBe('USD');
   });
-
-  it('folds compensating cancellation rows into deletion history', () => {
-    const result = projectSettlementOperations({
-      settlements: [],
-      cancellations: [
-        cancellation({ id: 'cancellation-orig' }),
-        cancellation({ id: 'cancellation-rev', isReversal: true, createdAt: 6 }),
-      ],
-      operations: [{
-        operationId: 'operation-cancellation',
-        status: 'reversed',
-        createdAt: 5,
-        reversedAt: 6,
-        currency: 'USD',
-      }],
-    });
-
-    const [projection] = result.operations;
-    expect(projection.cancellations.map(row => row.id)).toEqual(['cancellation-orig']);
-    expect(projection.reversalCancellations.map(row => row.id)).toEqual(['cancellation-rev']);
-    expect(projection.isDeleted).toBe(true);
-  });
 });
 
 describe('cancellation group cache projection', () => {

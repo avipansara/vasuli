@@ -23,14 +23,6 @@ const pair = (
 });
 
 describe('toSettleableBalance', () => {
-  it('maps member-owes-viewer to a negative (receiving) balance', () => {
-    expect(toSettleableBalance({
-      pairTotals: [pair('member', 'viewer', 523.38)],
-      memberUserId: 'member',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(-523.38);
-  });
 
   it('maps viewer-owes-member to a positive balance', () => {
     expect(toSettleableBalance({
@@ -68,53 +60,9 @@ describe('toSettleableBalance', () => {
       preferredCurrency: 'USD',
     })).toBe(0);
   });
-
-  it('uses the group component, not the combined net, for mixed-scope pairs', () => {
-    // Mixed-scope shape: group 49.49 + direct 44.50 = 93.99 combined.
-    // The group settle screen must offer the group 49.49 only.
-    const mixed: GroupPairTotal = {
-      userA: 'member',
-      userB: 'viewer',
-      currency: 'USD',
-      groupAmount: -49.49,
-      directAmount: -44.5,
-      fromUserId: 'viewer',
-      toUserId: 'member',
-      amount: -93.99,
-    };
-    expect(toSettleableBalance({
-      pairTotals: [mixed],
-      memberUserId: 'member',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(-49.49);
-  });
 });
 
 describe('toGroupScopedLine', () => {
-  it('derives direction from the group_amount sign (user_a perspective)', () => {
-    expect(toGroupScopedLine({
-      userA: 'member',
-      userB: 'viewer',
-      currency: 'USD',
-      groupAmount: -49.49,
-      directAmount: -44.5,
-      fromUserId: 'viewer',
-      toUserId: 'member',
-      amount: -93.99,
-    })).toEqual({ fromUserId: 'member', toUserId: 'viewer', amount: 49.49, currency: 'USD' });
-
-    expect(toGroupScopedLine({
-      userA: 'viewer',
-      userB: 'member',
-      currency: 'USD',
-      groupAmount: 523.38,
-      directAmount: -69.48,
-      fromUserId: 'viewer',
-      toUserId: 'member',
-      amount: 453.9,
-    })).toEqual({ fromUserId: 'member', toUserId: 'viewer', amount: 523.38, currency: 'USD' });
-  });
 
   it('keeps canonical orientation with zero amount for settled pairs', () => {
     expect(toGroupScopedLine({

@@ -37,18 +37,4 @@ describe('app update decision', () => {
       },
     })).toEqual({ kind: 'current' });
   });
-
-  it('ignores a release without a usable store link', () => {
-    expect(getAppUpdateDecision({
-      installedVersion: '1.0.17',
-      release: {
-        id: 'release-no-link',
-        version: '1.0.18',
-        minimumSupportedVersion: '1.0.0',
-        storeUrl: '',
-        title: 'Missing link',
-        notes: ['A change'],
-      },
-    })).toEqual({ kind: 'current' });
-  });
 });

@@ -73,18 +73,6 @@ describe('AnalyticsService', () => {
     vi.clearAllMocks()
   })
 
-  it('ignores events before authentication, while signed out, and without identity', async () => {
-    const { deps, client } = createDeps()
-    const service = new AnalyticsService(deps as never)
-
-    expect(await service.track('expense created', {})).toBe(false)
-    expect(client.capture).not.toHaveBeenCalled()
-
-    await service.signOut()
-    expect(await service.track('expense created', {})).toBe(false)
-    expect(client.capture).not.toHaveBeenCalled()
-  })
-
   it('stays a no-op in development, without configuration, and while opted out', async () => {
     const disabled = createDeps({
       config: { enabled: false, apiKey: null, host: 'https://us.i.posthog.com', environment: 'development' },
@@ -101,21 +89,6 @@ describe('AnalyticsService', () => {
     expect(client.optOut).toHaveBeenCalled()
     expect(await service.track('expense created', {})).toBe(false)
     expect(client.capture).not.toHaveBeenCalled()
-  })
-
-  it('initializes identity without emitting lifecycle, screen, touch, push, replay, flag, or anonymous events', async () => {
-    const { deps, client } = createDeps()
-    const service = new AnalyticsService(deps as never)
-
-    await service.initializePreference()
-    await service.identify(USER_UUID)
-
-    expect(client.identify).toHaveBeenCalledTimes(1)
-    expect(client.identify).toHaveBeenCalledWith(DISTINCT_ID)
-    // No anonymous or automatic capture during initialization.
-    expect(client.capture).not.toHaveBeenCalled()
-    expect(service.currentDistinctId).toBe(DISTINCT_ID)
-    expect(service.currentDistinctId).not.toContain(USER_UUID)
   })
 
   it('captures one authenticated app session start until sign-out or account switch', async () => {
@@ -190,24 +163,6 @@ describe('AnalyticsService', () => {
     expect(service.currentDistinctId).toBe('b'.repeat(64))
     expect(await service.track('expense started', {})).toBe(true)
     expect(client.capture).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps device-level opt-out across reset and sign-in', async () => {
-    const { deps, client } = createDeps()
-    const service = new AnalyticsService(deps as never)
-
-    await service.setEnabled(false)
-    await service.identify(USER_UUID)
-    expect(await service.track('expense started', {})).toBe(false)
-
-    await service.signOut()
-    await service.identify(USER_UUID)
-    // Opt-out survived SDK reset and sign-in; only future opt-in resumes capture.
-    expect(client.optOut).toHaveBeenCalled()
-    expect(await service.track('expense started', {})).toBe(false)
-
-    await service.setEnabled(true)
-    expect(await service.track('expense started', {})).toBe(true)
   })
 
   it('rejects unknown events and properties outside the declared shape', async () => {

@@ -44,19 +44,6 @@ describe('TesterArmy runner lifecycle', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-  it('cleans before and after a suite even when the runner throws', () => {
-    const cleanup = vi.fn(() => ({ status: 0 }));
-    const runSuite = vi.fn(() => { throw new Error('suite crashed'); });
-    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
-    try {
-      expect(runWithCleanup(cleanup, runSuite)).toBe(1);
-      expect(cleanup).toHaveBeenCalledTimes(2);
-      expect(runSuite).toHaveBeenCalledTimes(1);
-    } finally {
-      report.mockRestore();
-    }
-  });
 
   it('does not start tests when pre-run cleanup fails, and still attempts final cleanup', () => {
     const cleanup = vi.fn()

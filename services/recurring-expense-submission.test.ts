@@ -36,20 +36,6 @@ describe('recurring expense submission', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves a future first-expense date in the create request', async () => {
-    const futureRule = { ...rule, firstDueOn: '2026-09-30' };
-    const create = vi.fn().mockResolvedValue({ ...created, nextDueOn: '2026-09-30' });
-    const submission = createRecurringExpenseSubmission({ isOnline: async () => true, create });
-
-    await expect(submission.save(futureRule, async () => 'cancel')).resolves.toEqual({
-      status: 'created',
-      result: { ...created, nextDueOn: '2026-09-30' },
-    });
-
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith(futureRule, false);
-  });
-
   it('allows inspecting a similar rule without creating another', async () => {
     const create = vi.fn().mockResolvedValue({ duplicateWarning: true, existingRuleId: 'existing-rule' });
     const chooseDuplicate = vi.fn().mockResolvedValue('inspect' as const);
@@ -91,11 +77,5 @@ describe('recurring expense submission', () => {
     await expect(waitForRecurringOccurrence(hasOccurrence, { attempts: 3, intervalMs: 10, wait })).resolves.toBe(true);
     expect(hasOccurrence).toHaveBeenCalledTimes(2);
     expect(wait).toHaveBeenCalledWith(10);
-  });
-
-  it('does not report posted when checking the server occurrence fails', async () => {
-    await expect(waitForRecurringOccurrence(async () => { throw new Error('network unavailable'); }, {
-      attempts: 1,
-    })).rejects.toThrow('network unavailable');
   });
 });

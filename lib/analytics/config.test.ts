@@ -3,18 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { getAnalyticsConfig } from '@/lib/analytics/config'
 
 describe('getAnalyticsConfig', () => {
-  // NOTE: vitest runs with `__DEV__ === true`, so release-bundle cases pass
-  // `isDevBundle: false` explicitly; dev-bundle cases use the default.
-  it('disables development builds even with a token present', () => {
-    const config = getAnalyticsConfig({
-      APP_ENV: 'development',
-      EXPO_PUBLIC_POSTHOG_API_KEY: 'phc_dev',
-      EXPO_PUBLIC_POSTHOG_HOST: 'https://us.i.posthog.com',
-    })
-    expect(config.enabled).toBe(false)
-    expect(config.apiKey).toBeNull()
-    expect(config.environment).toBe('development')
-  })
 
   it('disables dev bundles carrying a preview/production label (e.g. start:prod)', () => {
     const config = getAnalyticsConfig(

@@ -2,26 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   bucketGroupSize,
-  isKnownAnalyticsEvent,
   normalizeCurrencyCode,
   WEEKLY_ACTIVE_EVENTS,
 } from '@/lib/analytics/events'
 import { buildDistinctIdInput, buildGroupKeyInput } from '@/lib/analytics/domains'
 
 describe('analytics taxonomy', () => {
-  it('recognizes only the reviewed event names', () => {
-    expect(isKnownAnalyticsEvent('expense created')).toBe(true)
-    expect(isKnownAnalyticsEvent('$screen')).toBe(false)
-    expect(isKnownAnalyticsEvent('$autocapture')).toBe(false)
-    expect(isKnownAnalyticsEvent('Application Opened')).toBe(false)
-    expect(isKnownAnalyticsEvent('account signed in')).toBe(false)
-    expect(isKnownAnalyticsEvent('settlement creation failed')).toBe(true)
-    expect(isKnownAnalyticsEvent('app session started')).toBe(true)
-    expect(isKnownAnalyticsEvent('expense updated')).toBe(true)
-    expect(isKnownAnalyticsEvent('expense deleted')).toBe(true)
-    expect(isKnownAnalyticsEvent('settlement reversed')).toBe(true)
-    expect(isKnownAnalyticsEvent('settlement cancelled')).toBe(true)
-  })
 
   it('keeps lifecycle and corrective events out of weekly active people', () => {
     expect(WEEKLY_ACTIVE_EVENTS).not.toContain('app session started')

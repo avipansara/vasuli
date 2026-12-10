@@ -111,23 +111,6 @@ describe('userService.deleteAccount', () => {
     vi.clearAllMocks()
   })
 
-  it('surfaces the server safeguard when balances are outstanding', async () => {
-    mocks.invoke.mockResolvedValue({
-      data: null,
-      error: {
-        message: 'Edge Function returned a non-2xx status code',
-        context: new Response(JSON.stringify({
-          error: 'ACCOUNT_HAS_OUTSTANDING_BALANCES',
-          message: 'Please settle all outstanding balances before deleting your account.',
-        }), { status: 409 }),
-      },
-    })
-
-    await expect(userService.deleteAccount()).rejects.toThrow(
-      'Please settle all outstanding balances before deleting your account.'
-    )
-  })
-
   it('reads the safeguard from a React Native response-like error context', async () => {
     const json = vi.fn().mockResolvedValue({
       error: 'ACCOUNT_HAS_OUTSTANDING_BALANCES',

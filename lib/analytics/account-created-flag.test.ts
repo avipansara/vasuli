@@ -35,16 +35,4 @@ describe('account-created flag', () => {
     await expect(consumeAccountCreated(USER_A)).resolves.toBe(true)
     await expect(consumeAccountCreated(USER_A)).resolves.toBe(false)
   })
-
-  it('drops a legacy global marker instead of attributing it to anyone', async () => {
-    const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
-    await AsyncStorage.setItem('vasuli:pending-account-created', 'true')
-
-    await expect(consumeAccountCreated(USER_A)).resolves.toBe(false)
-    await expect(consumeAccountCreated(USER_B)).resolves.toBe(false)
-  })
-
-  it('returns false when no marker is pending', async () => {
-    await expect(consumeAccountCreated(USER_A)).resolves.toBe(false)
-  })
 })

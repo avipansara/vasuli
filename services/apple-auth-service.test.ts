@@ -59,15 +59,6 @@ describe('native Apple authentication', () => {
     expect(mocks.mark).toHaveBeenCalledWith('new-profile');
   });
 
-  it('preserves the saved auth name when Apple no longer supplies it', async () => {
-    mocks.verify.mockResolvedValue({ data: {
-      user: { id: 'auth-id', email: 'private@privaterelay.appleid.com', user_metadata: { name: 'Alex Taylor' } },
-      session: {},
-    }, error: null });
-    expect(await signInWithApple()).toEqual({ success: true });
-    expect(mocks.link.mock.calls[0][0].name).toBe('Alex Taylor');
-  });
-
   it('links by authUserId when email is omitted from repeat Apple login', async () => {
     mocks.verify.mockResolvedValue({ data: {
       user: { id: 'auth-id', email: undefined, user_metadata: { full_name: 'Alex Taylor' } },

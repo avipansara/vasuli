@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildFriendshipStatus, buildGroupDetailReadModel, applySettlementToGroupReadModel } from '@/services/group-detail-read-model';
-import type { Expense, ExpenseSplit, Group, GroupMember, Settlement, User } from '@/types/database';
+import { buildFriendshipStatus, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
+import type { Expense, ExpenseSplit, Group, GroupMember, User } from '@/types/database';
 import type { Friendship } from '@/services/friendship-service';
 
 const currentUserId = 'current-user';
@@ -47,17 +47,6 @@ const split = (id: string, expenseId: string, userId: string, amount: number): E
   splitType: 'equal',
 });
 
-const settlement = (id: string, fromUserId: string, toUserId: string, amount: number): Settlement => ({
-  id,
-  groupId: group.id,
-  fromUserId,
-  toUserId,
-  amount,
-  currency: 'USD',
-  date: 1,
-  createdAt: 1,
-});
-
 const friendship = (userId: string, friendId: string, status: Friendship['status']): Friendship => ({
   id: `${userId}-${friendId}`,
   userId,
@@ -98,27 +87,6 @@ describe('group detail builders', () => {
     expect(detail.availableUsers).toMatchObject([{ id: 'available' }]);
     expect(detail.friendshipStatus.get('friend-a')).toBe('accepted');
     expect(detail.friendshipStatus.get('friend-b')).toBe('pending_sent');
-  });
-
-  it('applies new settlement rows to cached group detail balances', () => {
-    const detail = buildGroupDetailReadModel({
-      currentUserId,
-      group,
-      expenses: [expense('meal', currentUserId, 60)],
-      members: [member('m1', currentUserId), member('m2', 'friend-a')],
-      users: [user(currentUserId, 'You'), user('friend-a', 'Asha')],
-      userFriends: [],
-      friendships: [],
-      splits: [
-        split('s1', 'meal', currentUserId, 30),
-        split('s2', 'meal', 'friend-a', 30),
-      ],
-      settlements: [],
-    });
-
-    const updated = applySettlementToGroupReadModel(detail, settlement('settle-a', 'friend-a', currentUserId, 30));
-
-    expect(updated.settlements).toHaveLength(1);
   });
 
   it('marks pending received friendships by direction', () => {

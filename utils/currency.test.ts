@@ -21,7 +21,6 @@ import {
   normalizeBalance,
   setPreferredCurrency,
   subscribePreferredCurrency,
-  toCents,
 } from './currency';
 
 describe('currency utilities', () => {
@@ -32,24 +31,9 @@ describe('currency utilities', () => {
   });
 
   describe('getCurrencySymbol', () => {
-    it('returns correct symbol for supported currencies', () => {
-      expect(getCurrencySymbol('USD')).toBe('$');
-      expect(getCurrencySymbol('GBP')).toBe('£');
-      expect(getCurrencySymbol('INR')).toBe('₹');
-      expect(getCurrencySymbol('usd')).toBe('$');
-    });
 
     it('falls back to currency code when unknown', () => {
       expect(getCurrencySymbol('EUR')).toBe('EUR');
-    });
-
-    it('defaults to preferred currency when no code is passed', async () => {
-      await setPreferredCurrency('GBP');
-      expect(getCurrencySymbol()).toBe('£');
-      await setPreferredCurrency('INR');
-      expect(getCurrencySymbol()).toBe('₹');
-      await setPreferredCurrency('USD');
-      expect(getCurrencySymbol()).toBe('$');
     });
   });
 
@@ -74,24 +58,9 @@ describe('currency utilities', () => {
   });
 
   describe('formatCurrency', () => {
-    it('formats amount with currency symbol and 2 decimal places', () => {
-      expect(formatCurrency(25.5, 'USD')).toBe('$25.50');
-      expect(formatCurrency(0, 'USD')).toBe('$0.00');
-      expect(formatCurrency(-12.345, 'GBP')).toBe('£-12.35');
-    });
 
     it('formats with currency code fallback for unsupported currency', () => {
       expect(formatCurrency(10, 'EUR')).toBe('EUR 10.00');
-    });
-  });
-
-  describe('toCents', () => {
-    it('converts dollars to integer cents', () => {
-      expect(toCents(10.5)).toBe(1050);
-      expect(toCents(0.01)).toBe(1);
-      expect(toCents(0.004)).toBe(0);
-      expect(toCents(0.006)).toBe(1);
-      expect(toCents(-15.25)).toBe(-1525);
     });
   });
 

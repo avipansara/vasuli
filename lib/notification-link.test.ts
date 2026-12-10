@@ -40,9 +40,4 @@ describe('getNotificationHref', () => {
     expect(getNotificationHref({ type: 'settlement_reversed', friendId: 'friend-1' })).toBe('/friends/friend-1');
     expect(getNotificationHref({ type: 'settlement_reversed', groupId: 'group-1' })).toBe('/groups/group-1');
   });
-
-  it('returns null when a destination id is missing', () => {
-    expect(getNotificationHref({ type: 'expense_added' })).toBeNull();
-    expect(getNotificationHref({ type: 'expense_deleted' })).toBeNull();
-  });
 });

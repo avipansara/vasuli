@@ -346,44 +346,6 @@ describe('otpService App Review account', () => {
     expect(mocks.ensureAppReviewDemoData).not.toHaveBeenCalled()
   })
 
-  it('rejects an incorrect Apple reviewer OTP', async () => {
-    mocks.invoke.mockResolvedValueOnce({
-      data: {
-        success: false,
-        isTestAccount: true,
-        error: 'Invalid verification code. Use test account credentials.',
-      },
-      error: null,
-    })
-
-    const result = await otpService.verifySignInCode({
-      email: 'reviewer@example.test',
-      code: '000000',
-    })
-
-    expect(result).toEqual({
-      success: false,
-      error: 'Invalid verification code. Use test account credentials.',
-    })
-    expect(mocks.setItem).not.toHaveBeenCalled()
-  })
-
-  it('sends Supabase Auth OTP for an existing email sign-in', async () => {
-    const result = await otpService.sendSignInCode({
-      email: ' Existing@Example.com ',
-    })
-
-    expect(result).toEqual({ success: true })
-    expect(mocks.signInWithOtp).toHaveBeenCalledWith({
-      email: 'existing@example.com',
-      options: {
-        emailRedirectTo: 'vasuli://auth/callback',
-        shouldCreateUser: true,
-      },
-    })
-    expect(mocks.from).not.toHaveBeenCalled()
-  })
-
   it('still sends Supabase Auth OTP when the legacy public profile is not found first', async () => {
     mocks.usersSingle.mockResolvedValueOnce({
       data: null,

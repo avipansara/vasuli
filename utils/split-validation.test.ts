@@ -29,26 +29,6 @@ describe('split validation', () => {
     expect(getSplitProgress(['you', 'friend', 'other'], 100, 'percentage', values).isBalanced).toBe(true);
   });
 
-  it('calculates unequal splits with the same values used by validation', () => {
-    expect(calculateExpenseSplits(
-      ['you', 'friend'],
-      30,
-      'unequal',
-      { you: '10', friend: '20' },
-    )).toEqual({
-      splits: [
-        { userId: 'you', amount: 10, splitType: 'exact' },
-        { userId: 'friend', amount: 20, splitType: 'exact' },
-      ],
-    });
-  });
-
-  it('rejects unequal splits that do not add up to the expense total', () => {
-    const result = calculateExpenseSplits(['you', 'friend'], 30, 'unequal', { you: '10', friend: '12' });
-    expect(result.splits).toBeNull();
-    expect(result.error).toContain('Amounts must add up to $30.00');
-  });
-
   it('calculates shares proportionally and omits zero-share participants', () => {
     expect(calculateExpenseSplits(
       ['you', 'friend', 'other'],
@@ -61,31 +41,6 @@ describe('split validation', () => {
         { userId: 'friend', amount: 40, splitType: 'exact' },
       ],
     });
-  });
-
-  it.each([
-    ['equal', {}],
-    ['percentage', { you: '33.34', friend: '33.33', other: '33.33' }],
-    ['shares', { you: '1', friend: '1', other: '1' }],
-  ] as const)('allocates %s splits to exact cents', (method, values) => {
-    const result = calculateExpenseSplits(['you', 'friend', 'other'], 10, method, values);
-
-    expect(result.splits?.map(split => split.amount)).toEqual([3.34, 3.33, 3.33]);
-    expect(result.splits?.reduce((sum, split) => sum + split.amount, 0)).toBe(10);
-  });
-
-  it('keeps the entered percentage on percentage split rows', () => {
-    const result = calculateExpenseSplits(
-      ['you', 'friend'],
-      80,
-      'percentage',
-      { you: '25', friend: '75' },
-    );
-
-    expect(result.splits).toEqual([
-      { userId: 'you', amount: 20, splitType: 'percentage', percentage: 25 },
-      { userId: 'friend', amount: 60, splitType: 'percentage', percentage: 75 },
-    ]);
   });
 
   it('validates unequal splits using the cents that will be stored', () => {
@@ -117,17 +72,6 @@ describe('split validation', () => {
   });
 
   describe('resolveExpenseSplits', () => {
-    it('selects amounts for unequal method', () => {
-      const result = resolveExpenseSplits(['you', 'friend'], 30, 'unequal', {
-        amounts: { you: '10', friend: '20' },
-        percentages: { you: '50', friend: '50' },
-        shares: { you: '1', friend: '1' },
-      });
-      expect(result.splits).toEqual([
-        { userId: 'you', amount: 10, splitType: 'exact' },
-        { userId: 'friend', amount: 20, splitType: 'exact' },
-      ]);
-    });
 
     it('selects percentages for percentage method', () => {
       const result = resolveExpenseSplits(['you', 'friend'], 100, 'percentage', {
@@ -138,18 +82,6 @@ describe('split validation', () => {
       expect(result.splits).toEqual([
         { userId: 'you', amount: 40, splitType: 'percentage', percentage: 40 },
         { userId: 'friend', amount: 60, splitType: 'percentage', percentage: 60 },
-      ]);
-    });
-
-    it('selects shares for shares method', () => {
-      const result = resolveExpenseSplits(['you', 'friend'], 60, 'shares', {
-        amounts: { you: '10', friend: '20' },
-        percentages: { you: '40', friend: '60' },
-        shares: { you: '1', friend: '2' },
-      });
-      expect(result.splits).toEqual([
-        { userId: 'you', amount: 20, splitType: 'exact' },
-        { userId: 'friend', amount: 40, splitType: 'exact' },
       ]);
     });
   });

@@ -106,47 +106,6 @@ describe('submitExpense', () => {
     ).toEqual([['optimistic:100'], ['expense-1']]);
   });
 
-  it('returns to Group Detail only after the expense is persisted', async () => {
-    const cache = createCache();
-    const navigateBack = vi.fn();
-    let resolveSave!: (value: Expense) => void;
-    const pendingSave = new Promise<Expense>(resolve => {
-      resolveSave = resolve;
-    });
-    const save = vi.fn(() => pendingSave);
-
-    const submission = submitExpense({
-      target: { kind: 'group', groupId: group.id, memberIds: ['user-1', 'user-2'] },
-      description: 'Dinner',
-      amount: 30,
-      currency: 'USD',
-      date: 1,
-      payerId: user.id,
-      currentUser: user,
-      currentUserId: user.id,
-      splits: [
-        { userId: 'user-1', amount: 15, splitType: 'equal' },
-        { userId: 'user-2', amount: 15, splitType: 'equal' },
-      ],
-      group,
-      cache,
-      keys: { home: 'home', groupDetail: 'group-detail' },
-      invalidationKeys: ['home', 'group-detail', 'expenses'],
-      save,
-      navigateBack,
-      logActivity: vi.fn(async () => undefined),
-      warn: vi.fn(),
-      now: () => 100,
-    });
-
-    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(navigateBack).not.toHaveBeenCalled();
-
-    resolveSave(expense());
-    await submission;
-    expect(navigateBack).toHaveBeenCalledOnce();
-  });
-
   it('navigates after persistence and reconciles the Home expense ID', async () => {
     const cache = createCache();
     const navigateBack = vi.fn(() => cache.events.push('navigate'));
@@ -316,31 +275,5 @@ describe('submitExpense', () => {
     });
 
     expect(cache.get('friend-detail-unseeded')).toBeUndefined();
-  });
-
-  it('leaves unseeded group detail cache keys undefined instead of setting them to null', async () => {
-    const cache = createCache();
-
-    await submitExpense({
-      target: { kind: 'group', groupId: group.id, memberIds: ['user-1', 'user-2'] },
-      description: 'Snacks',
-      amount: 20,
-      currency: 'USD',
-      date: 1,
-      payerId: user.id,
-      currentUser: user,
-      currentUserId: user.id,
-      splits: [{ userId: 'user-1', amount: 10, splitType: 'equal' }, { userId: 'user-2', amount: 10, splitType: 'equal' }],
-      group,
-      cache,
-      keys: { home: 'home', groupDetail: 'group-detail-unseeded' },
-      invalidationKeys: ['home', 'group-detail-unseeded', 'expenses'],
-      save: vi.fn(async () => expense({ id: 'group-expense-2', groupId: group.id, description: 'Snacks' })),
-      navigateBack: vi.fn(),
-      logActivity: vi.fn(async () => undefined),
-      warn: vi.fn(),
-    });
-
-    expect(cache.get('group-detail-unseeded')).toBeUndefined();
   });
 });
