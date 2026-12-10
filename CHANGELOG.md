@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+## [1.0.32] - 2026-12-10
+
+### Highlights
+
+- Send feedback from Profile with a subject and up to three pictures, and see exactly what is sent before you tap Send.
+- Balances, Settle Up, and group stats keep each currency separate, and deleting an expense or payment updates every screen right away.
+- Profile is reorganized, and Appearance (System, Light, or Dark) is remembered across launches.
+- Built on Expo SDK 58, React Native 0.88, and React 19.3.
+
+### Upgrade notes
+
+- New native build required: runtime version 1.0.32. 1.0.31 binaries cannot load these updates.
+- Applied to production by the release: group balance guards, legacy payment conversion, scope transfer removal (step 1 of 2), and feedback details migrations. Apps on 1.0.31 keep working; the scope transfer compatibility functions and table are dropped in a later release.
+- `feedback` and `feedback-worker` are deployed to production for the first time, and the feedback retry job is scheduled.
+
+### Changes
+
 - 2026-12-10 · The startup animation plays once when you open the app signed in, instead of restarting partway through.
 - 2026-12-10 · Deleting an expense from a friend's page now also removes it from Activity, group pages, the groups list, and recurring history right away. Reopening Edit right after saving an expense shows the saved values instead of the previous ones.
 - 2026-12-10 · Lint now covers the whole repository, not only `app/` and `components/`, and the production tag build runs the app typecheck like CI does.
@@ -21,6 +38,8 @@
 - Preserve input focus and friend-detail return navigation, and keep browser controls clear of device safe areas.
 - Remove routine production logs containing user and notification details.
 - Correct setup, security, testing, and release guidance for contributors.
+
+[Full changelog](https://github.com/avipansara/vasuli/compare/v1.0.31...v1.0.32)
 
 ## [1.0.31] - 2026-11-23
 
