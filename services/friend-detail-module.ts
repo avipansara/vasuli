@@ -106,11 +106,8 @@ export function filterFriendActivity(
 }
 
 /**
- * Union read-model and authorized-adapter operation metadata by operation ID.
- * The adapter carries the corrected ticket-01 lifecycle facts
- * (status/reversed_at/requested amount/original payer/date), so it wins
- * per operation; read-model entries for operations the adapter does not
- * cover are preserved instead of being dropped by a wholesale replace.
+ * The adapter's lifecycle facts win per operation; read-model entries the
+ * adapter does not cover are kept.
  */
 function mergeSettlementOperations(
   readOperations: SettlementOperationStatusRecord[] | undefined,

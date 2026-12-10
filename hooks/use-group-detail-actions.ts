@@ -68,10 +68,6 @@ export function useGroupDetailActions(data: GroupDetailData) {
     }
   }, [error, groupDetail, isFetching]);
 
-  // Ticket 04 (ADR-0001): whole-operation Delete through the shared
-  // confirmation/results flow. Copy, authorized detail loading, pending,
-  // reused/stale/failure, and invalidation outcomes live in the hook; the
-  // mutation boundary stays settlementModule.reverse.
   const settlementDeleteFlow = useSettlementDeleteFlow({ currentUserId, analytics, groupId: id, queryClient, refetch });
 
   // Either participant may delete; the shared confirmation warns that linked

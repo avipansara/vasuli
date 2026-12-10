@@ -213,8 +213,6 @@ describe('FriendSettlementOperationActivity', () => {
     expect(onOpenGroup).toHaveBeenCalledWith('group-1');
   });
 
-  // ADR-0004 ticket 05: one payment activity per payment with plain copy
-  // and a single Delete path.
   it('reads a plain payment with swipe-only Delete and no transfer vocabulary', () => {
     const onDelete = vi.fn();
     renderActivity(item({ operationId: 'op-plain' }), { onDelete });

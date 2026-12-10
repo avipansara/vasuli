@@ -10,7 +10,7 @@ vi.mock('./settlement-service', async importOriginal => {
 import { buildGroupSettlementCommitRequest, commitGroupSettlement } from './group-settlement-commit';
 import { buildGroupSettlementOperationActivity, canDeleteGroupOperation } from './group-settlement-operation-view';
 
-describe('buildGroupSettlementCommitRequest (ticket 03 corrective)', () => {
+describe('buildGroupSettlementCommitRequest', () => {
   beforeEach(() => {
     commit.mockReset();
   });
@@ -45,7 +45,7 @@ describe('buildGroupSettlementCommitRequest (ticket 03 corrective)', () => {
   });
 });
 
-describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
+describe('group create-to-read-to-delete', () => {
   const t0 = Date.parse('2026-08-20T12:00:00.000Z');
   const groupId = 'group-1';
   const outsider = 'user-outsider';
@@ -85,7 +85,7 @@ describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
   });
 });
 
-describe('commitGroupSettlement (ticket 03 corrective)', () => {
+describe('commitGroupSettlement', () => {
   const t0 = Date.parse('2026-08-20T12:00:00.000Z');
   beforeEach(() => {
     commit.mockReset();

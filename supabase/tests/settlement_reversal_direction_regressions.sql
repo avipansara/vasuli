@@ -1,6 +1,5 @@
--- Settlement reversal direction regressions (ticket 06).
--- Reversal as actor or friend, stale and unauthorized rejection. (The zero-net
--- transfer-only cases were removed with scope transfers on 2026-12-09.)
+-- Settlement reversal direction regressions.
+-- Reversal as actor or friend, stale and unauthorized rejection.
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 -- docker cp supabase/tests/settlement_reversal_direction_regressions.sql supabase_db_vasuli:/tmp/regress.sql
 -- docker exec supabase_db_vasuli psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/regress.sql

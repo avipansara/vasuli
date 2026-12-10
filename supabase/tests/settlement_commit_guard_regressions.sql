@@ -1,4 +1,4 @@
--- Settlement operation contract regressions (ADR-0004).
+-- Settlement operation contract regressions.
 -- Full settlement may carry exact cancellation legs; malformed or partial
 -- cancellation requests remain rejected. The retired transfer payload is
 -- still rejected (compat for app < v1.0.24).

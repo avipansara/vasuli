@@ -33,11 +33,6 @@ type GroupSettlementOperationActivityProps = {
   swipeableRefs: MutableRefObject<Map<string, SwipeableMethods>>;
 };
 
-/**
- * One group payment or balance clearing (ADR-0001: one activity per
- * operation). Only this group's history renders here; Balance details lists
- * the cash and clearings recorded in this group.
- */
 export function GroupSettlementOperationActivity({
   projection,
   groupId,

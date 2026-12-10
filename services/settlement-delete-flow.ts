@@ -14,13 +14,6 @@ import {
 } from './settlement-service';
 import { formatCurrency } from '@/utils/currency';
 
-// ADR-0001 presentation clarification, ticket 04: one shared whole-operation
-// Delete confirmation/results flow for Friend, Group payment, group adjustment
-// summary, and zero-payment entries. Copy here is the single source of truth
-// so both routes cannot drift; the mutation boundary stays
-// settlementModule.reverse (reverse_settlement_operation) with the operation ID
-// plus the current expected relationship balance.
-
 export type SettlementDeleteKind = 'payment' | 'clearing';
 
 export type SettlementDeleteCopy = {

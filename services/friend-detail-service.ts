@@ -70,10 +70,6 @@ export type FriendActivityItem =
     isUpdated: boolean;
   }
   | {
-    // ADR-0001: one settlement operation renders as one Friend activity.
-    // The projection carries the grouped cash/adjustment records; balance
-    // math still consumes the original plus compensating rows exactly as
-    // today.
     id: string;
     type: 'settlement_operation';
     date: number;

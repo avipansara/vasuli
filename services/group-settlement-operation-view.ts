@@ -8,10 +8,6 @@ import {
 import type { Settlement, SettlementCancellation } from '@/types/database';
 import { cancellationPairFromRow } from './group-balance';
 
-// ADR-0001: one settlement operation renders as one Group activity. The Group
-// view merges the operation's group-local cash with its group-local balance
-// cancellations and never presents another scope's cash as this group's payment.
-
 export type GroupOperationDisplayKind = 'payment' | 'clearing';
 
 export type GroupSettlementOperationViewInput = {
@@ -138,19 +134,9 @@ export function getGroupSettlementDeleteRequest(input: GroupSettlementOperationV
   };
 }
 
-
-
 /**
- * Group one settlement activity per operation affecting this group (ADR-0001).
- * Consumes the shared ticket-01 projection; balance math keeps consuming the
- * original plus compensating rows exactly as today. Only group-scoped rows are
- * accepted, so the result exposes group-visible facts only. Receipt
- * cancellations arrive as cleared-balance details: cash is still counted
- * once (group-local cash only) and the cleared scope is named in details.
- *
- * Each entry reads as one plain group payment (or a clearing where this
- * group recorded none). Every operation deletes through
- * the single shared Delete flow.
+ * Only group-scoped rows are accepted, so another scope's cash never shows as
+ * this group's payment, and cash is counted once.
  */
 export function buildGroupSettlementOperationActivity(
   input: GroupSettlementOperationViewInput,

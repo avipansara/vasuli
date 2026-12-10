@@ -1,12 +1,7 @@
 import type { Settlement, SettlementCancellation } from '@/types/database';
 
-// ADR-0004: one settlement operation (an all-balances or group commit) may
-// create zero or more balance cancellations plus zero or one actual cash
-// payment. Presentation groups those records into one activity per operation;
-// the records themselves remain the accounting source of truth and balance
-// projections must keep consuming original plus compensating rows exactly as
-// today. This module only projects activities — it never changes balances and
-// never calls the settlementModule.reverse mutation boundary.
+// Display only: balances still come from the underlying settlement and
+// cancellation rows, not from these grouped activities.
 
 export type SettlementOperationLifecycleStatus = 'committed' | 'reversed';
 

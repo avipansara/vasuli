@@ -87,29 +87,15 @@ type UseSettlementDeleteFlowParams = {
 };
 
 /**
- * Shared whole-operation Delete confirmation/results flow (ticket 04, ADR-0001
- * presentation clarification; uniform path since ADR-0004 ticket 05).
- * Friend detail, Group payment, group adjustment summary, and zero-payment
- * entries all enter here so titles, bodies, and result handling cannot drift
- * between routes. Every operation deletes the same way: one operation
- * ID plus the current expected relationship balance through
- * settlementModule.reverse. The reverse RPC itself is untouched (retired in
- * ticket 06) and has no Reverse UI call site.
- *
- * Corrective behavior:
- * - The complete dialog flow is a cross-platform modal state machine (see
- *   `SettlementDeleteDialogs`), never `Alert`, so web can confirm.
- * - A synchronous lock serializes the whole flow: rapid A/A taps and A/B
- *   requests while any dialog phase is open are ignored. `pendingOperationId`
- *   mirrors the lock for rendering disabled entry points during pending
- *   reads/mutation (and while a result waits for dismissal).
- * - Refresh outcomes honor real React Query refetch semantics (resolved
- *   `{ error }` results count as failures).
- * - Successful deletions are marked deleted locally, so both screens render
- *   the Deleted state even when refresh fails.
- * - Reused receipts show Already deleted; the first stale rejection offers
- *   refresh with a required new confirmation and a second rejection ends the
- *   loop; other failures keep the entry with retry where appropriate.
+ * - Dialogs render through `SettlementDeleteDialogs`, not `Alert`, so web can
+ *   confirm.
+ * - A synchronous lock ignores taps while any dialog phase is open;
+ *   `pendingOperationId` mirrors it so entry points render disabled.
+ * - A refetch that resolves with `{ error }` counts as a failure.
+ * - Successful deletions are marked deleted locally, so the Deleted state
+ *   shows even when refresh fails.
+ * - The first stale rejection offers refresh and a new confirmation; a second
+ *   ends the loop.
  */
 export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
   const { currentUserId, analytics, groupId, queryClient, refetch, getDetail, reverse } = params;

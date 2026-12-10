@@ -84,9 +84,7 @@ type FriendDetailReadModelRow = {
     isDeleted: boolean;
     isUpdated: boolean;
   }[];
-  // Additive operation metadata for the settlement-operation projection
-  // (ADR-0001 presentation clarification). Older RPC definitions omit it;
-  // the Friend operation view falls back to explicit reversal links.
+  // Older read RPCs omit this; the view falls back to reversal links.
   settlementOperations?: {
     operationId: string;
     status: 'committed' | 'reversed';
