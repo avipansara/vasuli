@@ -5,7 +5,7 @@ import { openSignedInApp, openTab } from './helpers';
 async function openProfile(app: Parameters<typeof openSignedInApp>[0], screen: Parameters<typeof openSignedInApp>[1], device: Parameters<typeof openSignedInApp>[2]) {
   await openSignedInApp(app, screen, device);
   await openTab(screen, 'Profile');
-  await expect(screen.getByText(/^settings$/i).first()).toBeVisible();
+  await expect(screen.getByTestId('profile-screen')).toBeVisible();
 }
 
 test('a restored or OTP-authenticated session reaches Friends', async ({ app, screen, device }) => {
@@ -39,18 +39,28 @@ test('Profile opens privacy policy', async ({ app, screen, device }) => {
 
 test('Profile opens terms and conditions', async ({ app, screen, device }) => {
   await openProfile(app, screen, device);
-  await screen.scrollUntilVisible(screen.getByLabel(/Help & Feedback/));
+  await screen.scrollUntilVisible(screen.getByLabel(/Help & Support/));
   await screen.getByLabel(/Terms & Conditions/).tap();
   await expect(screen.getByText('Agreement to Terms')).toBeVisible();
 });
 
-test('Profile opens Help and Feedback', async ({ app, screen, device }) => {
+test('Profile opens Help and Support', async ({ app, screen, device }) => {
   await openProfile(app, screen, device);
-  const help = screen.getByLabel(/Help & Feedback/);
+  const help = screen.getByLabel(/Help & Support/);
   await screen.scrollUntilVisible(help);
   await help.tap();
-  // The screen opens on the feedback form; the FAQs sit below the fold.
+  // The feedback card sits at the top; the FAQs sit below the fold.
   await expect(screen.getByText('Send feedback').first()).toBeVisible();
+});
+
+test('Profile opens the feedback sheet and closes it', async ({ app, screen, device }) => {
+  await openProfile(app, screen, device);
+  const row = screen.getByLabel(/Send Feedback/);
+  await screen.scrollUntilVisible(row);
+  await row.tap();
+  await expect(screen.getByTestId('feedback-message')).toBeVisible();
+  await screen.getByTestId('feedback-close').tap();
+  await expect(screen.getByLabel(/Send Feedback/)).toBeVisible();
 });
 
 test('sign-in keeps Continue disabled for a malformed email', async ({ app, screen, device }) => {

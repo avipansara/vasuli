@@ -114,6 +114,8 @@ const MAPPING: IconMapping = {
   'camera': 'camera-alt',
   'camera.fill': 'camera-alt',
   'qrcode': 'qr-code',
+  'chart.bar.fill': 'bar-chart',
+  'circle.lefthalf.filled': 'contrast',
   'qrcode.viewfinder': 'qr-code-scanner',
   
   // Objects

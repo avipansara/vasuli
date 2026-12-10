@@ -8,6 +8,12 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   INR: '₹',
 };
 
+export const CURRENCY_OPTIONS: { code: CurrencyCode; name: string }[] = [
+  { code: 'USD', name: 'US Dollar' },
+  { code: 'GBP', name: 'British Pound' },
+  { code: 'INR', name: 'Indian Rupee' },
+];
+
 const STORAGE_KEY = 'vasuli:preferred-currency';
 
 let currentPreferredCurrency: CurrencyCode = 'USD';

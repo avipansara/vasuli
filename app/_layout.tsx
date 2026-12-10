@@ -312,6 +312,8 @@ function RootLayoutNav() {
             <Stack.Screen name="privacy-policy" options={{ headerShown: false }} />
             <Stack.Screen name="terms-conditions" options={{ headerShown: false }} />
             <Stack.Screen name="help-support" options={{ headerShown: false }} />
+            <Stack.Screen name="feedback" options={{ headerShown: false, presentation: 'modal' }} />
+            <Stack.Screen name="currency" options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: [0.45], sheetGrabberVisible: true }} />
             <Stack.Screen name="invite/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="invitations" options={{ headerShown: false }} />
             <Stack.Screen name="recurring-expenses/index" options={{ headerShown: false }} />

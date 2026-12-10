@@ -1,167 +1,67 @@
-import { ThemedText } from '@/components/themed-text';
-import { AsyncErrorState } from '@/components/ui/async-error-state';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { UserAvatar } from '@/components/ui/user-avatar';
 import { MyQRCodeModal } from '@/components/friends/my-qr-code-modal';
-import { useAuth } from '@/contexts/auth-context-otp';
+import { SettingsControlRow, SettingsRow, SettingsSection, SettingsSwitchRow } from '@/components/settings/settings-list';
+import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { useAnalytics } from '@/contexts/analytics-context';
+import { useAuth } from '@/contexts/auth-context-otp';
 import { useCurrency } from '@/contexts/currency-context';
 import { useTheme } from '@/contexts/theme-context';
+import { useNotificationPreference } from '@/hooks/use-notification-preference';
 import { usePendingInvitationsCount } from '@/hooks/use-pending-invitations';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getAppVersionLabel } from '@/lib/app-version';
-import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { calculateFriendSummaryTotals, friendSummaryService } from '@/services/friend-summary-service';
 import { notificationService } from '@/services/notification-service';
-import { queryKeys } from '@/services/query-keys';
 import { userService } from '@/services/user-service';
+import { APPEARANCE_OPTIONS } from '@/utils/appearance';
 import { isApplePrivateRelayEmail } from '@/utils/validation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
-
-type SettingsItem = {
-  icon: string;
-  title: string;
-  onPress?: () => void;
-  hasSwitch?: boolean;
-  value?: boolean;
-  onToggle?: (value: boolean) => void;
-  badge?: number;
-  disabled?: boolean;
-};
+import { useState } from 'react';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 export default function ProfileScreen() {
-  const { isDark, colors } = useThemeColors();
-  const { toggleTheme } = useTheme();
-  const { user: currentUser, signOut, refreshUser } = useAuth();
-  const {
-    isEnabled: analyticsEnabled,
-    isLoading: analyticsLoading,
-    setEnabled: setAnalyticsEnabled,
-  } = useAnalytics();
-  const [notificationOverride, setNotificationOverride] = useState<boolean | null>(null);
+  const { settings: theme } = useThemeColors();
+  const { preference: appearance, setPreference: setAppearance } = useTheme();
+  const { user: currentUser, signOut } = useAuth();
+  const { currency, currencySymbol } = useCurrency();
+  const { isEnabled: analyticsEnabled, isLoading: analyticsLoading, setEnabled: setAnalyticsEnabled } = useAnalytics();
+  const notifications = useNotificationPreference();
+  const { pendingInvitationCount } = usePendingInvitationsCount();
+  const queryClient = useQueryClient();
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [showMyQR, setShowMyQR] = useState(false);
-  const currentUserId = currentUser?.id || '';
-  const queryClient = useQueryClient();
-  const friendsHomeQueryKey = useMemo(() => queryKeys.friends.home(currentUserId), [currentUserId]);
-  const notificationsEnabled = notificationOverride ?? !!currentUser?.pushToken;
-  const { pendingInvitationCount } = usePendingInvitationsCount();
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadNotificationPreference() {
-      if (!currentUser?.id) {
-        setNotificationOverride(null);
-        return;
-      }
-
-      const preference = await notificationService.getNotificationPreference(currentUser.id);
-      if (!cancelled && preference !== null) {
-        setNotificationOverride(preference);
-      }
-    }
-
-    loadNotificationPreference().catch(error => {
-      console.error('Error loading notification preference:', error);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.id]);
 
   async function handleToggleNotifications(value: boolean) {
-    if (!currentUser?.id) return;
-    setNotificationOverride(value);
-    try {
-      if (value) {
-        const token = await notificationService.registerForPushNotificationsAsync();
-        if (token) {
-          await userService.updatePushToken(currentUser.id, token);
-          await notificationService.setNotificationPreference(currentUser.id, true);
-          await refreshUser();
-        } else {
-          setNotificationOverride(false);
-          await notificationService.setNotificationPreference(currentUser.id, false);
-        }
-      } else {
-        await notificationService.setNotificationPreference(currentUser.id, false);
-        await userService.updatePushToken(currentUser.id, null);
-        await refreshUser();
-      }
-    } catch (error) {
-      console.error('Error toggling notifications:', error);
-      setNotificationOverride(!value);
-      Alert.alert('Error', 'Failed to update notification settings');
+    if (notifications.blockedBySystem) {
+      void Linking.openSettings();
+      return;
+    }
+    const result = await notifications.setEnabled(value);
+    if (result === 'blocked') {
+      Alert.alert('Notifications are off', 'Allow notifications for Vasuli in Settings to turn them on.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      ]);
+    } else if (result === 'failed') {
+      Alert.alert('Couldn’t update notifications', 'Check your connection and try again.');
     }
   }
 
-  const cachedFriends = queryClient.getQueryData<Awaited<ReturnType<typeof friendSummaryService.getHomeSummaries>>>(friendsHomeQueryKey);
-  const {
-    data: friends = [],
-    error: statsQueryError,
-    isLoading: statsLoading,
-    refetch: refetchStats,
-  } = useQuery({
-    queryKey: friendsHomeQueryKey,
-    enabled: !!currentUserId,
-    initialData: cachedFriends,
-    refetchOnMount: false,
-    queryFn: async () => {
-      return friendSummaryService.getHomeSummaries();
-    },
-  });
-  const { totalOwed, totalOwing } = useMemo(() => calculateFriendSummaryTotals(friends), [friends]);
-  const statsError = statsQueryError ? getFetchErrorMessage(statsQueryError) : null;
-
-  // Animations
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const [slideAnim] = useState(() => new Animated.Value(30));
-
-  const loadStats = useCallback(() => {
-    refetchStats();
-  }, [refetchStats]);
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [fadeAnim, slideAnim]);
-
-  function handleEditProfile() {
-    router.push('/edit-profile');
+  async function handleToggleAnalytics(value: boolean) {
+    try {
+      await setAnalyticsEnabled(value);
+    } catch (error) {
+      console.error('Error toggling analytics:', error);
+      Alert.alert('Couldn’t update analytics', 'Please try again.');
+    }
   }
 
-  async function handleLogout() {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
+  function handleSignOut() {
+    Alert.alert('Sign out?', 'You can sign back in at any time.', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Logout', style: 'destructive', onPress: async () => {
-          await signOut();
-        }
-      },
+      { text: 'Sign Out', style: 'destructive', onPress: () => void signOut() },
     ]);
   }
 
@@ -213,416 +113,131 @@ export default function ProfileScreen() {
     );
   }
 
-  const { changeCurrency, currencySymbol, formatCurrency } = useCurrency();
-
-  async function handleToggleAnalytics(value: boolean) {
-    try {
-      await setAnalyticsEnabled(value);
-    } catch (error) {
-      console.error('Error toggling analytics:', error);
-      Alert.alert('Error', 'Failed to update analytics settings');
-    }
-  }
-
-  const handleSelectCurrency = () => {
-    Alert.alert(
-      'Select Currency',
-      'Choose your preferred currency for displaying balances and amounts.',
-      [
-        { text: 'Dollar ($)', onPress: () => changeCurrency('USD') },
-        { text: 'British Pound (£)', onPress: () => changeCurrency('GBP') },
-        { text: 'Indian Rupee (₹)', onPress: () => changeCurrency('INR') },
-        { text: 'Cancel', style: 'cancel' }
-      ]
-    );
-  };
-
-  const settingsItems: SettingsItem[] = [
-    { icon: 'envelope.badge', title: 'Invitations', badge: pendingInvitationCount, onPress: () => router.push('/invitations') },
-    { icon: 'person.badge.plus', title: 'Invite a Friend', onPress: () => router.push('/add-friend') },
-    { icon: 'qrcode', title: 'My QR Code', onPress: () => setShowMyQR(true) },
-    // { icon: 'figure.skateboarding', title: 'Loading Playground', onPress: () => setPlaygroundVisible(true) },
-    { icon: 'dollarsign.circle.fill', title: `Currency (${currencySymbol})`, onPress: handleSelectCurrency },
-    { icon: 'bell.fill', title: 'Notifications', hasSwitch: true, value: notificationsEnabled, onToggle: handleToggleNotifications },
-    { icon: 'chart.bar.fill', title: 'Product Analytics', hasSwitch: true, value: analyticsEnabled, onToggle: handleToggleAnalytics, disabled: analyticsLoading },
-    { icon: 'moon.fill', title: 'Dark Mode', hasSwitch: true, value: isDark, onToggle: toggleTheme },
-    { icon: 'lock.shield.fill', title: 'Privacy Policy', onPress: () => router.push('/privacy-policy') },
-    { icon: 'doc.text.fill', title: 'Terms & Conditions', onPress: () => router.push('/terms-conditions') },
-    { icon: 'questionmark.circle.fill', title: 'Help & Feedback', onPress: () => router.push('/help-support') },
-  ];
-
-  const cardStyle = {
-    backgroundColor: colors.card,
-    borderWidth: 0,
-    borderColor: colors.border,
-    shadowColor: isDark ? '#64748b' : '#475569',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: isDark ? 0.15 : 0.09,
-    shadowRadius: isDark ? 4 : 12,
-    elevation: 1,
-  };
+  const email = isApplePrivateRelayEmail(currentUser?.email) ? 'Private Apple email' : currentUser?.email || 'No email set';
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: theme.screenBackground }]}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        testID="profile-screen"
+        contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <ThemedText style={[styles.headerLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>Account</ThemedText>
-        </View>
+        <ThemedText style={[styles.headerLabel, { color: theme.sectionLabel }]}>Account</ThemedText>
 
-        <View style={[styles.profileCard, cardStyle]}>
-          <UserAvatar
-            name={currentUser?.name}
-            avatarUrl={currentUser?.avatar}
-            size={58}
-            variant="rounded"
-            style={{ marginRight: 14 }}
-          />
+        <View style={[styles.profileCard, { backgroundColor: theme.groupSurface, borderColor: theme.divider }]}>
+          <UserAvatar name={currentUser?.name} avatarUrl={currentUser?.avatar} size={58} variant="rounded" />
           <View style={styles.profileInfo}>
-            <ThemedText type="subtitle" style={[styles.userName, { color: isDark ? '#f8fafc' : colors.text }]} numberOfLines={1}>
+            <ThemedText type="subtitle" numberOfLines={1} style={[styles.userName, { color: theme.rowTitle }]}>
               {currentUser?.name || 'User'}
             </ThemedText>
-            <ThemedText style={[styles.userEmail, { color: isDark ? '#9ba6b8' : colors.textSecondary }]} numberOfLines={1}>
-              {isApplePrivateRelayEmail(currentUser?.email)
-                ? 'Private Apple email'
-                : currentUser?.email || 'No email set'}
-            </ThemedText>
+            <ThemedText numberOfLines={1} style={[styles.userEmail, { color: theme.rowValue }]}>{email}</ThemedText>
           </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.editButton,
-              {
-                backgroundColor: isDark ? '#064e3b' : 'rgba(34, 197, 94, 0.1)',
-                borderWidth: 0,
-              },
-              pressed && styles.pressed,
-            ]}
-            onPress={handleEditProfile}>
-            <IconSymbol name="pencil" size={18} color={isDark ? '#10b981' : colors.tint} />
+            hitSlop={6}
+            onPress={() => router.push('/edit-profile')}
+            style={({ pressed }) => [styles.editButton, { backgroundColor: theme.rowIconSurface }, pressed && styles.pressed]}>
+            <IconSymbol name="pencil" size={18} color={theme.rowIcon} />
           </Pressable>
         </View>
 
-        <View
-          style={[
-            styles.statsSection,
-            (statsLoading || statsError) && styles.statsSectionStack,
-            cardStyle,
-          ]}>
-          {statsLoading ? (
-            <View style={styles.statsLoading}>
-              <ActivityIndicator size="small" color={isDark ? '#10b981' : colors.tint} />
-            </View>
-          ) : statsError ? (
-            <AsyncErrorState
-              variant="compact"
-              message={statsError}
-              onRetry={loadStats}
-              title="Couldn't load balances"
+        <SettingsSection title="Friends">
+          <SettingsRow icon="person.badge.plus" title="Invite a Friend" onPress={() => router.push('/add-friend')} />
+          <SettingsRow icon="qrcode" title="My QR Code" onPress={() => setShowMyQR(true)} />
+          <SettingsRow icon="envelope.badge" title="Invitations" badge={pendingInvitationCount} onPress={() => router.push('/invitations')} />
+        </SettingsSection>
+
+        <SettingsSection title="Preferences">
+          <SettingsRow
+            icon="dollarsign.circle.fill"
+            title="Currency"
+            value={`${currencySymbol} ${currency}`}
+            testID="profile-currency"
+            onPress={() => router.push('/currency')}
+          />
+          <SettingsControlRow icon="circle.lefthalf.filled" title="Appearance">
+            <SegmentedControl
+              options={APPEARANCE_OPTIONS}
+              value={appearance}
+              onChange={setAppearance}
+              accessibilityLabel="Appearance"
+              testID="profile-appearance"
             />
-          ) : (
-            <>
-              <View style={styles.statItem}>
-                <ThemedText type='title' style={[styles.statValue, { color: isDark ? '#10b981' : colors.tint }]}>
-                  {formatCurrency(totalOwed)}
-                </ThemedText>
-                <ThemedText style={[styles.statLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>You are owed</ThemedText>
-              </View>
-              <View style={[styles.statDivider, { backgroundColor: isDark ? '#2a3441' : 'rgba(0, 0, 0, 0.08)' }]} />
-              <View style={styles.statItem}>
-                <ThemedText type='title' style={[styles.statValue, { color: isDark ? '#ffb4ab' : '#DC2626' }]}>
-                  {formatCurrency(totalOwing)}
-                </ThemedText>
-                <ThemedText style={[styles.statLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>You owe</ThemedText>
-              </View>
-            </>
-          )}
-        </View>
+          </SettingsControlRow>
+          <SettingsSwitchRow
+            icon="bell.fill"
+            title="Notifications"
+            value={notifications.enabled}
+            loading={notifications.busy}
+            detail={notifications.blockedBySystem ? 'Off in Settings. Tap to open Settings.' : undefined}
+            onValueChange={value => void handleToggleNotifications(value)}
+          />
+          <SettingsSwitchRow
+            icon="chart.bar.fill"
+            title="Product Analytics"
+            value={analyticsEnabled}
+            disabled={analyticsLoading}
+            onValueChange={value => void handleToggleAnalytics(value)}
+          />
+        </SettingsSection>
 
-        <View style={styles.settingsSection}>
-          <ThemedText style={[styles.sectionTitle, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>Settings</ThemedText>
-          {pendingInvitationCount > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${pendingInvitationCount} pending invitation${pendingInvitationCount === 1 ? '' : 's'}`}
-              style={({ pressed }) => [
-                styles.invitationAlert,
-                { backgroundColor: isDark ? '#064e3b' : 'rgba(34, 197, 94, 0.1)', borderWidth: 0 },
-                pressed && styles.pressed,
-              ]}
-              onPress={() => router.push('/invitations')}>
-              <View style={[styles.invitationAlertIcon, { backgroundColor: isDark ? '#004f34' : 'rgba(34, 197, 94, 0.16)' }]}>
-                <IconSymbol name="envelope.badge" size={18} color={isDark ? '#10b981' : colors.tint} />
-              </View>
-              <View style={styles.invitationAlertContent}>
-                <ThemedText style={[styles.invitationAlertTitle, { color: isDark ? '#f8fafc' : colors.text }]}>
-                  You have {pendingInvitationCount} pending invitation{pendingInvitationCount === 1 ? '' : 's'}
-                </ThemedText>
-                <ThemedText style={[styles.invitationAlertSubtitle, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>Review and accept or decline now</ThemedText>
-              </View>
-              <IconSymbol name="chevron.right" size={16} color={isDark ? '#10b981' : colors.tint} />
-            </Pressable>
-          )}
-          <View style={[styles.settingsList, cardStyle]}>
-            {settingsItems.map(item => (
-              <Pressable
-                key={item.title}
-                style={({ pressed }) => [
-                  styles.settingItem,
-                  pressed && !item.hasSwitch && styles.pressed,
-                ]}
-                onPress={item.onPress}
-                disabled={item.hasSwitch}>
-                <View style={styles.settingLeft}>
-                  <View style={[styles.settingIcon, { backgroundColor: isDark ? '#064e3b' : 'rgba(34, 197, 94, 0.08)' }]}>
-                    <IconSymbol name={item.icon as any} size={19} color={isDark ? '#10b981' : colors.tint} />
-                  </View>
-                  <ThemedText style={[styles.settingTitle, { color: isDark ? '#f8fafc' : colors.text }]}>{item.title}</ThemedText>
-                </View>
-                {item.hasSwitch ? (
-                  <Switch
-                    value={item.value}
-                    onValueChange={item.onToggle}
-                    disabled={item.disabled}
-                    accessibilityLabel={item.title}
-                    trackColor={{ false: isDark ? '#2a3441' : '#D4D4D4', true: isDark ? 'rgba(16, 185, 129, 0.4)' : 'rgba(34, 197, 94, 0.4)' }}
-                    thumbColor={item.value ? (isDark ? '#10b981' : colors.tint) : (isDark ? '#64748b' : '#999')}
-                  />
-                ) : (
-                  <View style={styles.settingRight}>
-                    {item.badge ? (
-                      <View style={[styles.invitationBadge, { backgroundColor: isDark ? '#10b981' : colors.tint }]}>
-                        <ThemedText style={[styles.invitationBadgeText, { color: isDark ? '#003827' : '#FFFFFF' }]}>{item.badge > 9 ? '9+' : item.badge}</ThemedText>
-                      </View>
-                    ) : null}
-                    <IconSymbol name="chevron.right" size={16} color={isDark ? '#64748b' : colors.textSecondary} />
-                  </View>
-                )}
-              </Pressable>
-            ))}
-          </View>
-        </View>
+        <SettingsSection title="Support">
+          <SettingsRow icon="message.fill" title="Send Feedback" onPress={() => router.push({ pathname: '/feedback', params: { source: 'profile' } })} />
+          <SettingsRow icon="questionmark.circle.fill" title="Help & Support" onPress={() => router.push('/help-support')} />
+        </SettingsSection>
 
-        <View style={styles.accountActions}>
+        <SettingsSection title="About">
+          <SettingsRow icon="lock.shield.fill" title="Privacy Policy" onPress={() => router.push('/privacy-policy')} />
+          <SettingsRow icon="doc.text.fill" title="Terms & Conditions" onPress={() => router.push('/terms-conditions')} />
+        </SettingsSection>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign Out"
+          testID="profile-sign-out"
+          onPress={handleSignOut}
+          style={({ pressed }) => [styles.signOut, { backgroundColor: theme.groupSurface, borderColor: theme.divider }, pressed && styles.pressed]}>
+          <IconSymbol name="rectangle.portrait.and.arrow.right" size={18} color={theme.rowTitle} />
+          <ThemedText style={[styles.signOutText, { color: theme.rowTitle }]}>Sign Out</ThemedText>
+        </Pressable>
+
+        <View style={styles.footer}>
+          <ThemedText style={[styles.versionText, { color: theme.rowValue }]}>{getAppVersionLabel()}</ThemedText>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Logout"
-            style={({ pressed }) => [styles.logoutButton, { backgroundColor: isDark ? 'rgba(147, 0, 10, 0.3)' : 'rgba(239, 68, 68, 0.08)', borderWidth: 0 }, pressed && styles.pressed]}
-            onPress={handleLogout}>
-            <IconSymbol name="rectangle.portrait.and.arrow.right" size={18} color={isDark ? '#ffb4ab' : '#DC2626'} />
-            <ThemedText style={[styles.logoutText, { color: isDark ? '#ffb4ab' : '#DC2626' }]}>Logout</ThemedText>
-          </Pressable>
-
-          <Pressable
+            accessibilityLabel="Delete Account"
+            accessibilityHint="Permanently deletes your account after two confirmations"
+            accessibilityState={{ disabled: isDeletingAccount, busy: isDeletingAccount }}
             disabled={isDeletingAccount}
-            style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed, isDeletingAccount && styles.disabledAction]}
-            onPress={handleDeleteAccount}>
-            <ThemedText style={styles.deleteText}>{isDeletingAccount ? 'Deleting Account...' : 'Delete Account'}</ThemedText>
+            onPress={handleDeleteAccount}
+            style={({ pressed }) => [styles.deleteButton, (pressed || isDeletingAccount) && styles.pressed]}>
+            <ThemedText style={[styles.deleteText, { color: theme.destructive }]}>
+              {isDeletingAccount ? 'Deleting Account…' : 'Delete Account'}
+            </ThemedText>
           </Pressable>
         </View>
-
-        <ThemedText style={[styles.versionText, { color: isDark ? '#64748b' : colors.textSecondary }]}>
-          {getAppVersionLabel()}
-        </ThemedText>
       </ScrollView>
 
-      <MyQRCodeModal
-        visible={showMyQR}
-        onClose={() => setShowMyQR(false)}
-        user={currentUser}
-      />
+      <MyQRCodeModal visible={showMyQR} onClose={() => setShowMyQR(false)} user={currentUser} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 120,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
-  },
-  headerLabel: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  profileCard: {
-    alignItems: 'center',
-    borderRadius: 16,
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginBottom: 14,
-    padding: 16,
-  },
-  avatarLarge: {
-    width: 58,
-    height: 58,
-    borderRadius: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  avatarLargeText: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    lineHeight: 28,
-  },
-  profileInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  userName: {
-    fontSize: 17,
-    marginBottom: 2,
-  },
-  userEmail: {
-    fontSize: 13,
-  },
-  editButton: {
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-  pressed: {
-    opacity: 0.72,
-  },
-  statsSection: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    paddingVertical: 18,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    marginBottom: 22,
-  },
-  statsSectionStack: {
-    flexDirection: 'column',
-  },
-  statsLoading: {
-    paddingVertical: 8,
-    alignItems: 'center',
-    width: '100%',
-  },
-  statItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 19,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    fontVariant: ['tabular-nums'],
-  },
-  statLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  statDivider: {
-    width: 1,
-  },
-  settingsSection: {
-    marginHorizontal: 16,
-    marginBottom: 20,
-  },
-  invitationAlert: {
-    alignItems: 'center', borderRadius: 14, borderWidth: 1, flexDirection: 'row', gap: 12, marginBottom: 12, padding: 13,
-  },
-  invitationAlertIcon: {
-    alignItems: 'center', borderRadius: 10, height: 36, justifyContent: 'center', width: 36,
-  },
-  invitationAlertContent: { flex: 1, gap: 2 },
-  invitationAlertTitle: { fontSize: 14, fontWeight: '700' },
-  invitationAlertSubtitle: { fontSize: 12 },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    marginBottom: 10,
-    marginLeft: 4,
-    textTransform: 'uppercase',
-  },
-  settingsList: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  settingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 58,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  settingItemBorder: {
-    borderBottomWidth: 1,
-  },
-  settingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-  },
-  settingRight: { alignItems: 'center', flexDirection: 'row', gap: 10 },
-  invitationBadge: { alignItems: 'center', borderRadius: 10, minWidth: 20, paddingHorizontal: 6, paddingVertical: 2 },
-  invitationBadgeText: { fontSize: 11, fontWeight: '800' },
-  settingIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  accountActions: {
-    marginHorizontal: 16,
-    marginBottom: 6,
-  },
-  logoutButton: {
-    borderColor: 'rgba(239, 68, 68, 0.22)',
-    borderRadius: 14,
-    borderWidth: 1,
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 14,
-    gap: 8,
-  },
-  logoutText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  deleteButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-  },
-  disabledAction: {
-    opacity: 0.5,
-  },
-  deleteText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#DC2626',
-  },
-  versionText: {
-    textAlign: 'center',
-    fontSize: 12,
-    marginTop: 20,
-  },
+  container: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120, gap: 24 },
+  headerLabel: { fontSize: 15, fontFamily: 'Manrope_500Medium', marginHorizontal: 4, marginBottom: -12 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 16 },
+  profileInfo: { flex: 1, minWidth: 0 },
+  userName: { fontSize: 17, marginBottom: 2 },
+  userEmail: { fontSize: 13 },
+  editButton: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.72 },
+  signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  signOutText: { fontSize: 16, fontFamily: 'Manrope_600SemiBold' },
+  footer: { alignItems: 'center', gap: 4, marginTop: -8 },
+  versionText: { fontSize: 12 },
+  deleteButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
+  deleteText: { fontSize: 14, fontFamily: 'Manrope_600SemiBold' },
 });
