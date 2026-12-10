@@ -35,15 +35,14 @@ export type SubmitExpenseInput = {
   splits: ExpenseSplitInput[];
   group?: { id: string; name: string };
   cache: ExpenseIntakeCache;
+  /** Cached read models updated optimistically while the expense saves. */
   keys: {
     home: ExpenseIntakeCacheKey;
     groupDetail?: ExpenseIntakeCacheKey;
-    groupPairTotals?: ExpenseIntakeCacheKey;
     friendDetails?: ExpenseIntakeCacheKey[];
-    groups: ExpenseIntakeCacheKey;
-    expenses: ExpenseIntakeCacheKey;
-    activity: ExpenseIntakeCacheKey;
   };
+  /** Everything refreshed once the expense is saved (see `getExpenseImpactKeys`). */
+  invalidationKeys: readonly ExpenseIntakeCacheKey[];
   save(input: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>, splits: ExpenseSplitInput[]): Promise<Expense>;
   navigateBack(): void;
   logActivity(input: { expense: Expense; userName: string; groupName?: string }): Promise<void>;
@@ -208,17 +207,7 @@ export async function submitExpense(input: SubmitExpenseInput): Promise<void> {
       input.warn(error);
     }
 
-    await Promise.allSettled([
-      input.cache.invalidate(input.keys.home),
-      input.cache.invalidate(['friends', 'detail', input.currentUserId]),
-      ...(input.keys.groupDetail ? [input.cache.invalidate(input.keys.groupDetail)] : []),
-      ...(input.keys.groupPairTotals ? [input.cache.invalidate(input.keys.groupPairTotals)] : []),
-      ...input.keys.friendDetails?.map(key => input.cache.invalidate(key) as Promise<unknown>) ?? [],
-      input.cache.invalidate(input.keys.groups),
-      input.cache.invalidate(input.keys.expenses),
-      input.cache.invalidate(input.keys.activity),
-      input.cache.invalidate(['activity', 'list', input.currentUserId]),
-    ]);
+    await Promise.allSettled(input.invalidationKeys.map(key => input.cache.invalidate(key)));
   } catch (error) {
     await input.cache.restore(previous);
     await Promise.allSettled([input.cache.invalidateSnapshot(previous)]);

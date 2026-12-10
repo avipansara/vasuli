@@ -15,6 +15,7 @@ import { expenseService } from '@/services/expense-service';
 import { groupService } from '@/services/group-service';
 import { userService } from '@/services/user-service';
 import { createExpenseUpdatedNotification, notificationService } from '@/services/notification-service';
+import { getExpenseImpactKeys } from '@/services/expense-impact-invalidation';
 import { queryKeys } from '@/services/query-keys';
 import type { Expense, ExpenseSplit, User } from '@/types/database';
 import { getCurrencySymbol, normalizeBalance } from '@/utils/currency';
@@ -239,41 +240,14 @@ export default function EditExpenseScreen() {
         currency: updatedExpense.currency,
       });
 
-      const affectedFriendIds = Array.from(new Set([
-        originalExpense.paidBy,
-        updatedExpense.paidBy,
-        ...originalSplits.map(split => split.userId),
-        ...splits.map(split => split.userId),
-      ].filter(userId => userId !== currentUserId)));
-      const affectedGroupIds = Array.from(new Set([
-        originalExpense.groupId,
-        updatedExpense.groupId,
-      ].filter((groupId): groupId is string => !!groupId)));
-
       // Refresh visible surfaces before the slow side effects below so
       // updated balances and amounts appear without waiting on push
       // notifications.
-      await Promise.allSettled([
-        queryClient.invalidateQueries({ queryKey: friendsHomeQueryKey }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.expenses.detail(id) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.expenses.list(currentUserId) }),
-        ...(originalExpense.recurringRuleId
-          ? [
-            queryClient.invalidateQueries({ queryKey: queryKeys.recurringExpenses.detail(currentUserId, originalExpense.recurringRuleId) }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.recurringExpenses.occurrences(currentUserId, originalExpense.recurringRuleId) }),
-          ]
-          : []),
-        ...affectedFriendIds.flatMap(friendId => [
-          queryClient.invalidateQueries({ queryKey: queryKeys.friends.detail(currentUserId, friendId) }),
-        ]),
-        ...affectedGroupIds.flatMap(groupId => [
-          queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(currentUserId, groupId) }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.groups.pairTotals(currentUserId, groupId) }),
-        ]),
-        queryClient.invalidateQueries({ queryKey: queryKeys.friends.detailScope(currentUserId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.groups.list(currentUserId) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.activity.listScope(currentUserId) }),
-      ]);
+      await Promise.allSettled(getExpenseImpactKeys(currentUserId, {
+        expenseId: id,
+        recurringRuleId: originalExpense.recurringRuleId,
+        groupIds: [originalExpense.groupId, updatedExpense.groupId],
+      }).map(queryKey => queryClient.invalidateQueries({ queryKey })));
 
       try {
         const group = selectedGroup;
@@ -291,7 +265,7 @@ export default function EditExpenseScreen() {
           groupName: group?.name,
           participantIds,
         });
-        queryClient.invalidateQueries({ queryKey: queryKeys.activity.list(currentUserId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.activity.listScope(currentUserId) });
 
         const usersToNotify = await userService.getByIds(
           participantIds.filter(userId => userId !== currentUserId)

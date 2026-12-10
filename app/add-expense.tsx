@@ -10,6 +10,7 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { activityService } from '@/services/activity-service';
 import { submitExpense } from '@/services/expense-intake';
+import { getExpenseImpactKeys } from '@/services/expense-impact-invalidation';
 import { expenseService } from '@/services/expense-service';
 import { createRecurringExpenseSubmission, waitForRecurringOccurrence } from '@/services/recurring-expense-submission';
 import { recurringExpenseService } from '@/services/recurring-expense-service';
@@ -445,11 +446,7 @@ function ExpenseForm() {
       const keys = {
         home: friendsHomeQueryKey,
         groupDetail: isGroup ? queryKeys.groups.detail(currentUserId, selectedGroupId) : undefined,
-        groupPairTotals: isGroup ? queryKeys.groups.pairTotals(currentUserId, selectedGroupId) : undefined,
         friendDetails: isGroup ? [] : friendDetailKeys,
-        groups: queryKeys.groups.list(currentUserId),
-        expenses: queryKeys.expenses.list(currentUserId),
-        activity: queryKeys.activity.list(currentUserId),
       };
 
       await submitExpense({
@@ -467,6 +464,7 @@ function ExpenseForm() {
         group,
         cache: createReactQueryCacheAdapter(queryClient),
         keys,
+        invalidationKeys: getExpenseImpactKeys(currentUserId, { groupIds: [isGroup ? selectedGroupId : undefined] }),
         save: (expense, expenseSplits) => expenseService.create(expense, expenseSplits),
         navigateBack: () => router.back(),
         logActivity: async ({ expense, userName, groupName }) => {
