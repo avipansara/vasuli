@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-10 · The startup animation plays once when you open the app signed in, instead of restarting partway through.
 - 2026-12-10 · Deleting an expense from a friend's page now also removes it from Activity, group pages, the groups list, and recurring history right away. Reopening Edit right after saving an expense shows the saved values instead of the previous ones.
 - 2026-12-10 · Lint now covers the whole repository, not only `app/` and `components/`, and the production tag build runs the app typecheck like CI does.
 - 2026-12-10 · Profile is reorganized into Friends, Preferences, Support, and About sections, and the balance summary moved off it (Friends already shows it). Appearance is now System, Light, or Dark and is remembered across launches. Currency opens a picker showing the current choice. Notifications explains when they are turned off in Settings. Logout is now Sign Out, and Delete Account sits at the bottom of the page.

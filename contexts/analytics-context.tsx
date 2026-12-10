@@ -1,4 +1,3 @@
-import { PostHogProvider } from 'posthog-react-native';
 import type PostHog from 'posthog-react-native';
 import { AppState } from 'react-native';
 import React, {
@@ -125,17 +124,11 @@ export function AnalyticsProvider({ children }: { children: React.ReactNode }) {
     [service, isEnabled, isLoading, setEnabled],
   );
 
-  // The SDK provider is mounted only with an authenticated, gated client so
-  // no anonymous pre-login activity is ever captured or merged. Autocapture
-  // is intentionally not enabled: only the typed taxonomy is emitted.
-  if (client) {
-    return (
-      <AnalyticsContext.Provider value={value}>
-        <PostHogProvider client={client}>{children}</PostHogProvider>
-      </AnalyticsContext.Provider>
-    );
-  }
-
+  // Children stay at a fixed position in the tree: wrapping them in an SDK
+  // provider once the client is ready would remount the whole app, which
+  // replays the startup animation. Nothing reads the SDK's React context, and
+  // autocapture is intentionally not enabled: only the typed taxonomy is
+  // emitted through the service.
   return <AnalyticsContext.Provider value={value}>{children}</AnalyticsContext.Provider>;
 }
 
