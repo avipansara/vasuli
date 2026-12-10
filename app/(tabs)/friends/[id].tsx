@@ -121,11 +121,6 @@ export default function FriendDetailScreen() {
   const loading = isLoading && !friendDetail;
   const loadError = error ? getFetchErrorMessage(error) : null;
 
-  // ADR-0001: one chronological activity per settlement operation. Cash
-  // allocations and balance cancellations from the same operation fold
-  // into a single entry. Receipt cancellations fold into the same operation
-  // as cleared-balance details; cleared scopes are named from the
-  // relationship group balances.
   const settlementGroupNames = useMemo(
     () => Object.fromEntries(groupBalances.map(summary => [summary.groupId, summary.groupName] as const)),
     [groupBalances],
@@ -171,12 +166,6 @@ export default function FriendDetailScreen() {
     await refetch();
   }, [refetch]);
 
-  // ADR-0004 ticket 05: single Delete path. Whole-operation Delete goes
-  // through the shared confirmation/results flow; copy, authorized detail
-  // loading, pending, reused/stale/failure, and invalidation outcomes live
-  // in the hook. The mutation boundary stays settlementModule.reverse
-  // (`reverse_settlement_operation`), which has no Reverse UI call site on
-  // this surface.
   const settlementDeleteFlow = useSettlementDeleteFlow({ currentUserId, analytics, queryClient, refetch });
 
   const handleActivityFilterChange = useCallback((nextFilter: ActivityFilter) => {
@@ -298,9 +287,6 @@ export default function FriendDetailScreen() {
     );
   }
 
-  // Whole-operation Delete entry point (ADR-0004 ticket 05): the shared
-  // flow confirms with the original operation cash and deletes through
-  // settlementModule.reverse. One path serves every operation.
   const handleDeleteOperation = useCallback((operationId: string, currency: string) => {
     void settlementDeleteFlow.requestDelete({
       operationId,

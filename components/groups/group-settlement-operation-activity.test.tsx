@@ -232,8 +232,6 @@ describe('GroupSettlementOperationActivity', () => {
     expect(screen.getByText('No additional payment')).toBeTruthy();
   });
 
-  // ADR-0004 ticket 05: one payment activity per payment with plain copy and
-  // a single Delete path.
   it('reads a plain group payment with swipe-only Delete and no transfer vocabulary', () => {
     const onDelete = vi.fn();
     renderActivity(projection({ operationId: 'op-plain' }), { onDelete });

@@ -118,10 +118,6 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
     [filteredExpenses],
   );
   const timelineItems = useMemo(() => {
-    // ADR-0001: one activity per settlement operation affecting this group.
-    // Group-local cash and cancellations merge into a single entry.
-    // Receipt cancellations merge as cleared-balance details; cash stays
-    // counted once (group-local cash only).
     const { operations } = buildGroupSettlementOperationActivity({
       settlements,
       cancellations,

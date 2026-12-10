@@ -86,17 +86,7 @@ function settlementRowForActivityItem(
   };
 }
 
-/**
- * Replace per-record settlement rows with one
- * `settlement_operation` activity per operation (ADR-0001). Every
- * non-settlement item passes through untouched with its existing
- * presentation and keys. Every payment row carries an operation ID since the
- * 2026-12-09 legacy payment conversion; a row without one is not shown.
- *
- * Grouping is a plain-payment fold — one activity per operation with
- * original cash leading; every operation deletes through the single shared
- * Delete flow.
- */
+/** Payment rows without an operation ID are not shown. */
 export function buildFriendSettlementOperationActivity(input: FriendSettlementOperationViewInput): FriendTimelineItem[] {
   const { activity, currentUserId, friendId } = input;
 

@@ -38,7 +38,7 @@ UNION ALL SELECT group_one, other, 'member' FROM _t2_ids
 UNION ALL SELECT group_two, actor, 'admin' FROM _t2_ids UNION ALL SELECT group_two, friend, 'member' FROM _t2_ids
 UNION ALL SELECT outsider_group, actor, 'admin' FROM _t2_ids UNION ALL SELECT outsider_group, other, 'member' FROM _t2_ids;
 
--- Same shape as the ticket-13 suite: direct -19, group one +10, group two -3,
+-- Same shape as the full-settlement suite: direct -19, group one +10, group two -3,
 -- total -12 from the actor's view.
 DO $$ DECLARE f _t2_ids%ROWTYPE; expense_id UUID;
 BEGIN

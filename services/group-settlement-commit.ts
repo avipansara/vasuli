@@ -5,13 +5,8 @@ import { queryKeys } from './query-keys';
 import { settlementService, type CombinedSettlementCommitRequest, type CombinedSettlementReceipt } from './settlement-service';
 import type { User } from '@/types/database';
 
-// ADR-0001: Group Settle creates `group`-mode settlement operations so every
-// new group payment receives an operation ID and gains whole-operation Delete.
-// Group creation stays group-only: exactly one cash allocation in this group
-// and never any other scope's rows. Payments that predate operations were
-// converted to operations on 2026-12-09, so every payment deletes the same way.
-// The mutation boundary for deletion stays settlementModule.reverse; commit
-// RPC contracts are unchanged.
+// A group settlement records exactly one cash allocation in this group and
+// never touches another scope's rows.
 
 export type GroupSettlementCommitRequestInput = {
   paymentIntentId: string;

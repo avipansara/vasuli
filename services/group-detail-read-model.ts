@@ -26,13 +26,8 @@ export interface GroupDetailReadModel {
   friendshipStatus: Map<string, FriendshipStatus>;
   settlements: Settlement[];
   cancellations: SettlementCancellation[];
-  // ADR-0001: additive operation lifecycle metadata for the one-activity
-  // Group view. Group responses expose group-visible facts only (identity,
-  // status, dates, currency) — never a cross-scope cash total. Full
-  // confirmation amounts load only through the authorized participant read
-  // (group-detail settlement mutation). Absent until the read RPC exposes
-  // status; the Group operation view falls back to explicit local reversal
-  // links and never to rendered text.
+  // Group-visible facts only, never a cross-scope cash total. Older read
+  // RPCs omit this; the view falls back to local reversal links.
   settlementOperations?: SettlementOperationStatusRecord[];
 }
 

@@ -27,11 +27,7 @@ type FriendSettlementOperationActivityProps = {
   swipeableRefs: MutableRefObject<Map<string, SwipeableMethods>>;
 };
 
-/**
- * One payment or balance clearing with this friend (ADR-0001: one activity
- * per operation). A payment leads with the actual cash; a clearing never
- * invents a cash amount from cancellations.
- */
+/** A payment shows the actual cash; a clearing never invents a cash amount. */
 export function FriendSettlementOperationActivity({
   item,
   friendName,

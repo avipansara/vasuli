@@ -289,7 +289,7 @@ BEGIN
   SELECT * INTO f FROM _t13_ids;
   allocations := jsonb_build_array(jsonb_build_object(
     'groupId', NULL, 'fromUserId', f.actor, 'toUserId', f.friend, 'amount', 9, 'currency', 'USD'));
-  -- Dedicated surface (replaces ticket-17 option B signed legs): creditor-free
+  -- Dedicated surface: creditor-free
   -- entries with no participants and no signed delta.
   cancellations := jsonb_build_array(
     jsonb_build_object('groupId', f.group_two, 'amount', 3.0000000000000002, 'currency', 'USD'),

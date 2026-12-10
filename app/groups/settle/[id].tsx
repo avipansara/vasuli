@@ -160,7 +160,7 @@ export default function GroupSettleScreen() {
   const [settling, setSettling] = useState(false);
   const [successReceipt, setSuccessReceipt] = useState<SettlementReceiptProps | null>(null);
   const { currency: preferredCurrency, currencySymbol, formatCurrency } = useCurrency();
-  // ADR-0001 ticket 03 corrective: one payment intent per submission chain so
+  // One payment intent per submission chain so
   // retried taps return the original operation receipt (`reused: true`) instead
   // of recording a duplicate group payment. Cleared only after success.
   const paymentIntentIdRef = useRef<string | null>(null);
