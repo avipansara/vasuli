@@ -10,6 +10,7 @@ import {
   type GroupDetailReadModel,
 } from './group-detail-read-model';
 import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
+import { devLog } from '@/lib/dev-log';
 
 export type { GroupDetailReadModel } from './group-detail-read-model';
 
@@ -106,7 +107,7 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
       });
 
       if (__DEV__) {
-        console.log('[GroupDetail] read model loaded', {
+        devLog('[GroupDetail] read model loaded', {
           traceId,
           currentUserId,
           groupId,

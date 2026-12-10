@@ -75,8 +75,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear user state
       setUser(null);
       clearFriendQueries();
-
-      console.log('[Auth] User signed out');
     } catch (error) {
       console.error('[Auth] Error during sign out:', error);
       // Still clear user state even if there's an error

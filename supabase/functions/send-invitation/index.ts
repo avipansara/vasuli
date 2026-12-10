@@ -171,8 +171,6 @@ async function sendInvitationEmail(
       return false
     }
 
-    const data = await res.json()
-    console.log('Invitation email sent successfully:', data)
     return true
   } catch (error: unknown) {
     console.error('Error sending invitation email:', error)

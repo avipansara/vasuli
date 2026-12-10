@@ -15,6 +15,7 @@ import { useSettlementDeleteFlow } from '@/hooks/use-settlement-delete-flow';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { usePlatformSafeAreaInsets } from '@/hooks/use-platform-safe-area-insets';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
+import { getExpenseDeletionInvalidationKeys } from '@/services/expense-deletion-invalidation';
 import { buildFriendSettlementOperationActivity } from '@/services/friend-settlement-operation-view';
 import {
   filterFriendActivity,
@@ -269,7 +270,13 @@ export default function FriendDetailScreen() {
                 currency: expenseToDelete?.currency,
               });
 
-              queryClient.invalidateQueries({ queryKey: friendDetailQueryKey });
+              for (const queryKey of getExpenseDeletionInvalidationKeys(currentUserId, {
+                expenseId,
+                recurringRuleId: expenseToDelete?.recurringRuleId,
+                groupId: expenseToDelete?.groupId,
+              })) {
+                queryClient.invalidateQueries({ queryKey });
+              }
             } catch (error) {
               if (previousDetail) {
                 queryClient.setQueryData(friendDetailQueryKey, previousDetail);
