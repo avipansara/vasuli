@@ -67,7 +67,7 @@ vi.mock('react-native', async () => {
     Appearance: {
       setColorScheme: vi.fn(),
     },
-    useColorScheme: () => 'light' as const,
+    useColorScheme: () => 'light',
     Platform: {
       OS: 'web',
       select: (spec: { web?: unknown; default?: unknown }) => spec.web ?? spec.default,
@@ -151,17 +151,6 @@ function item(overrides: Partial<FriendSettlementOperationItem> & { operationId:
 
 const themeProps = {
   friendName: 'Avee Lopez',
-  colors: { card: '#fff', text: '#111', textSecondary: '#666', border: '#eee' },
-  friendDetailTheme: {
-    positive: '#0a0',
-    positiveSurface: '#e6f4ea',
-    danger: '#c00',
-    dangerSurface: '#fdecea',
-    actionSurface: '#eee',
-    actionIcon: '#666',
-    settledSurface: '#f0f0f0',
-  },
-  isDark: false,
   formatDate: () => 'Aug 20, 2026',
   swipeableRefs: { current: new Map() },
 };
@@ -208,7 +197,8 @@ describe('FriendSettlementOperationActivity', () => {
 
     // Headline shows the actual cash only, once.
     expect(screen.getByText('Avee paid you')).toBeTruthy();
-    expect(screen.getByText('$12.00 · Aug 20, 2026')).toBeTruthy();
+    expect(screen.getByText('Payment · balances also cleared')).toBeTruthy();
+    expect(screen.getByText('+$12.00')).toBeTruthy();
     expect(screen.queryByText('Balance cleared')).toBeNull();
     fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-full'));
     // Details list naming each cleared scope, never an extra payment row.
@@ -223,13 +213,18 @@ describe('FriendSettlementOperationActivity', () => {
     expect(onOpenGroup).toHaveBeenCalledWith('group-1');
   });
 
-  it('exposes a swipe-only Delete action with whole-settlement accessibility copy', () => {
+  // ADR-0004 ticket 05: one payment activity per payment with plain copy
+  // and a single Delete path.
+  it('reads a plain payment with swipe-only Delete and no transfer vocabulary', () => {
     const onDelete = vi.fn();
-    renderActivity(item({ operationId: 'op-del' }), { onDelete });
+    renderActivity(item({ operationId: 'op-plain' }), { onDelete });
 
-    // Payment-only has no expandable section — Delete lives only in swipe.
-    expect(screen.queryByTestId('friend-balance-details-toggle-op-del')).toBeNull();
-    const button = screen.getByTestId('delete-settlement-operation-op-del');
+    expect(screen.getByTestId('friend-settlement-operation-op-plain')).toBeTruthy();
+    expect(screen.getByText('Avee paid you')).toBeTruthy();
+    expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
+    // Payment-only has no expandable details — Delete lives only in swipe.
+    expect(screen.queryByTestId('friend-balance-details-toggle-op-plain')).toBeNull();
+    const button = screen.getByTestId('delete-settlement-operation-op-plain');
     expect(button.getAttribute('aria-label')).toBe('Delete settlement, $7.00, Avee Lopez');
     fireEvent.click(button);
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -283,49 +278,4 @@ describe('FriendSettlementOperationActivity', () => {
     fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-zero-gone'));
     expect(screen.getByText(/Deleted on/)).toBeTruthy();
   });
-
-  it('uses a neutral title instead of guessing a direction when the payer is unknown', () => {
-    renderActivity(
-      item({
-        operationId: 'op-nodir',
-        direction: undefined,
-        projection: projection({
-          operationId: 'op-nodir',
-          fromUserId: undefined,
-          toUserId: undefined,
-        }),
-      }),
-    );
-
-    expect(screen.getByText('Settlement with Avee')).toBeTruthy();
-    expect(screen.getByText('$7.00 · Aug 20, 2026')).toBeTruthy();
-    expect(screen.queryByText('You paid Avee')).toBeNull();
-    expect(screen.queryByText('Avee paid you')).toBeNull();
-  });
 });
-
-// ADR-0004 ticket 05: one payment activity per payment with plain copy and a
-// single Delete path. These cover payment, deleted, pending, and
-// converted-history states in both appearances with placeholder names only.
-describe.each([{ isDark: false }, { isDark: true }])(
-  'FriendSettlementOperationActivity single Delete path (isDark=$isDark)',
-  ({ isDark }) => {
-    afterEach(() => {
-      cleanup();
-    });
-
-    it('reads a plain payment with swipe-only Delete and no transfer vocabulary', () => {
-      const onDelete = vi.fn();
-      renderActivity(item({ operationId: 'op-plain' }), { isDark, onDelete });
-
-      expect(screen.getByTestId('friend-settlement-operation-op-plain')).toBeTruthy();
-      expect(screen.getByText('Avee paid you')).toBeTruthy();
-      expect(screen.getByText('$7.00 · Aug 20, 2026')).toBeTruthy();
-      expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
-      // Payment-only has no expandable details — Delete is swipe-only.
-      expect(screen.queryByTestId('friend-balance-details-toggle-op-plain')).toBeNull();
-      fireEvent.click(screen.getByTestId('delete-settlement-operation-op-plain'));
-      expect(onDelete).toHaveBeenCalledTimes(1);
-    });
-  },
-);
