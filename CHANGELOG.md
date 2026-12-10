@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Changes
+
+- 2026-12-10 · Activity cards show what each expense means for you: "you lent" or "you owe" with your share, the total underneath, who paid, how many ways it was split, the group (or "with Priya" for a friend expense), a relative time, and receipt or notes indicators. Edited expenses show who changed them and the old and new amount, deleted ones show who deleted them, and payments show whether you paid or received. Requires the `activity_expense_details` migration (new `get_activity_expense_details` read function); edits saved before this release show "Updated by <name>" without the old amount. Expense edit and delete activity metadata is now stored as a JSON object instead of a JSON-encoded string, so the friend page's participant lookup also finds them.
+
 ## [1.0.32] - 2026-12-10
 
 ### Highlights

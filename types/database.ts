@@ -215,4 +215,34 @@ export interface Activity {
   amount?: number;          // For expense/settlement amounts
   metadata?: string;        // Additional data (JSON string)
   createdAt: number;        // Timestamp
+  /** Current expense facts for expense activities, relative to the viewer. */
+  expenseDetails?: ActivityExpenseDetails;
 }
+
+/** The viewer's side of an expense referenced by an Activity row. */
+export interface ActivityExpenseDetails {
+  paidBy: string;
+  payerName?: string;
+  totalAmount: number;
+  currency: string;
+  category?: string;
+  hasReceipt: boolean;
+  hasNotes: boolean;
+  /** People who share the cost. */
+  splitCount: number;
+  /** Up to three names of the other people on the expense (splits and payer). */
+  otherParticipantNames: string[];
+  otherParticipantCount: number;
+  /** Positive when the viewer lent money, negative when the viewer owes. */
+  viewerNet: number;
+  viewerInvolved: boolean;
+  isDeleted: boolean;
+}
+
+/** One field an expense edit changed, stored in `expense_updated` metadata. */
+export type ExpenseActivityChange =
+  | { field: 'amount'; from: number; to: number }
+  | { field: 'description'; from: string; to: string }
+  | { field: 'payer' }
+  | { field: 'date' }
+  | { field: 'split' };

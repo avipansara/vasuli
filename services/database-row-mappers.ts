@@ -93,7 +93,8 @@ type ActivityRow = {
   group_name: string | null;
   description: string;
   amount: number | null;
-  metadata: string | null;
+  /** Text from the feed RPC; a jsonb value when read from the table. */
+  metadata: unknown;
   created_at: string;
 };
 
@@ -218,7 +219,9 @@ export function mapActivityRow(row: ActivityRow): Activity {
     groupName: optional(row.group_name),
     description: row.description,
     amount: row.amount || undefined,
-    metadata: optional(row.metadata),
+    metadata: row.metadata == null
+      ? undefined
+      : typeof row.metadata === 'string' ? optional(row.metadata) : JSON.stringify(row.metadata),
     createdAt: timestamp(row.created_at),
   };
 }

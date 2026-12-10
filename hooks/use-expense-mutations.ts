@@ -8,6 +8,7 @@ import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
 import { queryKeys } from '@/services/query-keys';
 import { userService } from '@/services/user-service';
 import type { Expense, User } from '@/types/database';
+import { getExpenseActivityChanges } from '@/utils/activity-metadata';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export type CreateExpenseRequest = Pick<SubmitExpenseInput,
@@ -69,7 +70,7 @@ export function useExpenseMutations(currentUser: User | null) {
 
   const update = useMutation({
     mutationFn: async (request: UpdateExpenseRequest) => {
-      const { original, changes, group } = request;
+      const { original, changes, group, splitsChanged } = request;
       return updateExpense({
         ...request,
         currentUserId,
@@ -92,6 +93,7 @@ export function useExpenseMutations(currentUser: User | null) {
             groupId: group?.id,
             groupName: group?.name,
             participantIds,
+            changes: getExpenseActivityChanges(original, changes, splitsChanged),
           });
         },
         notify: async ({ participantIds }) => {

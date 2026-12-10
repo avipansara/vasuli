@@ -1708,6 +1708,25 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_activity_expense_details: {
+        Args: { p_expense_ids: string[] }
+        Returns: {
+          category: string
+          currency: string
+          expense_id: string
+          has_notes: boolean
+          has_receipt: boolean
+          is_deleted: boolean
+          other_participant_count: number
+          other_participant_names: string[]
+          paid_by: string
+          payer_name: string
+          split_count: number
+          total_amount: number
+          viewer_involved: boolean
+          viewer_net: number
+        }[]
+      }
       get_expense_draft: { Args: { p_draft_id: string }; Returns: Json }
       get_friend_cancellations: {
         Args: { p_friend_id: string }
