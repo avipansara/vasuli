@@ -52,6 +52,8 @@ const ACTIVITY_FILTERS: { id: ActivityFilter; label: string; icon: IconSymbolNam
   { id: 'updates', label: 'Updates', icon: 'clock' },
 ];
 
+const formatShortDate = (timestamp: number) => formatDate(timestamp, 'monthDay');
+
 export default function FriendDetailScreen() {
   const { id, returnTo } = useLocalSearchParams<{ id: string; returnTo?: string }>();
   const { currency: preferredCurrency, formatCurrency } = useCurrency();
@@ -75,7 +77,7 @@ export default function FriendDetailScreen() {
     router.replace(returnTo as Href);
   }, [disablePrevention, isReturning, returnTo, router]);
 
-  const { gradients, colors, settle, friendDetail: friendDetailTheme, isDark } = useThemeColors();
+  const { gradients, colors, settle, friendDetail: friendDetailTheme, isDark, activityCard } = useThemeColors();
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
   const [isRemovingFriend, setIsRemovingFriend] = useState(false);
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
@@ -530,7 +532,7 @@ export default function FriendDetailScreen() {
         renderSectionHeader={({ section }) => (
           <View style={styles.activityRow}>
             <View style={styles.monthHeaderContainer}>
-              <ThemedText style={[styles.monthHeaderText, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
+              <ThemedText accessibilityRole="header" style={[styles.monthHeaderText, { color: activityCard.sectionLabel }]}>
                 {section.monthYear}
               </ThemedText>
             </View>
@@ -543,9 +545,6 @@ export default function FriendDetailScreen() {
               ? <FriendExpenseActivity
                 item={item}
                 currentUserId={currentUserId}
-                colors={colors as Record<string, string>}
-                friendDetailTheme={friendDetailTheme as Record<string, string>}
-                isDark={isDark}
                 swipeableRefs={swipeableRefs}
                 deletingExpenseId={deletingExpenseId}
                 onEditExpense={handleEditExpense}
@@ -558,10 +557,7 @@ export default function FriendDetailScreen() {
                 ? <FriendSettlementOperationActivity
                   item={item}
                   friendName={friend.name}
-                  colors={colors as Record<string, string>}
-                  friendDetailTheme={friendDetailTheme as Record<string, string>}
-                  isDark={isDark}
-                  formatDate={formatDate}
+                  formatDate={formatShortDate}
                   canDelete={!item.projection.isDeleted && !settlementDeleteFlow.isDeletedLocally(item.operationId)}
                   isDeleting={settlementDeleteFlow.isDeletePending(item.operationId)}
                   isDeletedOverride={settlementDeleteFlow.isDeletedLocally(item.operationId)}
@@ -573,10 +569,7 @@ export default function FriendDetailScreen() {
                   item={item}
                   currentUserId={currentUserId}
                   friendName={friend.name}
-                  colors={colors as Record<string, string>}
-                  friendDetailTheme={friendDetailTheme as Record<string, string>}
-                  isDark={isDark}
-                  formatDate={formatDate}
+                  formatDate={formatShortDate}
                   onOpenExpense={handleOpenExpense}
                 />}
           </View>
@@ -968,7 +961,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   monthHeaderText: {
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,

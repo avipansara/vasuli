@@ -1,23 +1,18 @@
-import {
-  SettlementOperationCard,
-  type SettlementDetailRow,
-} from '@/components/settlements/settlement-operation-card';
+import { SettlementActivityCard, type SettlementDetailRow } from '@/components/settlements/settlement-activity-card';
 import type { FriendSettlementOperationItem } from '@/services/friend-detail-service';
 import {
   getFriendOperationCashAmount,
   getFriendOperationDisplayKind,
 } from '@/services/friend-settlement-operation-view';
+import { buildFriendSettlementActivityView } from '@/utils/activity-row-view';
 import { formatCurrency } from '@/utils/currency';
-import { getFirstName } from '@/utils/validation';
 import type { MutableRefObject } from 'react';
 import type { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 type FriendSettlementOperationActivityProps = {
   item: FriendSettlementOperationItem;
   friendName: string;
-  colors: Record<string, string>;
-  friendDetailTheme: Record<string, string>;
-  isDark: boolean;
+  /** Formats the card date ("Aug 20") and the deletion date. */
   formatDate: (timestamp: number) => string;
   canDelete: boolean;
   isDeleting?: boolean;
@@ -32,12 +27,14 @@ type FriendSettlementOperationActivityProps = {
   swipeableRefs: MutableRefObject<Map<string, SwipeableMethods>>;
 };
 
+/**
+ * One payment or balance clearing with this friend (ADR-0001: one activity
+ * per operation). A payment leads with the actual cash; a clearing never
+ * invents a cash amount from cancellations.
+ */
 export function FriendSettlementOperationActivity({
   item,
   friendName,
-  colors,
-  friendDetailTheme,
-  isDark,
   formatDate,
   canDelete,
   isDeleting = false,
@@ -49,75 +46,62 @@ export function FriendSettlementOperationActivity({
   const projection = item.projection;
   const operationId = item.operationId;
   const isDeleted = projection.isDeleted || isDeletedOverride;
-  const kind = getFriendOperationDisplayKind(projection);
-  const isPayment = kind === 'payment';
-  const firstName = getFirstName(friendName);
-  const youPaid = item.direction === 'you_paid_friend';
-  const cashAmount = getFriendOperationCashAmount(projection);
+  const isPayment = getFriendOperationDisplayKind(projection) === 'payment';
+  const cash = getFriendOperationCashAmount(projection);
   const currency = projection.currency ?? 'USD';
-  const formattedCash = formatCurrency(cashAmount, currency);
-
-  // ADR-0001: one activity per operation. A payment leads with the actual
-  // cash; a clearing never invents a cash amount from cancellations.
-  const title = isPayment
-    ? item.direction === undefined
-      ? `Settlement with ${firstName}`
-      : youPaid
-        ? `You paid ${firstName}`
-        : `${firstName} paid you`
-    : `Balances cleared with ${firstName}`;
-  const subtitle = isPayment
-    ? `${formattedCash} · ${formatDate(item.date)}`
-    : `No payment was made · ${formatDate(item.date)}`;
-
-  const deleteAccessibilityLabel = isPayment
-    ? `Delete settlement, ${formattedCash}, ${friendName}`
-    : `Delete balance clearing with ${friendName}`;
-  const deleteAccessibilityHint = isPayment
-    ? 'Deletes this settlement and undoes linked balance adjustments after confirmation'
-    : 'Undoes this balance clearing and linked balance adjustments after confirmation';
-
+  const formattedCash = formatCurrency(cash, currency);
   const cancellations = projection.cancellations;
-  const hasDetails = cancellations.length > 0 || isDeleted;
+  const dateLabel = formatDate(item.date);
 
-  const detailRows: SettlementDetailRow[] = [
-    ...cancellations.map(cancellation => {
-      const groupName = item.groupNames?.[cancellation.groupId] ?? 'Shared group';
-      return {
-        id: cancellation.id,
-        title: groupName,
-        label: 'Balance cleared',
-        note: 'No additional payment',
-        amount: formatCurrency(cancellation.amount, cancellation.currency),
-        onPressTitle: onOpenGroup ? () => onOpenGroup(cancellation.groupId) : undefined,
-        accessibilityTitleLabel: `Open ${groupName} group`,
-      };
-    }),
-  ];
+  const view = buildFriendSettlementActivityView({
+    isPayment,
+    isDeleted,
+    direction: item.direction,
+    cash,
+    currency,
+    friendName,
+    clearedCount: cancellations.length,
+    dateLabel,
+    formatCurrency,
+  });
+
+  const notes: string[] = [];
+  if (isDeleted && projection.reversedAt) notes.push(`Deleted on ${formatDate(projection.reversedAt)}`);
+  const rows: SettlementDetailRow[] = cancellations.map(cancellation => {
+    const groupName = item.groupNames?.[cancellation.groupId] ?? 'Shared group';
+    return {
+      id: cancellation.id,
+      title: groupName,
+      label: 'Balance cleared',
+      note: 'No additional payment',
+      amount: formatCurrency(cancellation.amount, cancellation.currency),
+      onPressTitle: onOpenGroup ? () => onOpenGroup(cancellation.groupId) : undefined,
+      accessibilityTitleLabel: `Open ${groupName} group`,
+    };
+  });
 
   return (
-    <SettlementOperationCard
+    <SettlementActivityCard
       itemId={item.id}
-      operationId={operationId}
-      title={title}
-      subtitle={subtitle}
-      formattedCash={formattedCash}
-      isPayment={isPayment}
+      title={view.title}
+      meta={view.meta}
+      dateLabel={dateLabel}
+      money={view.money}
+      accessibilityLabel={view.accessibilityLabel}
       isDeleted={isDeleted}
       isDeleting={isDeleting}
-      reversedAt={projection.reversedAt}
-      formatDate={formatDate}
-      hasDetails={hasDetails}
-      detailsLabel="Balance details"
+      hasDetails={cancellations.length > 0 || isDeleted}
+      detailNotes={notes}
+      detailRows={rows}
       detailsAccessibilityHint="Shows the balance adjustments included in this settlement"
-      detailRows={detailRows}
-      deleteAccessibilityLabel={deleteAccessibilityLabel}
-      deleteAccessibilityHint={deleteAccessibilityHint}
       canDelete={canDelete}
       onDelete={onDelete}
-      colors={colors}
-      friendDetailTheme={friendDetailTheme}
-      isDark={isDark}
+      deleteAccessibilityLabel={isPayment
+        ? `Delete settlement, ${formattedCash}, ${friendName}`
+        : `Delete balance clearing with ${friendName}`}
+      deleteAccessibilityHint={isPayment
+        ? 'Deletes this settlement and undoes linked balance adjustments after confirmation'
+        : 'Undoes this balance clearing and linked balance adjustments after confirmation'}
       swipeableRefs={swipeableRefs}
       testID={`friend-settlement-operation-${operationId}`}
       deleteTestID={`delete-settlement-operation-${operationId}`}
