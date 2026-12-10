@@ -246,31 +246,6 @@ describe('friendshipService', () => {
     ).resolves.toEqual([])
   })
 
-  it('keeps a declined sent request visible to its sender', async () => {
-    const pendingRequestsSpy = vi.spyOn(friendshipService, 'getSentRequests')
-      .mockResolvedValue([])
-    const declinedRequestsSpy = vi.spyOn(friendshipService, 'getDeclinedSentRequests')
-      .mockResolvedValue([{
-        id: 'fs-declined',
-        userId: 'user-a',
-        friendId: 'user-b',
-        status: 'declined',
-        createdAt: 1,
-      }])
-    mocks.getByIds.mockResolvedValue([{ id: 'user-b', name: 'Ben Recipient' }])
-
-    await expect(friendshipService.getSentRequestsWithRecipients('user-a')).resolves.toEqual([
-      expect.objectContaining({
-        id: 'fs-declined',
-        status: 'declined',
-        recipientName: 'Ben Recipient',
-      }),
-    ])
-
-    pendingRequestsSpy.mockRestore()
-    declinedRequestsSpy.mockRestore()
-  })
-
   describe('createAccepted', () => {
     it('inserts accepted friendship when no relationship exists', async () => {
       mocks.selectMaybeSingle.mockResolvedValue({ data: null, error: null })

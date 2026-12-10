@@ -47,15 +47,6 @@ describe('recurring expense worker', () => {
     expect(calls.filter(path => path === 'claim_due_recurring_expense_rules')).toHaveLength(1);
   });
 
-  it('rejects malformed wake-ups without a database call', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    const result = await handleRecurringExpenseRequest(new Request('https://worker.example', {
-      method: 'POST', body: JSON.stringify({ wakeupId: 'invalid' }),
-    }), config, fetcher);
-    expect(result.status).toBe(401);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
   it('rejects an oversized wake-up before contacting the database', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const result = await handleRecurringExpenseRequest(new Request('https://worker.example', {

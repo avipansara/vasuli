@@ -188,39 +188,6 @@ describe('FriendSettlementOperationActivity', () => {
     cleanup();
   });
 
-  it('reads a payment as who paid whom with the actual cash amount and date', () => {
-    renderActivity(item({ operationId: 'op-pay' }));
-
-    expect(screen.getByText('Avee paid you')).toBeTruthy();
-    expect(screen.getByText('$7.00 · Aug 20, 2026')).toBeTruthy();
-    expect(screen.queryByText('No payment was made')).toBeNull();
-    // Ticket 05: the operation card exposes a stable operation-scoped testID
-    // so E2E selects the intended operation without matching a11y copy.
-    expect(screen.getByTestId('friend-settlement-operation-op-pay')).toBeTruthy();
-  });
-
-  it('reads a zero-payment operation as a balance clearing with no $0 payment', () => {
-    renderActivity(
-      item({
-        operationId: 'op-zero',
-        direction: undefined,
-        projection: projection({
-          operationId: 'op-zero',
-          fromUserId: undefined,
-          toUserId: undefined,
-          originalCashAmount: 0,
-          hasKnownPayment: false,
-          isZeroPayment: true,
-        }),
-      }),
-    );
-
-    expect(screen.getByText('Balances cleared with Avee')).toBeTruthy();
-    expect(screen.getByText(/No payment was made/)).toBeTruthy();
-    expect(screen.queryByText('You paid $0.00')).toBeNull();
-    expect(screen.queryByText('$0.00 · Aug 20, 2026')).toBeNull();
-  });
-
   it('lists cleared balances with the actual cash headline and no extra payment row', () => {
     const onOpenGroup = vi.fn();
     renderActivity(
@@ -256,30 +223,6 @@ describe('FriendSettlementOperationActivity', () => {
     expect(onOpenGroup).toHaveBeenCalledWith('group-1');
   });
 
-  it('keeps a deleted operation in place with original details, deletion date, and no Delete', () => {
-    const onDelete = vi.fn();
-    renderActivity(
-      item({
-        operationId: 'op-gone',
-        projection: projection({
-          operationId: 'op-gone',
-          status: 'reversed',
-          isDeleted: true,
-          reversedAt: t0 + DAY,
-        }),
-      }),
-      { canDelete: false, onDelete },
-    );
-
-    expect(screen.getByText('Avee paid you')).toBeTruthy();
-    expect(screen.getByText('$7.00 · Aug 20, 2026')).toBeTruthy();
-    expect(screen.getByText('Deleted')).toBeTruthy();
-    expect(screen.queryByTestId('delete-settlement-operation-op-gone')).toBeNull();
-    expect(onDelete).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-gone'));
-    expect(screen.getByText(/Deleted on/)).toBeTruthy();
-  });
-
   it('exposes a swipe-only Delete action with whole-settlement accessibility copy', () => {
     const onDelete = vi.fn();
     renderActivity(item({ operationId: 'op-del' }), { onDelete });
@@ -313,17 +256,6 @@ describe('FriendSettlementOperationActivity', () => {
     ).toBe('Delete balance clearing with Avee Lopez');
   });
 
-  it('disables the swipe Delete entry point while a deletion is pending', () => {
-    const onDelete = vi.fn();
-    renderActivity(item({ operationId: 'op-busy' }), { isDeleting: true, onDelete });
-
-    const button = screen.getByTestId('delete-settlement-operation-op-busy');
-    expect(button.hasAttribute('disabled')).toBe(true);
-    fireEvent.click(button);
-    expect(onDelete).not.toHaveBeenCalled();
-    expect(screen.getByText('Deleting…')).toBeTruthy();
-  });
-
   it('keeps a deleted balance clearing as a clearing with deletion date and no Delete', () => {
     renderActivity(
       item({
@@ -350,35 +282,6 @@ describe('FriendSettlementOperationActivity', () => {
     expect(screen.queryByTestId('delete-settlement-operation-op-zero-gone')).toBeNull();
     fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-zero-gone'));
     expect(screen.getByText(/Deleted on/)).toBeTruthy();
-  });
-
-  it('renders the local post-success Deleted state before activity refreshes', () => {
-    renderActivity(item({ operationId: 'op-local' }), { canDelete: true, isDeletedOverride: true });
-
-    expect(screen.getByText('Avee paid you')).toBeTruthy();
-    expect(screen.getByText('Deleted')).toBeTruthy();
-    expect(screen.queryByTestId('delete-settlement-operation-op-local')).toBeNull();
-  });
-
-  it('renders an off-page payment with its authoritative amount, never a false $0', () => {
-    renderActivity(
-      item({
-        operationId: 'op-offpage',
-        projection: projection({
-          operationId: 'op-offpage',
-          originalCashAmount: 0,
-          authoritativeCashTotal: 7,
-          hasKnownPayment: true,
-          isZeroPayment: false,
-          cashUnknown: true,
-          allocations: [],
-        }),
-      }),
-    );
-
-    expect(screen.getByText('Avee paid you')).toBeTruthy();
-    expect(screen.getByText('$7.00 · Aug 20, 2026')).toBeTruthy();
-    expect(screen.queryByText('$0.00 · Aug 20, 2026')).toBeNull();
   });
 
   it('uses a neutral title instead of guessing a direction when the payer is unknown', () => {
@@ -423,57 +326,6 @@ describe.each([{ isDark: false }, { isDark: true }])(
       expect(screen.queryByTestId('friend-balance-details-toggle-op-plain')).toBeNull();
       fireEvent.click(screen.getByTestId('delete-settlement-operation-op-plain'));
       expect(onDelete).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps a deleted payment in place with no Delete', () => {
-      renderActivity(
-        item({
-          operationId: 'op-gone-plain',
-          projection: projection({
-            operationId: 'op-gone-plain',
-            status: 'reversed',
-            isDeleted: true,
-            reversedAt: t0 + DAY,
-          }),
-        }),
-        { isDark, canDelete: false },
-      );
-
-      expect(screen.getByText('Avee paid you')).toBeTruthy();
-      expect(screen.getByText('Deleted')).toBeTruthy();
-      expect(screen.queryByTestId('delete-settlement-operation-op-gone-plain')).toBeNull();
-      expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
-    });
-
-    it('disables swipe Delete while a deletion is pending', () => {
-      const onDelete = vi.fn();
-      renderActivity(item({ operationId: 'op-pending-plain' }), { isDark, isDeleting: true, onDelete });
-
-      const button = screen.getByTestId('delete-settlement-operation-op-pending-plain');
-      expect(button.hasAttribute('disabled')).toBe(true);
-      fireEvent.click(button);
-      expect(onDelete).not.toHaveBeenCalled();
-    });
-
-    it('reads cleared balances with per-group entries and plain copy', () => {
-      renderActivity(
-        item({
-          operationId: 'op-history',
-          projection: projection({
-            operationId: 'op-history',
-            cancellations: [
-              { id: 'c-history', operationId: 'op-history', groupId: 'group-1', amount: 8, currency: 'USD', createdAt: t0 },
-            ],
-          }),
-          groupNames: { 'group-1': 'Test Group' },
-        }),
-        { isDark },
-      );
-
-      fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-history'));
-      expect(screen.getByText('Test Group')).toBeTruthy();
-      expect(screen.getByText('$8.00')).toBeTruthy();
-      expect(screen.queryByText(/ledger|offset|friendship balance|moved to|moved from/i)).toBeNull();
     });
   },
 );

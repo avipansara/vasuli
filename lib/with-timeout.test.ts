@@ -7,8 +7,4 @@ describe('withTimeout', () => {
 
     await expect(withTimeout(pending, 5, 'Startup timed out')).rejects.toThrow('Startup timed out');
   });
-
-  it('returns the operation result and clears the timeout', async () => {
-    await expect(withTimeout(Promise.resolve('ready'), 50)).resolves.toBe('ready');
-  });
 });

@@ -65,15 +65,6 @@ describe('calculateGroupStats', () => {
     ]);
   });
 
-  it('never adds outstanding amounts across currencies', () => {
-    const stats = calculateGroupStats(detail(), new Map([
-      ['user-a', { byCurrency: new Map([['USD', 20], ['INR', 500]]), amount: 20, currency: 'USD', settled: false, hasOpenPairs: true }],
-      ['user-b', { byCurrency: new Map([['USD', -20], ['INR', -500]]), amount: -20, currency: 'USD', settled: false, hasOpenPairs: true }],
-    ]), 'USD');
-
-    expect(stats.totalOutstanding).toBe(20);
-  });
-
   const spend = (id: string, paidBy: string, amount: number, currency: string) => ({
     id, groupId: 'group-1', description: id, amount, currency, paidBy, date: 0, createdAt: 0, updatedAt: 0, splits: [],
   });

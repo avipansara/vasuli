@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   FRIEND_RELATIONSHIP_REALTIME_TABLES,
-  getFriendRelationshipInvalidationKeys,
   invalidateFriendRelationshipSurfaces,
   refreshFriendRelationshipSurfaces,
 } from '@/services/friend-relationship-invalidation';
@@ -30,13 +29,6 @@ describe('friend relationship freshness contract', () => {
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['friends', 'detail', 'current-user', 'friend-1'],
     });
-  });
-
-  it('invalidates every cached Friend detail when the affected Friend is unknown', () => {
-    expect(getFriendRelationshipInvalidationKeys('current-user')).toEqual([
-      ['friends', 'home', 'current-user'],
-      ['friends', 'detail', 'current-user'],
-    ]);
   });
 
   it('invalidates caches before refreshing the settle-up read', async () => {

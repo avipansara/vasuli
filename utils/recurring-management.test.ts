@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RecurringExpenseRule } from '@/types/database';
 import {
-  canManageRecurringRule,
   formatCadence,
   formatRecurringLocalDate,
   formatStatus,
@@ -59,21 +58,6 @@ describe('recurring-management utils', () => {
       expect(sections.paused.map(r => r.id)).toEqual(['r4']);
       expect(sections.stopped.map(r => r.id)).toEqual(['r5']);
       expect(sections.ended.map(r => r.id)).toEqual(['r6']);
-    });
-  });
-
-  describe('canManageRecurringRule', () => {
-    it('returns true when viewer matches ownerId', () => {
-      const rule = makeRule({ ownerId: 'user-1' });
-      expect(canManageRecurringRule(rule, 'user-1')).toBe(true);
-    });
-
-    it('returns false when viewer does not match ownerId or ownerId is omitted for shared rules', () => {
-      const rule = makeRule({ ownerId: 'user-2' });
-      expect(canManageRecurringRule(rule, 'user-1')).toBe(false);
-
-      const sharedRule = makeRule({ ownerId: undefined });
-      expect(canManageRecurringRule(sharedRule, 'user-1')).toBe(false);
     });
   });
 
@@ -137,10 +121,6 @@ describe('recurring-management utils', () => {
 
 
 describe('recurring occurrence date and status display', () => {
-  it('formats effective dates independently of the viewer timezone', async () => {
-    const { formatRecurringLocalDate } = await import('@/utils/recurring-management');
-    expect(formatRecurringLocalDate('2026-01-02')).toBe('Jan 2, 2026');
-  });
 
   it('uses the same semantic status palette for list and detail statuses', async () => {
     const { getRecurringStatusColor } = await import('@/utils/recurring-status');

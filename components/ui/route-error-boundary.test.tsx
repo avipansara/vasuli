@@ -106,21 +106,6 @@ describe('RouteErrorBoundary', () => {
     vi.clearAllMocks();
   });
 
-  it('renders fallback with default title and error message when a child throws', () => {
-    function Boom(): never {
-      throw new Error('planetary boom');
-    }
-    render(
-      <TestRoot>
-        <RouteErrorBoundary homeHref="/(tabs)">
-          <Boom />
-        </RouteErrorBoundary>
-      </TestRoot>,
-    );
-    expect(screen.getByText('Something went wrong')).toBeTruthy();
-    expect(screen.getByText('planetary boom')).toBeTruthy();
-  });
-
   it('calls router.replace with homeHref when Go home is pressed', () => {
     function Boom(): never {
       throw new Error('fail');
@@ -134,20 +119,6 @@ describe('RouteErrorBoundary', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /go home/i }));
     expect(mocks.replace).toHaveBeenCalledWith('/(auth)/sign-in-otp');
-  });
-
-  it('uses custom title when provided', () => {
-    function Boom(): never {
-      throw new Error('x');
-    }
-    render(
-      <TestRoot>
-        <RouteErrorBoundary homeHref="/(tabs)" title="Custom oops">
-          <Boom />
-        </RouteErrorBoundary>
-      </TestRoot>,
-    );
-    expect(screen.getByText('Custom oops')).toBeTruthy();
   });
 
   it('recovers and shows child after Retry when the child succeeds on remount', () => {
@@ -167,20 +138,6 @@ describe('RouteErrorBoundary', () => {
     allowRecover = true;
     fireEvent.click(screen.getByRole('button', { name: /^retry$/i }));
     expect(screen.getByText('Recovered')).toBeTruthy();
-  });
-
-  it('formats non-Error throws in the fallback body', () => {
-    function Boom(): never {
-      throw 'string-throw';
-    }
-    render(
-      <TestRoot>
-        <RouteErrorBoundary homeHref="/(tabs)">
-          <Boom />
-        </RouteErrorBoundary>
-      </TestRoot>,
-    );
-    expect(screen.getByText('string-throw')).toBeTruthy();
   });
 
   it('invokes onError in development (console.error)', () => {

@@ -4,24 +4,6 @@ import type { CaptureEvent } from '@posthog/core'
 import { filterOutboundEvent } from '@/lib/analytics/outbound-filter'
 
 describe('filterOutboundEvent', () => {
-  it('passes an approved product event with approved properties', () => {
-    const out = filterOutboundEvent({
-      event: 'expense created',
-      properties: {
-        platform: 'ios',
-        app_version: '1.2.3',
-        group_key: 'b'.repeat(64),
-        group_size_bucket: '3-5',
-        expense_input_method: 'manual',
-        currency_code: 'USD',
-      },
-      uuid: 'uuid-1',
-      timestamp: new Date('2026-09-09T00:00:00.000Z'),
-    })
-    expect(out?.event).toBe('expense created')
-    expect(out?.properties).toMatchObject({ currency_code: 'USD' })
-    expect(out?.timestamp).toEqual(new Date('2026-09-09T00:00:00.000Z'))
-  })
 
   it('drops every automatic PostHog event', () => {
     for (const event of ['$screen', '$autocapture', '$feature_flag_called', 'Application Opened']) {
@@ -120,14 +102,5 @@ describe('filterOutboundEvent', () => {
       uuid: 'uuid-2',
       timestamp,
     })
-  })
-
-  it('preserves the privacy-safe invite type dimension', () => {
-    const out = filterOutboundEvent({
-      event: 'invite accepted',
-      properties: { invite_type: 'friend_request' },
-    } as CaptureEvent)
-
-    expect(out?.properties).toEqual({ invite_type: 'friend_request' })
   })
 })

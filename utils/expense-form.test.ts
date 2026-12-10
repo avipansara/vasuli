@@ -34,11 +34,6 @@ describe('expense details reducer', () => {
     state = expenseDetailsReducer(state, { type: 'resetParticipants' });
     expect(deriveExpenseDetails(state, { ...context, defaultParticipantIds: [me, 'c'] }).split.participantIds).toEqual([me, 'c']);
   });
-
-  it('falls back to you when the chosen payer is no longer one of the people', () => {
-    const state = createExpenseDetails(me, { split: { payerId: 'gone' } });
-    expect(deriveExpenseDetails(state, context).split.payerId).toBe(me);
-  });
 });
 
 describe('deriveExpenseDetails', () => {

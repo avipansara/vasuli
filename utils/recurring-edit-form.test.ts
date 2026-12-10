@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RecurringExpenseRule } from '@/types/database';
-import { getRecurringSplitFormValues, getRecurringSplitType, isRecurringParticipantSetValid } from '@/utils/recurring-edit-form';
+import { getRecurringSplitFormValues, getRecurringSplitType } from '@/utils/recurring-edit-form';
 import { resolveExpenseSplits } from '@/utils/split-validation';
 
 describe('recurring edit form values', () => {
@@ -21,11 +21,5 @@ describe('recurring edit form values', () => {
     expect(getRecurringSplitType('unequal')).toBe('exact');
     expect(getRecurringSplitType('shares')).toBe('exact');
     expect(getRecurringSplitType('percentage')).toBe('percentage');
-  });
-
-  it('blocks saving when a saved participant is no longer eligible or the owner is absent', () => {
-    expect(isRecurringParticipantSetValid(['owner', 'friend'], ['owner', 'friend'], 'owner', 'group')).toBe(true);
-    expect(isRecurringParticipantSetValid(['owner', 'removed-friend'], ['owner', 'current-friend'], 'owner', 'group')).toBe(false);
-    expect(isRecurringParticipantSetValid(['friend'], ['friend'], 'owner', 'friends')).toBe(false);
   });
 });

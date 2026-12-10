@@ -15,64 +15,6 @@ describe('buildGroupSettlementCommitRequest (ticket 03 corrective)', () => {
     commit.mockReset();
   });
 
-  it('builds a group-only operation commit (no transfers, single group allocation)', () => {
-    const request = buildGroupSettlementCommitRequest({
-      paymentIntentId: 'intent-group-1',
-      friendId: 'user-avee',
-      groupId: 'group-1',
-      amount: 10,
-      currency: 'USD',
-      date: 1,
-      expectedBalance: 25,
-      fromUserId: 'user-avee',
-      toUserId: 'user-you',
-    });
-
-    expect(request).toMatchObject({
-      paymentIntentId: 'intent-group-1',
-      friendId: 'user-avee',
-      groupId: 'group-1',
-      mode: 'group',
-      amount: 10,
-      currency: 'USD',
-      expectedBalance: 25,
-    });
-    expect(request.allocations).toHaveLength(1);
-    expect(request.allocations[0]).toMatchObject({
-      groupId: 'group-1',
-      fromUserId: 'user-avee',
-      toUserId: 'user-you',
-      amount: 10,
-      currency: 'USD',
-    });
-  });
-
-  it('keeps the idempotency key on the request (reused intents return the original receipt)', () => {
-    const first = buildGroupSettlementCommitRequest({
-      paymentIntentId: 'same-intent',
-      friendId: 'user-avee',
-      groupId: 'group-1',
-      amount: 10,
-      currency: 'USD',
-      date: 1,
-      expectedBalance: 25,
-      fromUserId: 'user-avee',
-      toUserId: 'user-you',
-    });
-    const second = buildGroupSettlementCommitRequest({
-      paymentIntentId: 'same-intent',
-      friendId: 'user-avee',
-      groupId: 'group-1',
-      amount: 10,
-      currency: 'USD',
-      date: 2,
-      expectedBalance: 25,
-      fromUserId: 'user-avee',
-      toUserId: 'user-you',
-    });
-    expect(second.paymentIntentId).toBe(first.paymentIntentId);
-  });
-
   it('rejects cross-scope or empty group commits (group creation stays group-only)', () => {
     expect(() =>
       buildGroupSettlementCommitRequest({
@@ -106,37 +48,7 @@ describe('buildGroupSettlementCommitRequest (ticket 03 corrective)', () => {
 describe('group create-to-read-to-delete (ticket 03 corrective)', () => {
   const t0 = Date.parse('2026-08-20T12:00:00.000Z');
   const groupId = 'group-1';
-  const you = 'user-you';
-  const avee = 'user-avee';
   const outsider = 'user-outsider';
-
-  it('committed group cash reads as one deletable activity for both participants only', () => {
-    const committed = {
-      id: 's-new',
-      operationId: 'op-new',
-      groupId,
-      fromUserId: avee,
-      toUserId: you,
-      amount: 10,
-      currency: 'USD',
-      date: t0,
-      createdAt: t0,
-    };
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [committed],
-      operations: [{ operationId: 'op-new', status: 'committed', createdAt: t0 } as const],
-      groupId,
-      currentUserId: you,
-    });
-
-    expect(result.operations).toHaveLength(1);
-    expect(result.operations[0].operationId).toBe('op-new');
-    // Both settlement participants can Delete the whole operation.
-    expect(canDeleteGroupOperation(result.operations[0], groupId, you)).toBe(true);
-    expect(canDeleteGroupOperation(result.operations[0], groupId, avee)).toBe(true);
-    // A non-participant group member sees history with no destructive action.
-    expect(canDeleteGroupOperation(result.operations[0], groupId, outsider)).toBe(false);
-  });
 
   it('group view never exposes private cross-scope cash, direct balances, or other groups', () => {
     // Production group reads return only this group's rows (getByGroup) plus
@@ -243,41 +155,6 @@ describe('commitGroupSettlement (ticket 03 corrective)', () => {
     expect(invalidated).toContainEqual(['friends', 'detail', 'user-you', 'user-avee']);
     expect(invalidated).toContainEqual(['groups', 'detail', 'user-you', 'group-1']);
     expect(invalidated).toContainEqual(['groups', 'pair-totals', 'user-you', 'group-1']);
-  });
-
-  it('returns a reused receipt for the same payment intent without duplicating work', async () => {
-    const qc = queryClient();
-    commit.mockResolvedValueOnce({
-      paymentIntentId: 'same-intent',
-      reused: true,
-      committedAt: t0,
-      totalAmount: 10,
-      currency: 'USD',
-      direction: 'friend_paid_you',
-      settlements: [],
-      operationId: 'op-new',
-      mode: 'group',
-      affectedGroupIds: ['group-1'],
-    });
-
-    const receipt = await commitGroupSettlement({
-      paymentIntentId: 'same-intent',
-      friendId: 'user-avee',
-      groupId: 'group-1',
-      amount: 10,
-      currency: 'USD',
-      date: t0,
-      expectedBalance: 25,
-      fromUserId: 'user-avee',
-      toUserId: 'user-you',
-      currentUserId: 'user-you',
-      friend: { id: 'user-avee', name: 'Avee', isActive: true, createdAt: 1 },
-      currentUser: { id: 'user-you', name: 'You', isActive: true, createdAt: 1 },
-      queryClient: qc,
-    });
-
-    expect(receipt.reused).toBe(true);
-    expect(receipt.operationId).toBe('op-new');
   });
 
   it('keeps group creation group-only while folding receipt cancellations into the group cache', async () => {

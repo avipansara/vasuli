@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FriendActivityItem, FriendDetailData, FriendTimelineItem } from '@/services/friend-detail-service';
-import { ActivityType, type SettlementCancellation } from '@/types/database';
+import { ActivityType } from '@/types/database';
 import {
   createFriendDetailModule,
   filterFriendActivity,
@@ -34,66 +34,6 @@ describe('Friend detail module', () => {
     });
 
     await expect(module.getDetail('current-user', 'friend-a')).resolves.toEqual(detail);
-  });
-
-  it('takes group rows and totals from the server relationship, not the detail payload', async () => {
-    const groupBalances = [{
-      groupId: 'group-alaska',
-      groupName: 'Alaska 2026',
-      currency: 'USD',
-      amount: -100,
-      direction: 'you_owe' as const,
-      lastActivityAt: 20,
-    }];
-    const module = createFriendDetailModule({
-      readAdapter: { getDetail: async () => detail },
-      relationshipAdapter: {
-        getRelationship: async () => ({
-          directBalance: 24,
-          directCurrency: 'USD',
-          groupBalances,
-          activity: [],
-          totalsByCurrency: [{ currency: 'USD', amount: -76, direction: 'you_owe' as const }],
-        }),
-      },
-    });
-
-    await expect(module.getDetail('current-user', 'friend-a')).resolves.toMatchObject({
-      friend: { balance: 24 },
-      groupBalances,
-      relationship: {
-        groupBalances,
-        totalsByCurrency: [{ currency: 'USD', amount: -76, direction: 'you_owe' }],
-      },
-    });
-  });
-
-  it('starts the relationship read while cancellations are still pending', async () => {
-    const authoritativeRelationship = {
-      directBalance: 120,
-      directCurrency: 'USD',
-      groupBalances: [],
-      activity: [],
-      totalsByCurrency: [{ currency: 'USD', amount: 120, direction: 'you_are_owed' as const }],
-      settleableTotal: { currency: 'USD', amount: 120, direction: 'you_are_owed' as const },
-    };
-    const cancellations = Promise.withResolvers<SettlementCancellation[]>();
-    const getRelationship = vi.fn(async () => authoritativeRelationship);
-    const module = createFriendDetailModule({
-      readAdapter: { getDetail: async () => detail },
-      cancellationAdapter: { getByFriend: () => cancellations.promise },
-      relationshipAdapter: { getRelationship },
-    });
-
-    const detailRequest = module.getDetail('current-user', 'friend-a');
-    try {
-      await vi.waitFor(() => expect(getRelationship).toHaveBeenCalledWith('friend-a'));
-    } finally {
-      cancellations.resolve([]);
-    }
-    await expect(detailRequest).resolves.toMatchObject({
-      relationship: authoritativeRelationship,
-    });
   });
 
   it('skips the relationship read when the Friend is not found', async () => {

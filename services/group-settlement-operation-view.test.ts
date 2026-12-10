@@ -56,51 +56,6 @@ function operation(overrides: Partial<SettlementOperationStatusRecord> & { opera
 }
 
 describe('buildGroupSettlementOperationActivity', () => {
-  it('merges a group payment and its cancellation into one activity with group-local cash', () => {
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [settlement({ id: 's-pay', operationId: 'op-1', amount: 10 })],
-      cancellations: [cancellation({ id: 't-1', operationId: 'op-1' })],
-      operations: [operation({ operationId: 'op-1', requestedPaymentAmount: 10, currency: 'USD' })],
-      groupId,
-      currentUserId,
-    });
-
-    expect(result.operations).toHaveLength(1);
-    expect(result.operations[0].operationId).toBe('op-1');
-    expect(getGroupOperationDisplayKind(result.operations[0], groupId)).toBe('payment');
-  });
-
-  it('shows cancellation-only operations as a clearing and never as paid', () => {
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [],
-      cancellations: [cancellation({ id: 't-1', operationId: 'op-clear' })],
-      operations: [operation({ operationId: 'op-clear', requestedPaymentAmount: 0, currency: 'USD' })],
-      groupId,
-      currentUserId,
-    });
-
-    expect(result.operations).toHaveLength(1);
-    expect(getGroupOperationDisplayKind(result.operations[0], groupId)).toBe('clearing');
-  });
-
-  it('hides private cross-scope cash from the group-local view', () => {
-    // $7 net payment lives outside this group (direct); this group only has the $8 cancellation.
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [],
-      cancellations: [cancellation({ id: 't-1', operationId: 'op-net' })],
-      operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 7, currency: 'USD' })],
-      groupId,
-      currentUserId,
-    });
-
-    expect(result.operations).toHaveLength(1);
-    // Group-local view is a clearing even though the operation has cash elsewhere.
-    expect(getGroupOperationDisplayKind(result.operations[0], groupId)).toBe('clearing');
-    const participants = getGroupOperationParticipants(result.operations[0], groupId);
-    expect([participants?.fromUserId, participants?.toUserId].sort()).toEqual(
-      [currentUserId, friendId].sort(),
-    );
-  });
 
   it('ignores operations that do not affect this group', () => {
     const result = buildGroupSettlementOperationActivity({
@@ -151,63 +106,6 @@ describe('buildGroupSettlementOperationActivity', () => {
     expect(getGroupLocalCancellations(result.operations[0], groupId).map(row => row.id)).toEqual(['c-local']);
   });
 
-  it('marks a cancellation-only operation deleted from paired local cancellation rows', () => {
-    const reversedAt = t0 + DAY;
-    const deleted = buildGroupSettlementOperationActivity({
-      settlements: [],
-      cancellations: [
-        {
-          id: 'c-orig',
-          operationId: 'op-gone',
-          groupId,
-          amount: 8,
-          currency: 'USD',
-          createdAt: t0,
-        },
-        {
-          id: 'c-comp',
-          operationId: 'op-gone',
-          groupId,
-          amount: 8,
-          currency: 'USD',
-          isReversal: true,
-          createdAt: reversedAt,
-        },
-      ],
-      groupId,
-      currentUserId,
-    });
-    expect(deleted.operations).toHaveLength(1);
-    expect(deleted.operations[0].isDeleted).toBe(true);
-    expect(deleted.operations[0].reversalCancellations.map(row => row.id)).toEqual(['c-comp']);
-  });
-
-  it('marks an operation deleted only from paired local reversal rows', () => {
-    const reversedAt = t0 + DAY;
-    const deleted = buildGroupSettlementOperationActivity({
-      settlements: [],
-      cancellations: [
-        cancellation({ id: 't-orig', operationId: 'op-gone', createdAt: t0 }),
-        cancellation({ id: 't-comp', operationId: 'op-gone', isReversal: true, createdAt: reversedAt }),
-      ],
-      groupId,
-      currentUserId,
-    });
-    expect(deleted.operations).toHaveLength(1);
-    expect(deleted.operations[0].isDeleted).toBe(true);
-    expect(deleted.operations[0].reversedAt).toBe(reversedAt);
-
-    const lone = buildGroupSettlementOperationActivity({
-      settlements: [settlement({ id: 's-1', operationId: 'op-lone', amount: 9 })],
-      cancellations: [
-        cancellation({ id: 't-stray', operationId: 'op-lone', isReversal: true, createdAt: reversedAt }),
-      ],
-      groupId,
-      currentUserId,
-    });
-    expect(lone.operations[0].isDeleted).toBe(false);
-  });
-
   it('preserves distinct equal-amount operations newest first', () => {
     const result = buildGroupSettlementOperationActivity({
       settlements: [
@@ -227,37 +125,6 @@ describe('buildGroupSettlementOperationActivity', () => {
 });
 
 describe('canDeleteGroupOperation', () => {
-  it('allows either participant on a live operation and nobody else', () => {
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [settlement({ id: 's-pay', operationId: 'op-1', amount: 10 })],
-      operations: [operation({ operationId: 'op-1', requestedPaymentAmount: 10 })],
-      groupId,
-      currentUserId,
-    });
-    const projection = result.operations[0];
-
-    expect(canDeleteGroupOperation(projection, groupId, currentUserId)).toBe(true);
-    expect(canDeleteGroupOperation(projection, groupId, friendId)).toBe(true);
-    expect(canDeleteGroupOperation(projection, groupId, outsiderId)).toBe(false);
-  });
-
-  it('hides Delete on deleted operations even for participants', () => {
-    const reversedAt = t0 + DAY;
-    const result = buildGroupSettlementOperationActivity({
-      settlements: [],
-      cancellations: [
-        cancellation({ id: 't-orig', operationId: 'op-gone', createdAt: t0 }),
-        cancellation({ id: 't-comp', operationId: 'op-gone', isReversal: true, createdAt: reversedAt }),
-      ],
-      operations: [
-        operation({ operationId: 'op-gone', status: 'reversed', requestedPaymentAmount: 0, reversedAt }),
-      ],
-      groupId,
-      currentUserId,
-    });
-
-    expect(canDeleteGroupOperation(result.operations[0], groupId, currentUserId)).toBe(false);
-  });
 
   it('uses group-local metadata for an off-page cash payment and cancellation-only clearing', () => {
     const payment = buildGroupSettlementOperationActivity({

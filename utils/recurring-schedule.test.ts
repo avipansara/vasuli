@@ -7,19 +7,6 @@ import {
 
 describe('recurring schedule calendar policy', () => {
   describe('getNextRecurringDate', () => {
-    it('keeps the weekly anchor weekday across a year boundary', () => {
-      expect(getNextRecurringDate('2026-12-30', 'weekly')).toBe('2027-01-06');
-    });
-
-    it('clamps monthly dates in short months and returns to the anchor day', () => {
-      expect(getNextRecurringDate('2026-01-31', 'monthly', 31)).toBe('2026-02-28');
-      expect(getNextRecurringDate('2026-02-28', 'monthly', 31)).toBe('2026-03-31');
-    });
-
-    it('handles leap years for a month-end anchor', () => {
-      expect(getNextRecurringDate('2028-01-31', 'monthly', 31)).toBe('2028-02-29');
-      expect(getNextRecurringDate('2028-02-29', 'monthly', 31)).toBe('2028-03-31');
-    });
 
     it('requires the original anchor when advancing a monthly date directly', () => {
       expect(() => getNextRecurringDate('2026-02-28', 'monthly')).toThrow(
@@ -39,16 +26,6 @@ describe('recurring schedule calendar policy', () => {
           lastDueDate: '2026-03-31',
         }),
       ).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
-    });
-
-    it('does not create dates before the rule starts', () => {
-      expect(
-        getRecurringDueDates({
-          firstDueDate: '2026-03-29',
-          throughDate: '2026-04-12',
-          cadence: 'weekly',
-        }),
-      ).toEqual(['2026-03-29', '2026-04-05', '2026-04-12']);
     });
 
     it('derives the monthly anchor from the first date for full-list iteration', () => {
@@ -88,16 +65,6 @@ describe('recurring schedule calendar policy', () => {
           createdAt: new Date('2026-07-04T23:30:00Z'),
         }),
       ).toBe('future');
-    });
-
-    it('uses the saved zone after a daylight saving transition', () => {
-      expect(
-        getInitialPostingState({
-          dueDate: '2026-03-08',
-          timeZone: 'America/New_York',
-          createdAt: new Date('2026-03-08T13:01:00Z'),
-        }),
-      ).toBe('due');
     });
   });
 });

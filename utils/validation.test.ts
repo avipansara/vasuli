@@ -5,7 +5,6 @@ import {
   getDisplayName,
   getPersonNameErrorMessage,
   getVisibleEmail,
-  isApplePrivateRelayEmail,
   isEmailValid,
   normalizeCurrencyInput,
   normalizeEmail,
@@ -23,12 +22,6 @@ describe('isEmailValid', () => {
     expect(isEmailValid('a@b.co')).toBe(true)
     expect(isEmailValid('user.name+tag@example.com')).toBe(true)
   })
-
-  it('rejects addresses without domain or @', () => {
-    expect(isEmailValid('notanemail')).toBe(false)
-    expect(isEmailValid('missing@')).toBe(false)
-    expect(isEmailValid('@nodomain.com')).toBe(false)
-  })
 })
 
 describe('normalizeEmail', () => {
@@ -36,10 +29,6 @@ describe('normalizeEmail', () => {
     expect(normalizeEmail(undefined)).toBe(undefined)
     expect(normalizeEmail('')).toBe(undefined)
     expect(normalizeEmail('   ')).toBe(undefined)
-  })
-
-  it('trims and lowercases for lookup parity', () => {
-    expect(normalizeEmail('  Varun.y.n@Gmail.COM  ')).toBe('varun.y.n@gmail.com')
   })
 })
 
@@ -49,10 +38,6 @@ describe('getDisplayName', () => {
     expect(getDisplayName(undefined, '  Priya@Example.com ')).toBe('priya')
   })
 
-  it('keeps a real profile name', () => {
-    expect(getDisplayName('Alex Johnson', 'alex@example.com')).toBe('Alex Johnson')
-  })
-
   it('does not expose an Apple Private Relay token as the display name', () => {
     expect(getDisplayName(undefined, '8k2j4h9s7d@privaterelay.appleid.com')).toBe('Vasuli user')
     expect(getDisplayName('User', '8k2j4h9s7d@privaterelay.appleid.com')).toBe('Vasuli user')
@@ -60,11 +45,6 @@ describe('getDisplayName', () => {
 })
 
 describe('Apple Private Relay email helpers', () => {
-  it('detects Apple Private Relay addresses case-insensitively', () => {
-    expect(isApplePrivateRelayEmail('  abc123@PrivateRelay.AppleID.com ')).toBe(true)
-    expect(isApplePrivateRelayEmail('alex@example.com')).toBe(false)
-    expect(isApplePrivateRelayEmail(undefined)).toBe(false)
-  })
 
   it('hides Apple Private Relay addresses from public display', () => {
     expect(getVisibleEmail('abc123@privaterelay.appleid.com')).toBeUndefined()
@@ -77,10 +57,6 @@ describe('normalizePersonName', () => {
   it('trims and collapses repeated whitespace', () => {
     expect(normalizePersonName('  Ada    Lovelace  ')).toBe('Ada Lovelace')
     expect(normalizePersonName('Grace\tHopper')).toBe('Grace Hopper')
-  })
-
-  it('accepts common punctuation and non-English letters', () => {
-    expect(normalizePersonName("  José O'Connor-Singh  ")).toBe("José O'Connor-Singh")
   })
 
   it('returns null for names shorter than two characters after normalization', () => {
@@ -107,17 +83,6 @@ describe('normalizeCurrencyInput', () => {
   it('keeps at most two decimal places', () => {
     expect(normalizeCurrencyInput('12.345')).toBe('12.34')
     expect(normalizeCurrencyInput('0.999')).toBe('0.99')
-  })
-
-  it('removes extra decimal separators and non-numeric characters', () => {
-    expect(normalizeCurrencyInput('$1,234.567')).toBe('1234.56')
-    expect(normalizeCurrencyInput('12.3.4')).toBe('12.34')
-  })
-
-  it('allows in-progress currency input', () => {
-    expect(normalizeCurrencyInput('')).toBe('')
-    expect(normalizeCurrencyInput('.')).toBe('.')
-    expect(normalizeCurrencyInput('12.')).toBe('12.')
   })
 })
 

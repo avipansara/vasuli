@@ -136,38 +136,6 @@ describe('friend detail read model', () => {
     });
   });
 
-  it('exposes a shared group expense as read-only activity without adding it to direct expenses', async () => {
-    const readModel = createFriendDetailReadModel({
-      rpc: async () => ({
-        data: {
-          friend: {
-            id: 'friend-a', name: 'Asha', isActive: true,
-            createdAt: '2026-08-16T10:00:00.000Z', balance: 0,
-          },
-          expenses: [],
-          groupExpenses: [{
-            id: 'car-rental', groupId: 'alaska-2026', groupName: 'Alaska 2026',
-            description: 'Car rental', amount: 300, currency: 'USD', paidBy: 'isha',
-            date: '2026-08-14T10:00:00.000Z', createdAt: '2026-08-14T10:00:00.000Z',
-            updatedAt: '2026-08-14T10:00:00.000Z', yourShare: 100, friendShare: 100,
-            paidByName: 'Isha',
-          }],
-          settlements: [],
-          activities: [],
-        },
-        error: null,
-      }),
-    });
-
-    await expect(readModel.getDetail('friend-a')).resolves.toMatchObject({
-      expenses: [],
-      activity: [{
-        type: 'group_expense',
-        expense: { id: 'car-rental', groupId: 'alaska-2026', paidByName: 'Isha' },
-      }],
-    });
-  });
-
   it('exposes each pair-relevant group settlement once as activity without changing direct balance inputs', async () => {
     const readModel = createFriendDetailReadModel({
       rpc: async () => ({

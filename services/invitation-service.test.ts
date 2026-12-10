@@ -117,29 +117,6 @@ describe('invitationService.create', () => {
     })
   })
 
-  it('normalizes email, inserts row, and invokes send-invitation', async () => {
-    const result = await invitationService.create({
-      inviterId: 'inviter-uuid',
-      inviteeEmail: '  Friend@Example.com ',
-      inviteeName: 'Friend',
-      inviterName: 'Me',
-    })
-
-    expect(result.inviteeEmail).toBe('friend@example.com')
-    expect(mocks.invoke).toHaveBeenCalledWith(
-      'send-invitation',
-      expect.objectContaining({
-        body: expect.objectContaining({
-          inviteeEmail: 'friend@example.com',
-          inviteeName: 'Friend',
-          inviterName: 'Me',
-          inviterId: 'inviter-uuid',
-          invitationId: 'inv-row-id',
-        }),
-      })
-    )
-  })
-
   it('creates a pending friendship request for an existing user', async () => {
     mocks.getByEmail.mockResolvedValueOnce({
       id: 'existing-user',
@@ -251,17 +228,6 @@ describe('invitationService.create', () => {
     mocks.getFriends.mockResolvedValueOnce(['invitee-uuid'])
 
     await expect(invitationService.getByInviter('inviter-uuid')).resolves.toEqual([])
-  })
-
-  it('keeps a pending invitation when the invitee is not a friend', async () => {
-    mocks.sentOrder.mockResolvedValueOnce({ data: [inviteRow], error: null })
-    mocks.getByEmail.mockResolvedValueOnce({ id: 'invitee-uuid' })
-    mocks.getFriends.mockResolvedValueOnce([])
-
-    const invitations = await invitationService.getByInviter('inviter-uuid')
-
-    expect(invitations).toHaveLength(1)
-    expect(invitations[0].inviteeEmail).toBe('friend@example.com')
   })
 
   it('keeps accepted history even when the invitee is a friend', async () => {

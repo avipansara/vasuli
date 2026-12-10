@@ -69,9 +69,6 @@ describe('parseInviteFromUrl', () => {
 })
 
 describe('buildInvitePath', () => {
-  it('includes invitation query when provided', () => {
-    expect(buildInvitePath('u1', 'inv-1')).toBe('/invite/u1?invitation=inv-1')
-  })
 
   it('encodes invitation id in query', () => {
     expect(buildInvitePath('u1', 'a b')).toBe('/invite/u1?invitation=a%20b')

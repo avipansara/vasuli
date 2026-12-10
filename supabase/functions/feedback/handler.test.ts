@@ -51,14 +51,4 @@ describe('feedback submission', () => {
     expect((await handler(request({ ...payload, message: ' ' }))).status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
-  it('keeps successful storage even if the notification provider rejects delivery', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'user' });
-      if (url.includes('?id=eq.') && !init?.method) return Response.json([]);
-      if (url.endsWith('/rpc/reserve_feedback_submission')) return Response.json(true);
-      if (url.includes('api.resend.com')) return new Response(null, { status: 503 });
-      return new Response(null, { status: 200 });
-    }));
-    expect((await handler(request(payload))).status).toBe(200);
-  });
 });

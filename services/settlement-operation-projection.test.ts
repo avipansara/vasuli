@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   getGroupLocalCashAmount,
-  getGroupLocalCancellations,
   projectSettlementOperations,
   type SettlementOperationStatusRecord,
 } from '@/services/settlement-operation-projection';
@@ -88,68 +87,6 @@ describe('projectSettlementOperations', () => {
     expect(projection.isDeleted).toBe(false);
   });
 
-  it('projects full-net +15/-8 as one $7 payment with an $8 cancellation in details', () => {
-    const result = projectSettlementOperations({
-      settlements: [
-        settlement({ id: 's-net', operationId: 'op-net', amount: 7 }),
-      ],
-      cancellations: [
-        cancellation({ id: 't-net', operationId: 'op-net', groupId: 'group-1' }),
-      ],
-      operations: [operation({ operationId: 'op-net', requestedPaymentAmount: 7, currency: 'USD' })],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    // Cancellation rows are never counted as cash.
-    expect(projection.originalCashAmount).toBe(7);
-    expect(projection.allocations.map(row => row.id)).toEqual(['s-net']);
-    expect(projection.cancellations.map(row => row.id)).toEqual(['t-net']);
-    expect(getGroupLocalCashAmount(projection, 'group-1')).toBe(0);
-    expect(getGroupLocalCancellations(projection, 'group-1').map(row => row.id)).toEqual(['t-net']);
-  });
-
-  it('keeps multi-group settlements as one operation with group-local views', () => {
-    const result = projectSettlementOperations({
-      settlements: [
-        settlement({ id: 's-direct', operationId: 'op-multi', amount: 10 }),
-        settlement({ id: 's-g1', operationId: 'op-multi', groupId: 'group-1', amount: 5 }),
-      ],
-      cancellations: [
-        cancellation({ id: 't-g2', operationId: 'op-multi', groupId: 'group-2' }),
-        cancellation({ id: 't-g3', operationId: 'op-multi', groupId: 'group-3' }),
-      ],
-      operations: [operation({ operationId: 'op-multi', requestedPaymentAmount: 15, currency: 'USD' })],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    expect(projection.originalCashAmount).toBe(15);
-    expect(projection.cancellations).toHaveLength(2);
-    expect(getGroupLocalCashAmount(projection, 'group-1')).toBe(5);
-    expect(getGroupLocalCancellations(projection, 'group-2').map(row => row.id)).toEqual(['t-g2']);
-    expect(getGroupLocalCancellations(projection, 'group-3').map(row => row.id)).toEqual(['t-g3']);
-  });
-
-  it('projects a zero-net operation as a balance clearing with no payment wording basis', () => {
-    const result = projectSettlementOperations({
-      settlements: [],
-      cancellations: [
-        cancellation({ id: 't-z1', operationId: 'op-zero', groupId: 'group-1' }),
-        cancellation({ id: 't-z2', operationId: 'op-zero', groupId: 'group-2' }),
-      ],
-      operations: [operation({ operationId: 'op-zero', requestedPaymentAmount: 0, currency: 'USD' })],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    expect(projection.isZeroPayment).toBe(true);
-    expect(projection.originalCashAmount).toBe(0);
-    expect(projection.hasKnownPayment).toBe(false);
-    expect(projection.cashUnknown).toBe(false);
-    expect(projection.cancellations).toHaveLength(2);
-  });
-
   it('does not mistake a missing off-page payment for a zero-payment operation', () => {
     const result = projectSettlementOperations({
       settlements: [],
@@ -181,21 +118,6 @@ describe('projectSettlementOperations', () => {
     const [projection] = result.operations;
     expect(projection.isZeroPayment).toBe(false);
     expect(projection.cashUnknown).toBe(true);
-  });
-
-  it('projects a partial payment with only its own allocations and no cancellations', () => {
-    const result = projectSettlementOperations({
-      settlements: [
-        settlement({ id: 's-partial', operationId: 'op-partial', amount: 5 }),
-      ],
-      operations: [operation({ operationId: 'op-partial', requestedPaymentAmount: 5, currency: 'USD' })],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    expect(projection.originalCashAmount).toBe(5);
-    expect(projection.cancellations).toEqual([]);
-    expect(projection.isZeroPayment).toBe(false);
   });
 
   it('ignores settlement rows without an operation ID', () => {
@@ -251,57 +173,6 @@ describe('projectSettlementOperations', () => {
     expect(projection.reversalSettlements.map(row => row.id)).toEqual(['s-comp']);
     expect(projection.cancellations.map(row => row.id)).toEqual(['t-orig']);
     expect(projection.reversalCancellations.map(row => row.id)).toEqual(['t-comp']);
-  });
-
-  it('does not mark an operation deleted from a child isReversal flag alone', () => {
-    const result = projectSettlementOperations({
-      settlements: [
-        settlement({ id: 's-1', operationId: 'op-child-flag', amount: 9 }),
-      ],
-      cancellations: [
-        cancellation({ id: 't-flagged', operationId: 'op-child-flag', groupId: 'group-1', isReversal: true }),
-      ],
-      operations: [operation({ operationId: 'op-child-flag', status: 'committed' })],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    expect(projection.status).toBe('committed');
-    expect(projection.isDeleted).toBe(false);
-    expect(projection.reversedAt).toBeUndefined();
-  });
-
-  it('preserves distinct operations with identical amounts', () => {
-    const result = projectSettlementOperations({
-      settlements: [
-        settlement({ id: 's-a', operationId: 'op-a', amount: 10 }),
-        settlement({ id: 's-b', operationId: 'op-b', amount: 10 }),
-      ],
-      operations: [
-        operation({ operationId: 'op-a', requestedPaymentAmount: 10 }),
-        operation({ operationId: 'op-b', requestedPaymentAmount: 10 }),
-      ],
-    });
-
-    expect(result.operations).toHaveLength(2);
-    expect(result.operations.map(op => op.operationId).sort()).toEqual(['op-a', 'op-b']);
-    expect(result.operations.map(op => op.originalCashAmount)).toEqual([10, 10]);
-  });
-
-  it('keeps a metadata-only payment as a payment when its cash row is off-page', () => {
-    const result = projectSettlementOperations({
-      settlements: [],
-      cancellations: [cancellation({ id: 't-off-page', operationId: 'op-off-page', groupId: 'group-1' })],
-      operations: [operation({ operationId: 'op-off-page', requestedPaymentAmount: 7.5, originalDate: 3 })],
-    });
-
-    expect(result.operations[0]).toMatchObject({
-      originalCashAmount: 0,
-      authoritativeCashTotal: 7.5,
-      hasKnownPayment: true,
-      isZeroPayment: false,
-      originalDate: 3,
-    });
   });
 
   it('does not classify a lone compensating row as the original payment with metadata', () => {

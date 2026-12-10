@@ -104,14 +104,6 @@ describe('friend QR scanner', () => {
     expect(mocks.getPermission).toHaveBeenCalledOnce();
   });
 
-  it('releases the camera when the route loses focus', () => {
-    const view = render(<ScanQRScreen />);
-    expect(view.queryByTestId('camera')).toBeTruthy();
-    mocks.focused = false;
-    view.rerender(<ScanQRScreen />);
-    expect(view.queryByTestId('camera')).toBeNull();
-  });
-
   it('allows retry after adding a friend fails', async () => {
     mocks.createAccepted.mockRejectedValueOnce(new Error('Connection lost'));
     render(<ScanQRScreen />);

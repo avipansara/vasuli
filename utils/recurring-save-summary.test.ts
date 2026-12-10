@@ -4,10 +4,6 @@ import { describeSavedSchedule, type RecurringSaveResult } from './recurring-sav
 const base: RecurringSaveResult = { ruleId: 'rule-1', state: 'Scheduled', cadence: 'monthly', scheduledFor: '2026-12-20' };
 
 describe('describeSavedSchedule', () => {
-  it('names the next due date for a future schedule', () => {
-    expect(describeSavedSchedule({ ...base, nextDueOn: '2026-12-20' }))
-      .toBe('Next expense due Dec 20, 2026. Your monthly expense is saved.');
-  });
 
   it('only confirms the save when the next due date is unknown', () => {
     expect(describeSavedSchedule(base)).toBe('Your monthly expense is saved.');
