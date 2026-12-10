@@ -54,6 +54,7 @@ export type Database = {
           user_id: string
           user_name: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           created_at?: string
@@ -114,6 +115,7 @@ export type Database = {
           last_attempt_at: string
           last_error: string | null
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           created_at?: string
@@ -138,13 +140,14 @@ export type Database = {
           id: string
           is_active: boolean
           minimum_supported_version: string
-          notes: Json
+          notes: NonNullable<Json>
           platform: string
           published_at: string
           store_url: string
           title: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           channel?: string
           created_at?: string
@@ -152,7 +155,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           minimum_supported_version: string
-          notes?: Json
+          notes?: NonNullable<Json>
           platform: string
           published_at?: string
           store_url: string
@@ -166,7 +169,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           minimum_supported_version?: string
-          notes?: Json
+          notes?: NonNullable<Json>
           platform?: string
           published_at?: string
           store_url?: string
@@ -184,6 +187,7 @@ export type Database = {
           split_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           expense_id: string
@@ -238,6 +242,7 @@ export type Database = {
           scheduled_for: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category?: string | null
@@ -328,37 +333,53 @@ export type Database = {
           app_version: string
           category: string
           created_at: string
+          device_model: string | null
           id: string
+          locale: string | null
           message: string
           notified_at: string | null
+          os_version: string | null
+          picture_count: number | null
+          pictures: Json | null
           platform: string
           reply_email: string | null
-          screenshot_base64: string | null
-          screenshot_type: string | null
+          source_screen: string | null
+          subject: string | null
         }
+        ComputedFields: never
         Insert: {
           app_version: string
           category: string
           created_at?: string
+          device_model?: string | null
           id: string
+          locale?: string | null
           message: string
           notified_at?: string | null
+          os_version?: string | null
+          picture_count?: never
+          pictures?: Json | null
           platform: string
           reply_email?: string | null
-          screenshot_base64?: string | null
-          screenshot_type?: string | null
+          source_screen?: string | null
+          subject?: string | null
         }
         Update: {
           app_version?: string
           category?: string
           created_at?: string
+          device_model?: string | null
           id?: string
+          locale?: string | null
           message?: string
           notified_at?: string | null
+          os_version?: string | null
+          picture_count?: never
+          pictures?: Json | null
           platform?: string
           reply_email?: string | null
-          screenshot_base64?: string | null
-          screenshot_type?: string | null
+          source_screen?: string | null
+          subject?: string | null
         }
         Relationships: []
       }
@@ -370,6 +391,7 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           friend_id: string
@@ -409,6 +431,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           id?: string
@@ -451,6 +474,7 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           deleted_at?: string | null
@@ -492,6 +516,7 @@ export type Database = {
           inviter_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           expires_at?: string | null
@@ -528,6 +553,7 @@ export type Database = {
           event_type: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_type: string
@@ -555,6 +581,7 @@ export type Database = {
           status: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id: string
           attempts?: number
@@ -619,6 +646,7 @@ export type Database = {
           token_snapshot: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           claimed_until?: string | null
@@ -663,6 +691,7 @@ export type Database = {
           rule_id: string
           scheduled_for: string
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           claimed_until?: string | null
@@ -720,11 +749,12 @@ export type Database = {
           expense_id: string
           id: string
           last_error: string | null
-          payload: Json
+          payload: NonNullable<Json>
           recipient_id: string
           rule_id: string
           scheduled_for: string
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           claimed_until?: string | null
@@ -735,7 +765,7 @@ export type Database = {
           expense_id: string
           id?: string
           last_error?: string | null
-          payload: Json
+          payload: NonNullable<Json>
           recipient_id: string
           rule_id: string
           scheduled_for: string
@@ -750,7 +780,7 @@ export type Database = {
           expense_id?: string
           id?: string
           last_error?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           recipient_id?: string
           rule_id?: string
           scheduled_for?: string
@@ -796,11 +826,12 @@ export type Database = {
           event_type: string
           id: string
           last_error: string | null
-          payload: Json
+          payload: NonNullable<Json>
           recipient_id: string
           rule_id: string
           rule_revision: number
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           claimed_until?: string | null
@@ -810,7 +841,7 @@ export type Database = {
           event_type: string
           id?: string
           last_error?: string | null
-          payload: Json
+          payload: NonNullable<Json>
           recipient_id: string
           rule_id: string
           rule_revision: number
@@ -824,7 +855,7 @@ export type Database = {
           event_type?: string
           id?: string
           last_error?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           recipient_id?: string
           rule_id?: string
           rule_revision?: number
@@ -862,6 +893,7 @@ export type Database = {
           share_amount: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -928,6 +960,7 @@ export type Database = {
           time_zone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           anchor_day: number
@@ -1014,6 +1047,7 @@ export type Database = {
           operation_id: string
           signed_group_balance_delta: number
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1064,6 +1098,7 @@ export type Database = {
           id: string
           payment_intent_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id: string
           amount: number
@@ -1108,6 +1143,7 @@ export type Database = {
           id: string
           operation_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id: string
           created_at?: string
@@ -1153,6 +1189,7 @@ export type Database = {
           reversed_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           actor_user_id: string
           created_at?: string
@@ -1220,6 +1257,7 @@ export type Database = {
           signed_group_balance_delta: number
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           currency: string
@@ -1290,6 +1328,7 @@ export type Database = {
           operation_id: string | null
           to_user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           backfilled_transfer_id?: string | null
@@ -1378,6 +1417,7 @@ export type Database = {
           push_token: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           avatar?: string | null
@@ -1422,6 +1462,7 @@ export type Database = {
           user_id: string | null
           verified: boolean | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number | null
           code: string
@@ -1485,6 +1526,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "recurring_expense_rule_participants_user_id_fkey"
@@ -1564,7 +1606,10 @@ export type Database = {
           rule_id: string
         }[]
       }
-      cleanup_expired_codes: { Args: never; Returns: undefined }
+      cleanup_expired_codes: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       clear_unregistered_push_tokens: {
         Args: { p_tokens: string[] }
         Returns: undefined
@@ -1663,6 +1708,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_expense_draft: { Args: { p_draft_id: string }; Returns: Json }
       get_friend_cancellations: {
         Args: { p_friend_id: string }
         Returns: {
@@ -1684,7 +1730,7 @@ export type Database = {
         Returns: Json
       }
       get_friend_home_relationships: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           avatar: string
           balance: number
@@ -1700,7 +1746,7 @@ export type Database = {
         }[]
       }
       get_friend_home_relationships_legacy: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           avatar: string
           balance: number
@@ -1716,7 +1762,7 @@ export type Database = {
         }[]
       }
       get_friend_home_summaries: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           avatar: string
           balance: number
@@ -1823,7 +1869,7 @@ export type Database = {
         }[]
       }
       get_groups_home_summaries: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           description: string
@@ -1851,7 +1897,26 @@ export type Database = {
           user_name: string
         }[]
       }
-      list_recurring_expense_rules: { Args: never; Returns: Json }
+      list_recurring_expense_rules: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mcp_expense_friend_candidates: {
+        Args: { p_auth_user_id: string }
+        Returns: Json
+      }
+      mcp_expense_group_candidates: {
+        Args: { p_auth_user_id: string; p_group: string }
+        Returns: Json
+      }
+      mcp_expense_search_groups: {
+        Args: { p_auth_user_id: string; p_query: string }
+        Returns: {
+          id: string
+          joinedOn: string
+          name: string
+        }[]
+      }
       pause_recurring_expense_rule: {
         Args: { p_rule_id: string }
         Returns: Json
@@ -1888,6 +1953,18 @@ export type Database = {
         Args: { p_action: string; p_expected_due_on: string; p_rule_id: string }
         Returns: Json
       }
+      save_expense_draft: {
+        Args: {
+          p_amount: number
+          p_currency: string
+          p_date: string
+          p_description: string
+          p_draft_id: string
+          p_paid_by: string
+          p_splits: Json
+        }
+        Returns: Json
+      }
       soft_delete_expense: {
         Args: { p_expense_id: string; p_user_name: string }
         Returns: Json
@@ -1895,6 +1972,21 @@ export type Database = {
       stop_recurring_expense_rule: {
         Args: { p_rule_id: string }
         Returns: Json
+      }
+      store_mcp_expense_draft: {
+        Args: {
+          p_auth_user_id: string
+          p_client_id: string
+          p_details: Json
+          p_group_id: string
+          p_request_hash: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      take_mcp_expense_attempt: {
+        Args: { p_auth_user_id: string }
+        Returns: boolean
       }
     }
     Enums: {
