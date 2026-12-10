@@ -87,6 +87,8 @@ const MAPPING: IconMapping = {
   'doc.fill': 'description',
   'doc.text': 'article',
   'doc.text.fill': 'article',
+  'note.text': 'notes',
+  'paperclip': 'attach-file',
   'list.bullet': 'list',
   'list.bullet.rectangle': 'view-list',
   

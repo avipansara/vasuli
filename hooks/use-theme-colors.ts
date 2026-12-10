@@ -1,4 +1,4 @@
-import { Colors, ExpenseDetailTheme, FeedbackTheme, FriendDetailTheme, FriendsTheme, Gradients, InvitationsTheme, RecurringTheme, SettingsTheme, SettleTheme } from '@/constants/theme';
+import { ActivityCardTheme, Colors, ExpenseDetailTheme, FeedbackTheme, FriendDetailTheme, FriendsTheme, Gradients, GroupMemberTheme, GroupSummaryTheme, InvitationsTheme, RecurringTheme, SettingsTheme, SettleTheme, SurfaceTheme } from '@/constants/theme';
 import { useTheme } from '@/contexts/theme-context';
 
 export function useThemeColors() {
@@ -13,6 +13,10 @@ export function useThemeColors() {
   const recurring = RecurringTheme[colorScheme];
   const feedback = FeedbackTheme[colorScheme];
   const settings = SettingsTheme[colorScheme];
+  const surface = SurfaceTheme[colorScheme];
+  const activityCard = ActivityCardTheme[colorScheme];
+  const groupMember = GroupMemberTheme[colorScheme];
+  const groupSummary = GroupSummaryTheme[colorScheme];
 
   return {
     colors,
@@ -25,6 +29,10 @@ export function useThemeColors() {
     recurring,
     feedback,
     settings,
+    surface,
+    activityCard,
+    groupMember,
+    groupSummary,
     colorScheme,
     isDark,
   };
