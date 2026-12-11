@@ -30,6 +30,18 @@ behavior is unchanged.
 Actions taken in this mode affect production data. Restart this command after
 editing `.env`; source-code changes still use Fast Refresh.
 
+Outside development mode (`expo start --no-dev`, `expo export`, local release
+builds) Expo skips `.env.development.local` and falls back to `.env`. When
+`.env.development.local` exists, Metro refuses to start in that case rather
+than bundle against production data. To run a production-mode bundle on Dev
+data, load the Dev file into the shell first:
+
+```bash
+set -a; . ./.env.development.local; set +a; npx expo start --dev-client --no-dev
+```
+
+Set `VASULI_ALLOW_PRODUCTION_DATA=1` only when production data is intended.
+
 The app needs your Supabase **project URL** and **anon (public) API key** at startup (see [`lib/supabase.ts`](./lib/supabase.ts)).
 
 1. Open the [Supabase Dashboard](https://supabase.com/dashboard), select your project.
