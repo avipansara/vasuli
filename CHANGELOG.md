@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- 2026-12-11 · On Android, switching bottom tabs no longer flashes a dark gray pill behind the icon; the selected tab now shows a soft green pill in light and dark mode.
 - 2026-12-10 · On Activity, group, and friend page cards, the group or friend name moves down to the date line ("Weekend trip · Dec 10"), so the line above shows only who paid or what changed.
 - 2026-12-10 · Add Expense opens straight to the amount, already set to the group or friends you last added an expense with. Switch in one tap from the Recent chips, or tap "Splitting with" to search all your groups and friends in one list.
 - 2026-12-10 · Choose the currency of a new expense (USD, GBP, or INR) from the pill under the amount, instead of always using your default currency.

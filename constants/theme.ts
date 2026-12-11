@@ -50,6 +50,9 @@ export const Colors = {
     icon: '#6B7280',
     tabIconDefault: '#9CA3AF',
     tabIconSelected: ACCENT_GREEN,
+    // Android tab bar: selected-tab pill and its tap ripple
+    tabIndicator: 'rgba(0, 94, 68, 0.12)',
+    tabRipple: 'rgba(0, 94, 68, 0.08)',
     // Extended palette
     accent: ACCENT_GREEN,
     accentSecondary: '#FACC15', // Yellow accent like reference
@@ -75,6 +78,9 @@ export const Colors = {
     icon: '#64748b',
     tabIconDefault: '#64748b',
     tabIconSelected: '#10b981',
+    // Android tab bar: selected-tab pill and its tap ripple
+    tabIndicator: 'rgba(16, 185, 129, 0.22)',
+    tabRipple: 'rgba(16, 185, 129, 0.16)',
     // Extended palette
     accent: '#10b981',
     accentSecondary: '#4edea3',

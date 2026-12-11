@@ -34,6 +34,10 @@ export default function TabLayout() {
           disableTransparentOnScrollEdge
           minimizeBehavior="automatic"
           labelVisibilityMode="labeled"
+          // Without these, Android shows Material's periwinkle pill and floods
+          // it dark slate on every tab tap.
+          indicatorColor={colors.tabIndicator}
+          rippleColor={colors.tabRipple}
           labelStyle={{
             default: { color: defaultTabColor },
             selected: { color: colors.tint },
