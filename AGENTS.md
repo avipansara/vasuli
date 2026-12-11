@@ -30,6 +30,9 @@ against the local stack.
 ## Git and releases
 
 - Do not commit, tag, push, or submit builds unless asked.
-- Pushes to `master` trigger CI validation. Run the Staging Build workflow
-  manually for EAS preview builds. Pushing a `v*` tag triggers Production Build.
-- Note user-visible changes in `CHANGELOG.md` under today's date.
+- Every push and pull request runs CI validation; a push to `master` then also
+  applies pending migrations to the Dev Supabase project. Run the Staging Build
+  workflow manually for EAS preview builds. Pushing a `v*` tag triggers
+  Production Build.
+- Note user-visible changes in `CHANGELOG.md` under `## [Unreleased]`, as a
+  bullet that starts with today's date (`- YYYY-MM-DD · `).
