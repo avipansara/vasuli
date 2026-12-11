@@ -19,7 +19,8 @@ import { isApplePrivateRelayEmail } from '@/utils/validation';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ProfileScreen() {
   const { settings: theme } = useThemeColors();
@@ -30,6 +31,10 @@ export default function ProfileScreen() {
   const notifications = useNotificationPreference();
   const { pendingInvitationCount } = usePendingInvitationsCount();
   const queryClient = useQueryClient();
+  // iOS insets the scroll content via contentInsetAdjustmentBehavior; Android
+  // ignores that prop, so clear the status bar by hand.
+  const { top: topInset } = useSafeAreaInsets();
+  const androidTopInset = Platform.OS === 'android' ? topInset : 0;
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [showMyQR, setShowMyQR] = useState(false);
 
@@ -119,7 +124,7 @@ export default function ProfileScreen() {
     <View style={[styles.container, { backgroundColor: theme.screenBackground }]}>
       <ScrollView
         testID="profile-screen"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: styles.content.paddingTop + androidTopInset }]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}>
         <ThemedText style={[styles.headerLabel, { color: theme.sectionLabel }]}>Account</ThemedText>
