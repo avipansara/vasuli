@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+- 2026-12-10 · On Activity, group, and friend page cards, the group or friend name moves down to the date line ("Weekend trip · Dec 10"), so the line above shows only who paid or what changed.
+- 2026-12-10 · Add Expense opens straight to the amount, already set to the group or friends you last added an expense with. Switch in one tap from the Recent chips, or tap "Splitting with" to search all your groups and friends in one list.
+- 2026-12-10 · Choose the currency of a new expense (USD, GBP, or INR) from the pill under the amount, instead of always using your default currency.
+- 2026-12-10 · On Android, the close (X) button in full-screen sheets such as Customize split sits below the status bar again, so it can be tapped.
+- 2026-12-10 · In Add Expense, the Repeat label under More options has space above it instead of touching the More options row.
+- 2026-12-10 · On Android, the cursor in an empty Amount field sits before the 0.00 placeholder instead of in the middle of it.
+
 ## [1.0.32] - 2026-12-10
 
 ### Highlights

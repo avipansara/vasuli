@@ -3,6 +3,7 @@ import {
   BG_ICON_DARK,
   BG_ICON_LIGHT
 } from '@/constants/theme';
+import { usePlatformSafeAreaInsets } from '@/hooks/use-platform-safe-area-insets';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
@@ -61,6 +62,9 @@ export function SharedModal({
   scrollTestID,
 }: SharedModalProps) {
   const { colors, gradients, isDark } = useThemeColors();
+  const insets = usePlatformSafeAreaInsets();
+  // Android draws the modal under the status bar, so clear it by its real height.
+  const androidTopInset = Platform.OS === 'android' ? { paddingTop: insets.top + 12 } : undefined;
 
   const defaultIconBg = isDark ? BG_ICON_DARK : BG_ICON_LIGHT;
   const defaultIconColor = isDark ? ACCENT_TEAL : colors.tint;
@@ -105,7 +109,7 @@ export function SharedModal({
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboard}>
           {headerStyle === 'centered' ? (
-            <View style={[styles.centeredHeader, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }]}>
+            <View style={[styles.centeredHeader, androidTopInset, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }]}>
               <ThemedIconButton
                 name="xmark"
                 onPress={onClose}
@@ -120,7 +124,7 @@ export function SharedModal({
               <View style={{ width: 36 }} />
             </View>
           ) : (
-            <View style={styles.header}>
+            <View style={[styles.header, androidTopInset]}>
               <ThemedIconButton
                 name="xmark"
                 onPress={onClose}

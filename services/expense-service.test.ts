@@ -276,3 +276,65 @@ describe('expenseService.create auth bridge', () => {
     })
   })
 })
+
+describe('expenseService.getRecentSplitSource', () => {
+  it('reads recent expenses by or paid by the user, then splits for direct ones only', async () => {
+    const calls: Record<string, unknown[]> = {}
+    const record = (name: string) => (...args: unknown[]) => { calls[name] = args }
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'expenses') {
+        const chain = {
+          select: (...args: unknown[]) => { record('select')(...args); return chain },
+          or: (...args: unknown[]) => { record('or')(...args); return chain },
+          is: (...args: unknown[]) => { record('is')(...args); return chain },
+          order: (...args: unknown[]) => { record('order')(...args); return chain },
+          limit: async (...args: unknown[]) => {
+            record('limit')(...args)
+            return { data: [{ id: 'e1', group_id: 'g1' }, { id: 'e2', group_id: null }], error: null }
+          },
+        }
+        return chain
+      }
+      if (table === 'expense_splits') {
+        return {
+          select: () => ({
+            in: async (...args: unknown[]) => {
+              record('splitsIn')(...args)
+              return { data: [{ expense_id: 'e2', user_id: 'friend-1' }], error: null }
+            },
+          }),
+        }
+      }
+      return {}
+    })
+
+    const source = await expenseService.getRecentSplitSource('user-1', 10)
+
+    expect(calls.or).toEqual(['created_by.eq.user-1,paid_by.eq.user-1'])
+    expect(calls.is).toEqual(['deleted_at', null])
+    expect(calls.order).toEqual(['created_at', { ascending: false }])
+    expect(calls.limit).toEqual([10])
+    expect(calls.splitsIn).toEqual(['expense_id', ['e2']])
+    expect(source).toEqual({
+      expenses: [{ id: 'e1', groupId: 'g1' }, { id: 'e2', groupId: null }],
+      splits: [{ expenseId: 'e2', userId: 'friend-1' }],
+    })
+  })
+
+  it('skips the splits query when every recent expense is in a group', async () => {
+    const chain = {
+      select: () => chain,
+      or: () => chain,
+      is: () => chain,
+      order: () => chain,
+      limit: async () => ({ data: [{ id: 'e1', group_id: 'g1' }], error: null }),
+    }
+    mocks.from.mockReset()
+    mocks.from.mockImplementation((table: string) => (table === 'expenses' ? chain : {}))
+
+    const source = await expenseService.getRecentSplitSource('user-1')
+
+    expect(mocks.from).not.toHaveBeenCalledWith('expense_splits')
+    expect(source.splits).toEqual([])
+  })
+})

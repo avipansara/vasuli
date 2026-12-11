@@ -89,6 +89,10 @@ vi.mock('react-native', async () => {
   return { ...rn, default: rn };
 });
 
+vi.mock('@/hooks/use-platform-safe-area-insets', () => ({
+  usePlatformSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
 vi.mock('expo-linear-gradient', () => ({
   LinearGradient: ({ children }: { children?: React.ReactNode }) =>
     React.createElement('div', null, children),

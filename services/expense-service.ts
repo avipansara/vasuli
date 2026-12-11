@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { linkAuthUserToProfile } from '@/services/auth-profile-service';
 import type { Expense, ExpenseSplit } from '@/types/database';
+import type { RecentSplitSource } from '@/utils/split-target';
 import { mapExpenseRow, mapExpenseSplitRow } from './database-row-mappers';
 
 async function prepareExpenseWriteSession(expectedAppUserId: string): Promise<void> {
@@ -248,6 +249,39 @@ export const expenseService = {
     if (error) throw error;
 
     return (data || []).map(mapExpenseRow);
+  },
+
+  /**
+   * The user's most recent expenses, newest first, with who shared each direct
+   * (non-group) one: enough to suggest the groups and friends they split with
+   * next, without loading their whole history.
+   */
+  async getRecentSplitSource(userId: string, limit = 30): Promise<RecentSplitSource> {
+    const { data, error } = await supabase
+      .from('expenses')
+      .select('id, group_id')
+      .or(`created_by.eq.${userId},paid_by.eq.${userId}`)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+
+    const expenses = (data || []).map(row => ({ id: row.id as string, groupId: (row.group_id as string | null) ?? null }));
+    const directIds = expenses.filter(expense => !expense.groupId).map(expense => expense.id);
+    if (directIds.length === 0) return { expenses, splits: [] };
+
+    const { data: splitData, error: splitError } = await supabase
+      .from('expense_splits')
+      .select('expense_id, user_id')
+      .in('expense_id', directIds);
+
+    if (splitError) throw splitError;
+
+    return {
+      expenses,
+      splits: (splitData || []).map(row => ({ expenseId: row.expense_id as string, userId: row.user_id as string })),
+    };
   },
 
   async delete(id: string, userName: string): Promise<void> {

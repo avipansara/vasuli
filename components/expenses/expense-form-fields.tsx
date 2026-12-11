@@ -1,6 +1,7 @@
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useThemeColors } from '@/hooks/use-theme-colors';
+import { CURRENCY_OPTIONS, CURRENCY_SYMBOLS, type CurrencyCode } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState, type Ref } from 'react';
@@ -21,10 +22,23 @@ type AmountFieldProps = {
   currencySymbol: string;
   testID: string;
   onSubmitEditing?: () => void;
+  /** With both, a pill under the amount changes this expense's currency. */
+  currency?: string;
+  onCurrencyChange?: (currency: CurrencyCode) => void;
 };
 
-export function ExpenseAmountField({ value, onChangeText, currencySymbol, testID, onSubmitEditing }: AmountFieldProps) {
+export function ExpenseAmountField({
+  value,
+  onChangeText,
+  currencySymbol,
+  testID,
+  onSubmitEditing,
+  currency,
+  onCurrencyChange,
+}: AmountFieldProps) {
   const { colors, settle } = useThemeColors();
+  const [choosingCurrency, setChoosingCurrency] = useState(false);
+  const canChooseCurrency = !!currency && !!onCurrencyChange;
   return (
     <View style={styles.amountSection}>
       <View style={[styles.amountCard, { backgroundColor: settle.heroBackground, borderColor: settle.heroBorder }]}>
@@ -32,7 +46,7 @@ export function ExpenseAmountField({ value, onChangeText, currencySymbol, testID
         <View style={styles.amountInputRow}>
           <Text style={[styles.currencySymbol, { color: settle.accentText }]}>{currencySymbol}</Text>
           <TextInput
-            style={[styles.amountInput, { color: settle.accentText }]}
+            style={[styles.amountInput, Platform.OS === 'android' && !value && styles.amountInputAndroidEmpty, { color: settle.accentText }]}
             value={value}
             onChangeText={onChangeText}
             placeholder="0.00"
@@ -46,6 +60,46 @@ export function ExpenseAmountField({ value, onChangeText, currencySymbol, testID
             testID={testID}
           />
         </View>
+        {canChooseCurrency && (choosingCurrency ? (
+          <View accessibilityRole="radiogroup" accessibilityLabel="Currency" style={styles.currencyOptions}>
+            {CURRENCY_OPTIONS.map(option => {
+              const selected = option.code === currency;
+              return (
+                <TouchableOpacity
+                  key={option.code}
+                  testID={`expense-currency-${option.code}`}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${option.name}, ${option.code}`}
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => {
+                    onCurrencyChange(option.code);
+                    setChoosingCurrency(false);
+                  }}
+                  style={[
+                    styles.currencyOption,
+                    selected
+                      ? { backgroundColor: settle.selectedCardBackground, borderColor: settle.selectedCardBorder }
+                      : { borderColor: colors.border },
+                  ]}>
+                  <Text style={[styles.currencyOptionText, { color: selected ? settle.accentText : colors.text }]}>
+                    {CURRENCY_SYMBOLS[option.code]} {option.code}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (
+          <TouchableOpacity
+            testID="expense-currency-button"
+            accessibilityRole="button"
+            accessibilityLabel={`Currency, ${currency}`}
+            accessibilityHint="Changes the currency of this expense"
+            onPress={() => setChoosingCurrency(true)}
+            style={[styles.currencyPill, { backgroundColor: settle.selectedCardBackground }]}>
+            <Text style={[styles.currencyPillText, { color: settle.accentText }]}>{currency}</Text>
+            <IconSymbol name="chevron.down" size={14} color={settle.accentText} />
+          </TouchableOpacity>
+        ))}
       </View>
     </View>
   );
@@ -238,6 +292,31 @@ const styles = StyleSheet.create({
   amountInputRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   currencySymbol: { fontSize: 44, fontWeight: '700', marginRight: 4 },
   amountInput: { flexShrink: 1, fontSize: 44, fontWeight: '700', minWidth: 120, textAlign: 'center' },
+  // Android centers an empty cursor inside the box, over the middle of the placeholder. While empty, size the
+  // input to the placeholder so the cursor sits before it; the row keeps it centered.
+  amountInputAndroidEmpty: { minWidth: 0, textAlign: 'left' },
+  currencyPill: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    marginTop: 6,
+    borderRadius: 22,
+  },
+  currencyPillText: { fontSize: 13, fontFamily: 'Manrope_700Bold', letterSpacing: 0.4 },
+  currencyOptions: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 6 },
+  currencyOption: {
+    minHeight: 44,
+    minWidth: 80,
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currencyOptionText: { fontSize: 14, fontFamily: 'Manrope_700Bold' },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',

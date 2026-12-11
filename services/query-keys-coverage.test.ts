@@ -26,6 +26,7 @@ const CLASSIFICATION: Record<string, 'impact' | 'deletion' | { independent: stri
   'groups.detail': 'impact',
   'groups.pairTotals': 'impact',
   'expenses.list': 'impact',
+  'expenses.recentTargets': 'impact',
   'expenses.detail': 'impact',
   'expenses.detailScope': 'deletion',
   'expenses.formGroups': { independent: 'group membership, not expenses' },

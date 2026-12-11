@@ -13,6 +13,8 @@ export const queryKeys = {
   },
   expenses: {
     list: (userId: string) => ['expenses', 'list', userId] as const,
+    /** Under `list` so every expense change that refreshes the list also refreshes these suggestions. */
+    recentTargets: (userId: string) => ['expenses', 'list', userId, 'recent-targets'] as const,
     detail: (expenseId: string) => ['expenses', 'detail', expenseId] as const,
     detailScope: () => ['expenses', 'detail'] as const,
     formGroups: (userId: string) => ['expenses', 'form-groups', userId] as const,

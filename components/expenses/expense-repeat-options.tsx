@@ -140,12 +140,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   section: {
+    marginTop: 20,
     marginBottom: 24,
   },
   label: {
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '700',
+    fontFamily: 'Manrope_700Bold',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 10,
