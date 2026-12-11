@@ -32,8 +32,7 @@ type ActivityRowCardProps = {
   badges?: ActivityRowBadge[];
   meta?: ActivityCardMeta;
   /**
-   * Who the item is with: a badge on the icon, and its name after the meta
-   * text, or before the date when a headline puts the change on the meta line.
+   * Who the item is with: a badge on the icon, and its name before the date.
    */
   context?: ActivityCardContext;
   timeLabel?: string;
@@ -211,7 +210,7 @@ export function ActivityRowCard({
           {badges.map(badge => <Badge key={badge} kind={badge} palette={palette} />)}
         </View>
 
-        {(meta || (context && !headline)) && (
+        {meta && (
           <ThemedText numberOfLines={1} style={[styles.meta, { color: palette.secondary }]}>
             {meta?.kind === 'text' && meta.text}
             {meta?.kind === 'change' && (
@@ -226,19 +225,11 @@ export function ActivityRowCard({
                 ) : null}
               </>
             )}
-            {context && !headline ? (
-              <>
-                {meta ? ' · ' : null}
-                <ThemedText style={[styles.meta, styles.contextLabel, { color: contextLabelColor(context, palette) }]}>
-                  {context.label}
-                </ThemedText>
-              </>
-            ) : null}
           </ThemedText>
         )}
 
-        {(timeLabel || hasReceipt || hasNotes || contextAction || (context && headline)) && <View style={styles.contextRow}>
-          {context && headline ? (
+        {(timeLabel || hasReceipt || hasNotes || contextAction || context) && <View style={styles.contextRow}>
+          {context ? (
             <View style={styles.contextWithTime}>
               <ThemedText
                 numberOfLines={1}
@@ -246,7 +237,7 @@ export function ActivityRowCard({
                 {context.label}
               </ThemedText>
               {timeLabel ? (
-                <ThemedText numberOfLines={1} style={[styles.time, { color: palette.secondary }]}>{`· ${timeLabel}`}</ThemedText>
+                <ThemedText numberOfLines={1} style={[styles.time, { color: palette.secondary }]}>{` · ${timeLabel}`}</ThemedText>
               ) : null}
             </View>
           ) : timeLabel ? (
@@ -424,7 +415,6 @@ const styles = StyleSheet.create({
   contextWithTime: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
     flexShrink: 1,
   },
   headline: {
