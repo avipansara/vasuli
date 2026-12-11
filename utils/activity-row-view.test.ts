@@ -245,6 +245,10 @@ describe('buildFriendSettlementActivityView', () => {
       accessibilityLabel: 'Balances cleared with Avee, No payment was made, Aug 20',
     });
   });
+  it('says a deleted clearing was removed, since the card has no Deleted tag', () => {
+    expect(buildFriendSettlementActivityView({ ...payment, isPayment: false, cash: 0, isDeleted: true }).meta)
+      .toBe('Clearing removed');
+  });
 });
 
 describe('buildExpenseEventActivityView', () => {
@@ -259,21 +263,36 @@ describe('buildExpenseEventActivityView', () => {
     formatCurrency,
   };
 
-  it('strips the stored prefix and names who changed it', () => {
-    expect(buildExpenseEventActivityView(event)).toMatchObject({
+  it('strips the stored prefix and tells who edited it', () => {
+    const view = buildExpenseEventActivityView(event);
+    expect(view).toMatchObject({
       title: 'Dinner',
-      meta: 'Updated by Priya',
+      headline: { actor: 'Priya', verb: 'edited', subject: 'Dinner' },
       money: { amount: '$48.00', tone: 'neutral', strikethrough: false },
     });
+    expect(view.meta).toBeUndefined();
+  });
+
+  it('shows what an edit changed when it was recorded', () => {
+    expect(buildExpenseEventActivityView({ ...event, changes: [{ field: 'amount', from: 40, to: 48 }] })).toMatchObject({
+      headline: { actor: 'Priya', verb: 'edited', subject: 'Dinner' },
+      meta: { kind: 'change', label: 'Amount', from: '$40.00', to: '$48.00' },
+      accessibilityLabel: 'Priya edited Dinner, Amount changed from $40.00 to $48.00, Dec 2, $48.00',
+    });
+    expect(buildExpenseEventActivityView({ ...event, changes: [{ field: 'description', from: 'Lunch', to: 'Dinner' }] }))
+      .toMatchObject({ headline: { verb: 'renamed' }, meta: { kind: 'change', label: 'Was', from: 'Lunch' } });
+    expect(buildExpenseEventActivityView({ ...event, changes: [{ field: 'payer' }] }).meta)
+      .toEqual({ kind: 'text', text: 'Changed who paid' });
   });
 
   it('strikes the amount of a deleted expense and says it was you', () => {
     expect(buildExpenseEventActivityView({ ...event, description: 'Deleted: Dinner', isDeleted: true, actorIsYou: true, groupId: 'g', groupName: 'Trip' }))
       .toMatchObject({
-        meta: 'Deleted by you',
+        headline: { actor: 'You', verb: 'deleted', subject: 'Dinner' },
+        meta: { kind: 'text', text: 'Removed from balances' },
         money: { strikethrough: true, tone: 'muted' },
         context: { label: 'Trip', isGroup: true },
-        accessibilityLabel: 'Deleted Dinner, in Trip, Dec 2, by you, $48.00',
+        accessibilityLabel: 'You deleted Dinner, Removed from balances, in Trip, Dec 2, $48.00',
       });
   });
 });

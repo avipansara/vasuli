@@ -54,6 +54,7 @@ const detailsRow = {
   has_notes: false,
   split_count: 2,
   other_participant_names: ['Priya'],
+  other_participant_ids: ['priya'],
   other_participant_count: 1,
   viewer_net: '10.00',
   viewer_involved: true,
@@ -91,6 +92,7 @@ describe('activityService.getUserActivities expense details', () => {
       hasNotes: false,
       splitCount: 2,
       otherParticipantNames: ['Priya'],
+      otherParticipantIds: ['priya'],
       otherParticipantCount: 1,
       viewerNet: 10,
       viewerInvolved: true,
@@ -98,6 +100,17 @@ describe('activityService.getUserActivities expense details', () => {
     });
     expect(activities[1].expenseDetails).toBe(activities[0].expenseDetails);
     expect(activities[2].expenseDetails).toBeUndefined();
+  });
+
+  it('reads participant ids as empty from a server without the column', async () => {
+    const { other_participant_ids: _omitted, ...olderRow } = detailsRow;
+    mocks.rpc
+      .mockResolvedValueOnce({ data: [feedRow({})], error: null })
+      .mockResolvedValueOnce({ data: [olderRow], error: null });
+
+    const activities = await activityService.getUserActivities(20, 0, '');
+
+    expect(activities[0].expenseDetails?.otherParticipantIds).toEqual([]);
   });
 
   it('keeps the feed when the details lookup fails', async () => {

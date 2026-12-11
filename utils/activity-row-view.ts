@@ -1,5 +1,10 @@
+import type { ExpenseActivityChange } from '@/types/database';
 import {
   CENT,
+  describeChanges,
+  describeMeta,
+  type ActivityCardHeadline,
+  type ActivityCardMeta,
   netExpenseMoney,
   settlementCashMoney,
   stripActivityPrefix,
@@ -259,7 +264,7 @@ export function buildFriendSettlementActivityView(input: {
 
   if (!input.isPayment) {
     const title = `Balances cleared with ${friend}`;
-    const meta = 'No payment was made';
+    const meta = input.isDeleted ? 'Clearing removed' : 'No payment was made';
     return {
       title,
       meta,
@@ -298,7 +303,7 @@ export function buildFriendSettlementActivityView(input: {
   };
 }
 
-/** "Updated by Priya" / "Deleted by you" events about an expense. */
+/** "Priya edited Dinner" / "You deleted Dinner" events about an expense. */
 export function buildExpenseEventActivityView(input: {
   description: string;
   isDeleted: boolean;
@@ -307,12 +312,30 @@ export function buildExpenseEventActivityView(input: {
   amount?: number;
   groupId?: string;
   groupName?: string;
+  /** What an edit changed, when it was recorded. */
+  changes?: ExpenseActivityChange[];
   dateLabel: string;
   formatCurrency: FormatCurrency;
-}): { title: string; meta: string; money?: ActivityCardMoney; context?: { label: string; isGroup: boolean }; accessibilityLabel: string } {
+}): {
+  title: string;
+  headline: ActivityCardHeadline;
+  meta?: ActivityCardMeta;
+  money?: ActivityCardMoney;
+  context?: { label: string; isGroup: boolean };
+  accessibilityLabel: string;
+} {
   const title = stripActivityPrefix(input.description);
-  const actor = input.actorIsYou ? 'you' : getFirstName(input.actorName);
-  const meta = `${input.isDeleted ? 'Deleted' : 'Updated'} by ${actor}`;
+  const changes = input.changes ?? [];
+  const renamedOnly = changes.length === 1 && changes[0].field === 'description';
+  const headline = {
+    actor: input.actorIsYou ? 'You' : getFirstName(input.actorName),
+    verb: input.isDeleted ? 'deleted' : renamedOnly ? 'renamed' : 'edited',
+    subject: title,
+  };
+  // This feed has no payer for the expense, so a payer change reads "Changed who paid".
+  const meta: ActivityCardMeta | undefined = input.isDeleted
+    ? { kind: 'text', text: 'Removed from balances' }
+    : describeChanges(changes, amount => input.formatCurrency(amount), undefined);
   const money: ActivityCardMoney | undefined = input.amount === undefined
     ? undefined
     : {
@@ -323,14 +346,15 @@ export function buildExpenseEventActivityView(input: {
   const context = input.groupId ? { label: input.groupName || 'Group', isGroup: true } : undefined;
   return {
     title,
+    headline,
     meta,
     money,
     context,
     accessibilityLabel: [
-      `${input.isDeleted ? 'Deleted' : 'Updated'} ${title}`,
+      `${headline.actor} ${headline.verb} ${title}`,
+      describeMeta(meta),
       context ? `in ${context.label}` : null,
       input.dateLabel,
-      `by ${actor}`,
       money ? money.amount : null,
     ].filter(Boolean).join(', '),
   };

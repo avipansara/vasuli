@@ -113,7 +113,7 @@ export function SettlementActivityCard({
         testID={testID}
         icon={{ kind: isDeleted ? 'deleted' : 'settlement' }}
         title={title}
-        badges={isDeleted ? ['deleted'] : isDeleting ? ['deleting'] : []}
+        badges={isDeleting ? ['deleting'] : []}
         meta={{ kind: 'text', text: meta }}
         timeLabel={dateLabel}
         money={money}

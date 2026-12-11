@@ -1,7 +1,7 @@
 import { ActivityType, type Activity, type ExpenseActivityChange } from '@/types/database';
 import { parseActivityMetadata } from '@/utils/activity-metadata';
 import { formatDate } from '@/utils/date';
-import { getFirstName } from '@/utils/validation';
+import { labelForPerson, type KnownPerson, type PersonLabels } from '@/utils/person-labels';
 
 export type ActivityCardKind = 'expense' | 'settlement' | 'group';
 export type ActivityCardStatus = 'deleted' | 'updated' | null;
@@ -9,8 +9,24 @@ export type ActivityMoneyTone = 'positive' | 'negative' | 'neutral' | 'muted';
 
 export type ActivityCardMeta =
   | { kind: 'text'; text: string }
-  /** "Priya · $42.00 → $48.00", with the old amount struck through. */
-  | { kind: 'amountChange'; actor: string; from: string; to: string };
+  /** "Amount ~~$42.00~~ → $48.00" or "Was ~~Dinner~~": the old value struck through. */
+  | { kind: 'change'; label: string; from: string; to?: string };
+
+/** An edit or deletion told as a sentence: "You edited Luigi's dinner". */
+export type ActivityCardHeadline = { actor: string; verb: string; subject: string };
+
+/** Who an item is with, drawn as a small badge on the card's icon. */
+export type ActivityContextBadge =
+  | { kind: 'person'; initial: string; colorIndex: number }
+  /** Several other people: the badge shows "+N". */
+  | { kind: 'count'; count: number };
+
+export type ActivityCardContext = {
+  label: string;
+  isGroup: boolean;
+  /** Only for people; a group always shows the group badge. */
+  badge?: ActivityContextBadge;
+};
 
 export type ActivityCardMoney = {
   label?: string;
@@ -24,11 +40,13 @@ export type ActivityCardMoney = {
 export type ActivityCardView = {
   kind: ActivityCardKind;
   title: string;
+  /** Replaces the title for edits and deletions. */
+  headline?: ActivityCardHeadline;
   status: ActivityCardStatus;
   isAutomatic: boolean;
   category?: string;
-  meta: ActivityCardMeta;
-  context?: { label: string; isGroup: boolean };
+  meta?: ActivityCardMeta;
+  context?: ActivityCardContext;
   timeLabel: string;
   hasReceipt: boolean;
   hasNotes: boolean;
@@ -40,7 +58,24 @@ type BuildOptions = {
   currentUserId?: string;
   formatCurrency: (amount: number, currencyCode?: string) => string;
   now?: number;
+  /** Names that tell people with the same first name apart. */
+  people?: PersonLabels;
 };
+
+/** Everyone named on these activities, for `resolvePersonLabels`. */
+export function activityPeople(activities: readonly Activity[]): KnownPerson[] {
+  const people: KnownPerson[] = [];
+  for (const activity of activities) {
+    if (activity.userId) people.push({ id: activity.userId, name: activity.userName });
+    const details = activity.expenseDetails;
+    if (!details) continue;
+    people.push({ id: details.paidBy, name: details.payerName });
+    details.otherParticipantIds.forEach((id, index) => {
+      people.push({ id, name: details.otherParticipantNames[index] });
+    });
+  }
+  return people;
+}
 
 /** Amounts below half a cent count as zero. */
 export const CENT = 0.005;
@@ -107,15 +142,49 @@ export function formatActivityTime(timestamp: number, now: number = Date.now()):
   return formatDate(timestamp, date.getFullYear() === current.getFullYear() ? 'monthDay' : 'short');
 }
 
-function describeEdit(changes: ExpenseActivityChange[]): string {
-  const fields = changes.filter((change) => change.field !== 'amount').map((change) => change.field);
-  if (fields.length !== 1) return 'edited the details';
-  switch (fields[0]) {
-    case 'description': return 'renamed it';
-    case 'payer': return 'changed who paid';
-    case 'date': return 'changed the date';
-    default: return 'changed the split';
+const CHANGE_NAMES: Record<ExpenseActivityChange['field'], string> = {
+  amount: 'amount',
+  description: 'name',
+  payer: 'payer',
+  date: 'date',
+  split: 'split',
+};
+
+/** "amount, date and split" */
+function listChanges(changes: ExpenseActivityChange[]): string {
+  const names = [...new Set(changes.map((change) => CHANGE_NAMES[change.field]))];
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '';
+}
+
+/**
+ * What an edit changed, as concretely as the stored change allows: the old
+ * and new amount, the old name, the current payer, or the fields that changed.
+ */
+export function describeChanges(
+  changes: ExpenseActivityChange[],
+  formatAmount: (amount: number) => string,
+  currentPayer: string | undefined,
+): ActivityCardMeta | undefined {
+  if (changes.length === 0) return undefined;
+  const only = changes.length === 1 ? changes[0] : undefined;
+  if (!only) {
+    const list = listChanges(changes);
+    return { kind: 'text', text: `${list.charAt(0).toUpperCase()}${list.slice(1)} changed` };
   }
+  switch (only.field) {
+    case 'amount': return { kind: 'change', label: 'Amount', from: formatAmount(only.from), to: formatAmount(only.to) };
+    case 'description': return { kind: 'change', label: 'Was', from: only.from };
+    case 'payer': return { kind: 'text', text: currentPayer ? `Now paid by ${currentPayer}` : 'Changed who paid' };
+    case 'date': return { kind: 'text', text: 'Date changed' };
+    case 'split': return { kind: 'text', text: 'Split changed' };
+  }
+}
+
+/** The meta line as one sentence, for screen readers. */
+export function describeMeta(meta: ActivityCardMeta | undefined): string | null {
+  if (!meta) return null;
+  if (meta.kind === 'text') return meta.text;
+  return meta.to ? `${meta.label} changed from ${meta.from} to ${meta.to}` : `Previously ${meta.from}`;
 }
 
 /**
@@ -123,7 +192,7 @@ function describeEdit(changes: ExpenseActivityChange[]): string {
  * activity and, for expenses, the current expense details for the viewer.
  */
 export function buildActivityCardView(activity: Activity, options: BuildOptions): ActivityCardView {
-  const { currentUserId, formatCurrency } = options;
+  const { currentUserId, formatCurrency, people } = options;
   const now = options.now ?? Date.now();
   const kind = getKind(activity.type);
   const typeName = String(activity.type);
@@ -138,39 +207,34 @@ export function buildActivityCardView(activity: Activity, options: BuildOptions)
   const isAutomatic = Boolean(metadata.recurring);
   const title = stripActivityPrefix(activity.description);
   const isMe = (userId: string | undefined) => Boolean(currentUserId && userId === currentUserId);
-  const actor = isMe(activity.userId) ? 'You' : getFirstName(activity.userName?.trim() || undefined);
+  const actor = isMe(activity.userId) ? 'You' : labelForPerson(people, activity.userId, activity.userName).short;
 
-  let meta: ActivityCardMeta;
+  const payerLabel = (capitalized: boolean) => details && (isMe(details.paidBy)
+    ? (capitalized ? 'You' : 'you')
+    : labelForPerson(people, details.paidBy, details.payerName).short);
+  const paidSummary = (): ActivityCardMeta | undefined => details
+    ? { kind: 'text', text: details.splitCount >= 3 ? `${payerLabel(true)} paid · split ${details.splitCount} ways` : `${payerLabel(true)} paid` }
+    : undefined;
+
+  // Edits and deletions read as a sentence ("You edited Dinner") with the change underneath.
+  let headline: ActivityCardHeadline | undefined;
+  let meta: ActivityCardMeta | undefined;
   if (status === 'deleted' && kind === 'settlement') {
     // Synthesised from the reversal, whose actor is the original payer, not who removed it.
     meta = { kind: 'text', text: 'Payment removed' };
   } else if (status === 'deleted') {
-    meta = { kind: 'text', text: `Deleted by ${actor}` };
-  } else if (kind === 'expense' && status === 'updated') {
+    headline = { actor, verb: 'deleted', subject: title };
+    if (kind === 'expense') meta = { kind: 'text', text: 'Removed from balances' };
+  } else if (status === 'updated' && kind === 'expense') {
     const changes = metadata.changes ?? [];
-    const amountChange = changes.find((change) => change.field === 'amount');
-    if (amountChange && amountChange.field === 'amount') {
-      meta = {
-        kind: 'amountChange',
-        actor,
-        from: formatCurrency(amountChange.from, details?.currency),
-        to: formatCurrency(amountChange.to, details?.currency),
-      };
-    } else if (changes.length > 0) {
-      meta = { kind: 'text', text: `${actor} ${describeEdit(changes)}` };
-    } else {
-      meta = { kind: 'text', text: `Updated by ${actor}` };
-    }
+    const renamedOnly = changes.length === 1 && changes[0].field === 'description';
+    headline = { actor, verb: renamedOnly ? 'renamed' : 'edited', subject: title };
+    meta = describeChanges(changes, amount => formatCurrency(amount, details?.currency), payerLabel(false) || undefined)
+      ?? paidSummary();
+  } else if (status === 'updated') {
+    headline = { actor, verb: 'updated', subject: title };
   } else if (kind === 'expense') {
-    if (details) {
-      const payer = isMe(details.paidBy) ? 'You' : getFirstName(details.payerName);
-      meta = {
-        kind: 'text',
-        text: details.splitCount >= 3 ? `${payer} paid · split ${details.splitCount} ways` : `${payer} paid`,
-      };
-    } else {
-      meta = { kind: 'text', text: `Added by ${actor}` };
-    }
+    meta = paidSummary() ?? { kind: 'text', text: `Added by ${actor}` };
   } else if (kind === 'settlement') {
     meta = { kind: 'text', text: 'Settled up' };
   } else {
@@ -181,9 +245,15 @@ export function buildActivityCardView(activity: Activity, options: BuildOptions)
   if (activity.groupName) {
     context = { label: activity.groupName, isGroup: true };
   } else if (details && details.otherParticipantNames.length > 0) {
-    const first = getFirstName(details.otherParticipantNames[0]);
+    const first = labelForPerson(people, details.otherParticipantIds[0], details.otherParticipantNames[0]);
     const more = details.otherParticipantCount - 1;
-    context = { label: more > 0 ? `with ${first} +${more}` : `with ${first}`, isGroup: false };
+    context = {
+      label: more > 0 ? `with ${first.short} +${more}` : `with ${first.short}`,
+      isGroup: false,
+      badge: more > 0
+        ? { kind: 'count', count: details.otherParticipantCount }
+        : { kind: 'person', initial: first.initial, colorIndex: first.colorIndex },
+    };
   }
 
   let money: ActivityCardMoney | undefined;
@@ -212,12 +282,11 @@ export function buildActivityCardView(activity: Activity, options: BuildOptions)
   const timeLabel = formatActivityTime(activity.createdAt, now);
   const hasReceipt = Boolean(details?.hasReceipt);
   const hasNotes = Boolean(details?.hasNotes);
-  const metaText = meta.kind === 'text' ? meta.text : `${meta.actor} changed the amount from ${meta.from} to ${meta.to}`;
   const accessibilityLabel = [
-    status === 'deleted' ? 'Deleted' : status === 'updated' ? 'Updated' : null,
+    status === 'deleted' && !headline ? 'Deleted' : null,
     isAutomatic ? 'Created automatically' : null,
-    title,
-    metaText,
+    headline ? `${headline.actor} ${headline.verb} ${headline.subject}` : title,
+    describeMeta(meta),
     context ? (context.isGroup ? `in ${context.label}` : context.label) : null,
     timeLabel,
     hasReceipt ? 'has receipt' : null,
@@ -228,6 +297,7 @@ export function buildActivityCardView(activity: Activity, options: BuildOptions)
   return {
     kind,
     title,
+    headline,
     status,
     isAutomatic,
     category: details?.category,

@@ -27,8 +27,13 @@ export function parseActivityMetadata(raw: unknown): ActivityMetadata {
       ? record.participantIds.filter((id): id is string => typeof id === 'string')
       : undefined,
     recurring: record.recurring,
-    changes: Array.isArray(record.changes) ? record.changes.filter(isExpenseActivityChange) : undefined,
+    changes: parseActivityChanges(record.changes),
   };
+}
+
+/** The valid entries of a stored change list, or undefined when there is no list. */
+export function parseActivityChanges(value: unknown): ExpenseActivityChange[] | undefined {
+  return Array.isArray(value) ? value.filter(isExpenseActivityChange) : undefined;
 }
 
 function isExpenseActivityChange(value: unknown): value is ExpenseActivityChange {

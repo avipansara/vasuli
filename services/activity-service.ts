@@ -25,6 +25,8 @@ type ExpenseDetailsRow = {
   has_notes: boolean;
   split_count: number;
   other_participant_names: string[] | null;
+  /** Missing from servers that predate the column. */
+  other_participant_ids?: string[] | null;
   other_participant_count: number;
   viewer_net: number | string;
   viewer_involved: boolean;
@@ -42,6 +44,7 @@ function mapActivityExpenseDetailsRow(row: ExpenseDetailsRow): ActivityExpenseDe
     hasNotes: row.has_notes,
     splitCount: row.split_count,
     otherParticipantNames: row.other_participant_names ?? [],
+    otherParticipantIds: row.other_participant_ids ?? [],
     otherParticipantCount: row.other_participant_count,
     viewerNet: Number(row.viewer_net),
     viewerInvolved: row.viewer_involved,

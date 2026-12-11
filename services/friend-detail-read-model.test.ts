@@ -51,6 +51,7 @@ describe('friend detail read model', () => {
             date: '2026-08-16T11:00:00.000Z',
             isDeleted: false,
             isUpdated: true,
+            changes: [{ field: 'amount', from: 70, to: 80 }, { field: 'unknown' }],
           }],
         },
         error: null,
@@ -62,7 +63,12 @@ describe('friend detail read model', () => {
       friend: { id: 'friend-a', name: 'Asha', balance: 25 },
       expenses: [{ id: 'expense-1', paidBy: 'isha-user', paidByName: 'Isha', yourShare: 40, friendShare: 40, groupName: 'Alaska Trip' }],
       activity: [
-        { id: 'activity:activity-1', type: 'expense_activity', targetId: 'expense-1' },
+        {
+          id: 'activity:activity-1',
+          type: 'expense_activity',
+          targetId: 'expense-1',
+          changes: [{ field: 'amount', from: 70, to: 80 }],
+        },
         { id: 'expense:expense-1', type: 'expense' },
         { id: 'settlement:settlement-1', type: 'settlement', direction: 'friend_paid_you' },
       ],

@@ -4,6 +4,7 @@ import type { FriendActivityItem, FriendDetailData } from './friend-detail-servi
 import type { FriendDetailReadResult } from './friend-detail-module';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { devLog } from '@/lib/dev-log';
+import { parseActivityChanges } from '@/utils/activity-metadata';
 
 type FriendDetailRpcClient = {
   rpc: (functionName: string, args: Record<string, string>) => Promise<{
@@ -83,6 +84,8 @@ type FriendDetailReadModelRow = {
     date: string | number;
     isDeleted: boolean;
     isUpdated: boolean;
+    /** What an edit changed. Missing for deletions, older edits, and older read RPCs. */
+    changes?: unknown;
   }[];
   // Older read RPCs omit this; the view falls back to reversal links.
   settlementOperations?: {
@@ -218,6 +221,7 @@ function buildActivity(
       groupName: activity.groupName,
       isDeleted: activity.isDeleted,
       isUpdated: activity.isUpdated,
+      changes: parseActivityChanges(activity.changes),
     })),
   ].sort((a, b) => b.date - a.date);
 }

@@ -270,8 +270,8 @@ describe('FriendSettlementOperationActivity', () => {
     );
 
     expect(screen.getByText('Balances cleared with Avee')).toBeTruthy();
-    expect(screen.getByText(/No payment was made/)).toBeTruthy();
-    expect(screen.getByText('Deleted')).toBeTruthy();
+    expect(screen.getByText('Clearing removed')).toBeTruthy();
+    expect(screen.queryByText('Deleted')).toBeNull();
     expect(screen.queryByTestId('delete-settlement-operation-op-zero-gone')).toBeNull();
     fireEvent.click(screen.getByTestId('friend-balance-details-toggle-op-zero-gone'));
     expect(screen.getByText(/Deleted on/)).toBeTruthy();

@@ -10,14 +10,17 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getDeletedExpenseTargetIds } from '@/lib/activity-link';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { activityService } from '@/services/activity-service';
+import { friendSummaryService } from '@/services/friend-summary-service';
 import { queryKeys } from '@/services/query-keys';
 import type { Activity } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Keyboard, Platform, RefreshControl, SectionList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import { getTimePeriod } from '@/utils/date';
+import { activityPeople } from '@/utils/activity-card-view';
+import { resolvePersonLabels } from '@/utils/person-labels';
 
 export default function ActivityScreen() {
   const { colors, friendDetail: friendDetailTheme, isDark, recurring } = useThemeColors();
@@ -68,6 +71,19 @@ export default function ActivityScreen() {
   });
   const activities = useMemo(() => data?.pages.flat() ?? [], [data]);
   const deletedExpenseTargetIds = useMemo(() => getDeletedExpenseTargetIds(activities), [activities]);
+  // Shares the Friends tab's cached list; their emails and phones tell same-name friends apart.
+  const { data: friends } = useQuery({
+    queryKey: queryKeys.friends.home(currentUserId),
+    enabled: !!currentUserId,
+    queryFn: () => friendSummaryService.getHomeSummaries(),
+  });
+  const people = useMemo(
+    () => resolvePersonLabels([
+      ...(friends ?? []).map(friend => ({ id: friend.id, name: friend.name, email: friend.email, phone: friend.phone })),
+      ...activityPeople(activities),
+    ]),
+    [activities, friends],
+  );
   const loading = isLoading && activities.length === 0;
   const loadError = isError ? getFetchErrorMessage(error) : null;
   const hasSearch = activitySearch.length > 0;
@@ -117,9 +133,10 @@ export default function ActivityScreen() {
         activity={item}
         currentUserId={currentUserId}
         deletedExpenseTargetIds={deletedExpenseTargetIds}
+        people={people}
       />
     ),
-    [currentUserId, deletedExpenseTargetIds]
+    [currentUserId, deletedExpenseTargetIds, people]
   );
 
   const renderFooter = () => {

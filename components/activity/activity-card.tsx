@@ -3,6 +3,7 @@ import { useCurrency } from '@/contexts/currency-context';
 import { getActivityHref } from '@/lib/activity-link';
 import type { Activity as DbActivity } from '@/types/database';
 import { buildActivityCardView, type ActivityCardView } from '@/utils/activity-card-view';
+import type { PersonLabels } from '@/utils/person-labels';
 import { router } from 'expo-router';
 import { memo, useMemo } from 'react';
 
@@ -10,6 +11,8 @@ interface ActivityCardProps {
   activity: DbActivity;
   currentUserId?: string;
   deletedExpenseTargetIds?: ReadonlySet<string>;
+  /** Names that tell people with the same first name apart. */
+  people?: PersonLabels;
 }
 
 function areActivityCardPropsEqual(prev: ActivityCardProps, next: ActivityCardProps): boolean {
@@ -27,7 +30,8 @@ function areActivityCardPropsEqual(prev: ActivityCardProps, next: ActivityCardPr
     a.metadata === b.metadata &&
     a.expenseDetails === b.expenseDetails &&
     prev.currentUserId === next.currentUserId &&
-    prev.deletedExpenseTargetIds === next.deletedExpenseTargetIds
+    prev.deletedExpenseTargetIds === next.deletedExpenseTargetIds &&
+    prev.people === next.people
   );
 }
 
@@ -39,18 +43,15 @@ function getIcon(view: ActivityCardView): ActivityRowIcon {
 }
 
 function getBadges(view: ActivityCardView): ActivityRowBadge[] {
-  const badges: ActivityRowBadge[] = [];
-  if (view.status === 'updated') badges.push('updated');
-  if (view.status === 'deleted') badges.push('deleted');
-  if (view.isAutomatic) badges.push('auto');
-  return badges;
+  // "Updated by…" and "Deleted by…" are already the meta line, so only "Auto" needs a tag.
+  return view.isAutomatic ? ['auto'] : [];
 }
 
-function ActivityCardInner({ activity, currentUserId, deletedExpenseTargetIds }: ActivityCardProps) {
+function ActivityCardInner({ activity, currentUserId, deletedExpenseTargetIds, people }: ActivityCardProps) {
   const { formatCurrency } = useCurrency();
   const view = useMemo(
-    () => buildActivityCardView(activity, { currentUserId, formatCurrency }),
-    [activity, currentUserId, formatCurrency],
+    () => buildActivityCardView(activity, { currentUserId, formatCurrency, people }),
+    [activity, currentUserId, formatCurrency, people],
   );
   const href = getActivityHref(activity, currentUserId, deletedExpenseTargetIds);
 
@@ -58,6 +59,7 @@ function ActivityCardInner({ activity, currentUserId, deletedExpenseTargetIds }:
     <ActivityRowCard
       icon={getIcon(view)}
       title={view.title}
+      headline={view.headline}
       badges={getBadges(view)}
       meta={view.meta}
       context={view.context}

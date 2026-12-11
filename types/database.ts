@@ -232,6 +232,8 @@ export interface ActivityExpenseDetails {
   splitCount: number;
   /** Up to three names of the other people on the expense (splits and payer). */
   otherParticipantNames: string[];
+  /** User ids of `otherParticipantNames`, in the same order. Empty when the server predates the column. */
+  otherParticipantIds: string[];
   otherParticipantCount: number;
   /** Positive when the viewer lent money, negative when the viewer owes. */
   viewerNet: number;

@@ -256,7 +256,8 @@ describe('GroupSettlementOperationActivity', () => {
       { canDelete: false },
     );
 
-    expect(screen.getByText('Deleted')).toBeTruthy();
+    expect(screen.getByText('Payment removed')).toBeTruthy();
+    expect(screen.queryByText('Deleted')).toBeNull();
     expect(screen.queryByTestId('delete-group-settlement-operation-op-gone-plain')).toBeNull();
   });
 });

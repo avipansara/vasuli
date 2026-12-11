@@ -73,6 +73,7 @@ BEGIN
   SELECT * INTO STRICT r FROM public.get_activity_expense_details(ARRAY[f.group_expense]);
   IF r.viewer_net IS DISTINCT FROM 20::numeric OR NOT r.viewer_involved OR r.split_count <> 2
      OR r.other_participant_names IS DISTINCT FROM ARRAY['Priya'] OR r.other_participant_count <> 1
+     OR r.other_participant_ids IS DISTINCT FROM ARRAY[f.friend]
      OR r.payer_name IS DISTINCT FROM 'Avi' OR r.category IS DISTINCT FROM 'Food'
      OR r.total_amount IS DISTINCT FROM 30::numeric OR r.has_receipt OR r.has_notes OR r.is_deleted THEN
     RAISE EXCEPTION 'payer: group expense details wrong: %', row_to_json(r);
@@ -86,7 +87,8 @@ BEGIN
 
   SELECT * INTO STRICT r FROM public.get_activity_expense_details(ARRAY[f.deleted_expense]);
   IF NOT r.is_deleted OR r.viewer_involved OR r.viewer_net IS DISTINCT FROM 0::numeric
-     OR r.other_participant_names IS DISTINCT FROM ARRAY['Priya', 'Rahul'] OR r.other_participant_count <> 2 THEN
+     OR r.other_participant_names IS DISTINCT FROM ARRAY['Priya', 'Rahul'] OR r.other_participant_count <> 2
+     OR r.other_participant_ids IS DISTINCT FROM ARRAY[f.friend, f.member] THEN
     RAISE EXCEPTION 'payer: deleted group expense details wrong: %', row_to_json(r);
   END IF;
 END $$;
@@ -99,7 +101,8 @@ BEGIN
   SELECT * INTO f FROM _aed_ids;
   SELECT * INTO STRICT r FROM public.get_activity_expense_details(ARRAY[f.group_expense]);
   IF r.viewer_involved OR r.viewer_net IS DISTINCT FROM 0::numeric
-     OR r.other_participant_names IS DISTINCT FROM ARRAY['Avi', 'Priya'] THEN
+     OR r.other_participant_names IS DISTINCT FROM ARRAY['Avi', 'Priya']
+     OR r.other_participant_ids IS DISTINCT FROM ARRAY[f.payer, f.friend] THEN
     RAISE EXCEPTION 'member: group expense details wrong: %', row_to_json(r);
   END IF;
   IF EXISTS (SELECT 1 FROM public.get_activity_expense_details(ARRAY[f.direct_expense])) THEN

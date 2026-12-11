@@ -1718,6 +1718,7 @@ export type Database = {
           has_receipt: boolean
           is_deleted: boolean
           other_participant_count: number
+          other_participant_ids: string[]
           other_participant_names: string[]
           paid_by: string
           payer_name: string

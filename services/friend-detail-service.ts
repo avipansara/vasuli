@@ -1,4 +1,4 @@
-import { ActivityType, type Expense, type SettlementCancellation, type User } from '@/types/database';
+import { ActivityType, type Expense, type ExpenseActivityChange, type SettlementCancellation, type User } from '@/types/database';
 import type {
   SettlementOperationProjection,
   SettlementOperationStatusRecord,
@@ -68,6 +68,8 @@ export type FriendActivityItem =
     groupName?: string;
     isDeleted: boolean;
     isUpdated: boolean;
+    /** What an edit changed, when it was recorded. */
+    changes?: ExpenseActivityChange[];
   }
   | {
     id: string;

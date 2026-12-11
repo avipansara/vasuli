@@ -14,7 +14,7 @@ type FriendExpenseActivityEventProps = {
   onOpenExpense: (expenseId: string) => void;
 };
 
-/** "Dinner · Updated by Priya": an edit or deletion of an expense with this friend. */
+/** "Priya edited Dinner": an edit or deletion of an expense with this friend. */
 export function FriendExpenseActivityEvent({
   item,
   currentUserId,
@@ -32,6 +32,7 @@ export function FriendExpenseActivityEvent({
     amount: item.amount,
     groupId: item.groupId,
     groupName: item.groupName,
+    changes: item.changes,
     dateLabel,
     formatCurrency,
   });
@@ -40,8 +41,8 @@ export function FriendExpenseActivityEvent({
     <ActivityRowCard
       icon={item.isDeleted ? { kind: 'deleted' } : { kind: 'category' }}
       title={view.title}
-      badges={[item.isDeleted ? 'deleted' : 'updated']}
-      meta={{ kind: 'text', text: view.meta }}
+      headline={view.headline}
+      meta={view.meta}
       context={view.context}
       timeLabel={dateLabel}
       money={view.money}
