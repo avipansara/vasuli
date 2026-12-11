@@ -1,14 +1,5 @@
 ## [Unreleased]
 
-- 2026-12-11 · On Android, the Profile tab's "Account" heading no longer sits under the status bar clock.
-- 2026-12-11 · On Android, switching bottom tabs no longer flashes a dark gray pill behind the icon; the selected tab now shows a soft green pill in light and dark mode.
-- 2026-12-10 · On Activity, group, and friend page cards, the group or friend name moves down to the date line ("Weekend trip · Dec 10"), so the line above shows only who paid or what changed.
-- 2026-12-10 · Add Expense opens straight to the amount, already set to the group or friends you last added an expense with. Switch in one tap from the Recent chips, or tap "Splitting with" to search all your groups and friends in one list.
-- 2026-12-10 · Choose the currency of a new expense (USD, GBP, or INR) from the pill under the amount, instead of always using your default currency.
-- 2026-12-10 · On Android, the close (X) button in full-screen sheets such as Customize split sits below the status bar again, so it can be tapped.
-- 2026-12-10 · In Add Expense, the Repeat label under More options has space above it instead of touching the More options row.
-- 2026-12-10 · On Android, the cursor in an empty Amount field sits before the 0.00 placeholder instead of in the middle of it.
-
 ## [1.0.32] - 2026-12-10
 
 ### Highlights
@@ -17,6 +8,7 @@
 - Balances, Settle Up, and group stats keep each currency separate, and deleting an expense or payment updates every screen right away.
 - Profile is reorganized, and Appearance (System, Light, or Dark) is remembered across launches.
 - Activity, group, and friend pages share one card that shows what each expense means for you: you lent, you owe, or no balance, with the total, who paid, and the split.
+- Add Expense opens straight to the amount, already set to the people you last split with, and lets you pick the expense's currency.
 - Built on Expo SDK 58, React Native 0.88, and React 19.3.
 
 ### Upgrade notes
@@ -26,9 +18,18 @@
 - `feedback` and `feedback-worker` are deployed to production for the first time, and the feedback retry job is scheduled.
 - Second 1.0.32 build: applies the activity expense details migration (new `get_activity_expense_details` read function) to production. Edits saved before it show "Updated by <name>" without the old amount.
 - Third 1.0.32 build: applies the activity participant IDs migration (`get_activity_expense_details` also returns participant IDs) and the friend activity changes migration (`get_friend_detail_read_model` returns what an edit changed) to production.
+- Fourth 1.0.32 build: app changes only (amount-first Add Expense, currency picker, and Android layout fixes); no migrations.
 
 ### Changes
 
+- 2026-12-11 · On Android, the Profile tab's "Account" heading no longer sits under the status bar clock.
+- 2026-12-11 · On Android, switching bottom tabs no longer flashes a dark gray pill behind the icon; the selected tab now shows a soft green pill in light and dark mode.
+- 2026-12-10 · On Activity, group, and friend page cards, the group or friend name moves down to the date line ("Weekend trip · Dec 10"), so the line above shows only who paid or what changed.
+- 2026-12-10 · Add Expense opens straight to the amount, already set to the group or friends you last added an expense with. Switch in one tap from the Recent chips, or tap "Splitting with" to search all your groups and friends in one list.
+- 2026-12-10 · Choose the currency of a new expense (USD, GBP, or INR) from the pill under the amount, instead of always using your default currency.
+- 2026-12-10 · On Android, the close (X) button in full-screen sheets such as Customize split sits below the status bar again, so it can be tapped.
+- 2026-12-10 · In Add Expense, the Repeat label under More options has space above it instead of touching the More options row.
+- 2026-12-10 · On Android, the cursor in an empty Amount field sits before the 0.00 placeholder instead of in the middle of it.
 - 2026-12-10 · Activity cards show who an item is with as a small badge on the icon (a friend's initial in their own color, or the group mark) instead of a grey pill, with the group or friend's name in the matching color so it reads apart from the title, and friends who share a first name are told apart: "Jitendra S." and "Jitendra P.", or their email handle when that is not enough. Edits and deletions read as a sentence ("You edited Luigi's dinner", "Priya deleted Cab") with the change underneath: the old and new amount, the old name, who pays now, or "Removed from balances". Friend pages show the same detail for edits.
 - 2026-12-10 · Swiping an expense or member on a group page now gives VoiceOver and TalkBack a named Edit, Delete, or Remove button (for example "Delete Groceries"), matching the friend page. The group page and friend expense list share one swipe button component, and 23 unused group page styles were removed.
 - 2026-12-10 · Group and friend pages share one expense row, and group members use shared row and Balances card components, so the group screen file dropped from about 2,000 to 1,270 lines. The group page is then split further: its data and actions live in `useGroupDetailData` and `useGroupDetailActions`, its summary card, tabs, Members, Balances, and Activity header are separate components, and the action rules (who can remove a member, when a group can be deleted, counts and empty states) are tested in `utils/group-detail-view.ts`. The screen file is now about 240 lines and uses only theme colours. Expanded rows on the Balances tab now collapse when you switch tabs, the Clear search button has a larger touch area, and the Balances "All settled" badge reads as one item for VoiceOver and TalkBack. Visible differences: the friend page's "Paid by" and date text is 12pt instead of 11pt, and the group expense card and its swipe buttons now have the same 8pt gap. For VoiceOver and TalkBack, each member row reads out the name, Admin, and balance, "Add friend" is a labelled button (disabled once a request is pending), and a Balances card is a single button that reports whether it is expanded instead of containing a separate chevron button.
