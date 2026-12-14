@@ -1,3 +1,4 @@
+import { type OtherCurrencyBalance } from '@/utils/settlement-receipt-status';
 import { SettlementReceipt } from './settlement-receipt';
 import { ThemedText } from '@/components/themed-text';
 import { SharedModal } from '@/components/ui/shared-modal';
@@ -37,6 +38,7 @@ export function FriendSettlementConfirmation({
   currency,
   directBalance,
   groupBalances,
+  otherOutstanding,
   onCommit,
   onRefresh,
   onDone,
@@ -50,6 +52,8 @@ export function FriendSettlementConfirmation({
   currency: string;
   directBalance: number;
   groupBalances: FriendGroupBalanceSummary[];
+  /** Balances with this friend in other currencies, left untouched by this settlement. */
+  otherOutstanding?: OtherCurrencyBalance[];
   onCommit: (amount: number) => Promise<FriendSettlementConfirmationResult>;
   onRefresh: () => void;
   onDone: () => void;
@@ -337,6 +341,7 @@ export function FriendSettlementConfirmation({
                 amount={result.totalAmount}
                 currency={result.currency}
                 friendName={friendName}
+                otherOutstanding={otherOutstanding}
                 paidByYou={netAmount < 0}
                 remainingAmount={Math.max(0, maxAmount - result.totalAmount)}
                 reused={result.reused}

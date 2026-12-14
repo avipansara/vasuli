@@ -15,7 +15,7 @@ import { trackSettlementCancelled, trackSettlementCreated, trackSettlementCreati
 import type { FriendRelationshipProjection } from '@/services/friend-detail-service';
 import type { User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
-import { chooseSettlementCurrency, relationshipScopeForCurrency } from '@/utils/friend-currency-balances';
+import { chooseSettlementCurrency, outstandingCurrencyTotals, relationshipScopeForCurrency } from '@/utils/friend-currency-balances';
 import { getVisibleEmail } from '@/utils/validation';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -275,6 +275,9 @@ function FriendSettleContent({
             currency={settlementCurrency}
             directBalance={scope?.directBalance ?? 0}
             groupBalances={scope?.groupBalances ?? []}
+            otherOutstanding={relationship
+              ? outstandingCurrencyTotals(relationship).filter(total => total.currency !== settlementCurrency)
+              : []}
             onCommit={handleCommit}
             onRefresh={onRefresh}
             onDone={handleDone}
