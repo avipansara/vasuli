@@ -1,14 +1,30 @@
 ## [Unreleased]
 
+## [1.0.33] - 2026-12-14
+
+### Highlights
+
+- Settle balances in British pounds and Indian rupees, one currency at a time, with a Settle button for each currency on a friend's page.
+- Friends owed in more than one currency stay in your Friends list, and the total at the top keeps each currency separate.
+- Adding or editing an expense saves the expense and its split together, so a split can't be lost or half-saved.
+- Invite links and QR codes carry a private code, and profiles are visible only to people you share expenses with.
+
+### Upgrade notes
+
+- Applied to production by the release: identity and privilege hardening, GBP and INR settlement, per-currency friend totals, and atomic expense writes migrations.
+- Apps on 1.0.32 can't accept an invite link, QR code, or emailed invite once these migrations are applied (they wrote accepted friendships directly). Everything else keeps working. Raise the iOS minimum version to 1.0.33 once it is approved.
+- Deploy `send-invitation`, `send-push-notification`, `delete-account`, and `verify-test-otp` to production, and delete `send-otp`.
+- Run `supabase/fixtures/app-review-demo-friends.sql` on production so the App Review account has demo friends.
+
+### Changes
+
 - 2026-12-14 · A friend you owe, or who owes you, in more than one currency no longer drops into "Settled Up" on the Friends tab. The total at the top no longer adds pounds or rupees into dollars: it shows your main currency and lists the others beneath it. After settling one currency in full, the receipt says what's still open in the others instead of "You're all square".
-
 - 2026-12-14 · Adding or editing an expense now saves the expense and its split together, so a dropped connection can no longer leave an expense with a missing or half-saved split, and the server refuses a split that doesn't add up to the total. "Split evenly" on exact amounts now always adds up, even for tiny totals shared by many people, and save errors explain what went wrong. If you added an expense you aren't part of, you can still rename, re-date or delete it, but only the people in it can change the amount or who's in it.
-
 - 2026-12-14 · You can settle balances in British pounds and Indian rupees, not only US dollars. Each currency is settled separately: when you and a friend owe each other in more than one, their page lists each currency with its own Settle button. Friends list cards show each balance in its own currency, and non-group debts in two currencies no longer go missing from a friend's totals.
-
 - 2026-12-13 · Reminding a friend now tells you when they haven't turned on notifications, and edited or deleted expense notifications show the expense's currency instead of always using $. Sign-in emails a code to every address, including review and test accounts, and moves on to the code step if a code was requested moments ago.
-
 - 2026-12-13 · Your invite link and QR code now carry a private code: opening them connects right away, while an older link without the code sends you a friend request to accept instead. Profiles are visible only to your friends, groups, and the people you split expenses with. The group "Remind all" button is hidden until it can actually send reminders, and signing out clears everything the app cached for that account.
+
+[Full changelog](https://github.com/avipansara/vasuli/compare/v1.0.32...v1.0.33)
 
 ## [1.0.32] - 2026-12-10
 
