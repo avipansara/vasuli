@@ -1,6 +1,7 @@
 import type { QueryCacheAdapter, QueryCacheKey } from './query-cache-adapter';
 import type { Expense, ExpenseSplit } from '@/types/database';
-import { normalizeBalance } from '@/utils/currency';
+import { normalizeBalance, toCents } from '@/utils/currency';
+import { ExpenseWriteError } from './expense-write-error';
 
 export type EditableSplit = Pick<ExpenseSplit, 'userId' | 'amount' | 'splitType' | 'percentage'>;
 
@@ -23,7 +24,8 @@ export type UpdateExpenseInput = {
   activityKey: QueryCacheKey;
   /** Everything refreshed once the edit is saved (see `getExpenseImpactKeys`). */
   invalidationKeys: readonly QueryCacheKey[];
-  save(expenseId: string, updates: Partial<Expense>, splits?: EditableSplit[]): Promise<void>;
+  /** `splits` is undefined when the saved split rows stay as they are. */
+  save(expenseId: string, updates: Partial<Expense>, splits?: EditableSplit[]): Promise<unknown>;
   navigateBack(): void;
   logActivity(input: { participantIds: string[] }): Promise<void>;
   notify(input: { participantIds: string[] }): Promise<void>;
@@ -58,6 +60,42 @@ export function applyEditToHomeFriends<T extends HomeFriend>(
   });
 }
 
+export type ExpenseSavePlan = {
+  /** Only the fields that differ from the saved expense. */
+  updates: Partial<Expense>;
+  /** The full new split list, or undefined to keep the saved rows. */
+  splits?: EditableSplit[];
+};
+
+/**
+ * Decides what an edit sends. Unchanged fields are left out, so an edit
+ * that keeps the amount never asks the server to re-check old split rows. A
+ * changed amount always sends the new splits, and those must add up to it
+ * to the cent: the server rejects anything else.
+ */
+export function planExpenseSave(
+  original: Expense,
+  changes: ExpenseChanges,
+  splits: EditableSplit[],
+  splitsChanged: boolean,
+): ExpenseSavePlan {
+  const { description, amount, paidBy, ...dateFields } = changes;
+  const amountChanged = toCents(amount) !== toCents(original.amount);
+  const updates: Partial<Expense> = {
+    ...(description !== original.description ? { description } : {}),
+    ...(amountChanged ? { amount } : {}),
+    ...(paidBy !== original.paidBy ? { paidBy } : {}),
+    ...dateFields,
+  };
+  if (!amountChanged && !splitsChanged) return { updates };
+
+  const splitCents = splits.reduce((sum, split) => sum + toCents(split.amount), 0);
+  if (splits.length === 0 || splitCents !== toCents(amount)) {
+    throw new ExpenseWriteError('EXPENSE_SPLIT_SUM_MISMATCH');
+  }
+  return { updates, splits };
+}
+
 /**
  * Saves an edited expense: Home balances update before the request, the
  * screen closes, and the change is rolled back if saving fails. Activity
@@ -66,6 +104,8 @@ export function applyEditToHomeFriends<T extends HomeFriend>(
  */
 export async function updateExpense(input: UpdateExpenseInput): Promise<void> {
   const { original, changes } = input;
+  // Checked before anything is shown, so a split that cannot save never flashes on Home.
+  const plan = planExpenseSave(original, changes, input.splits, input.splitsChanged);
   const updated: Expense = { ...original, ...changes, updatedAt: (input.now ?? Date.now)() };
   const previous = await input.cache.capture([input.homeKey]);
   input.cache.set<HomeFriend[] | undefined>(input.homeKey, current => applyEditToHomeFriends(
@@ -77,12 +117,7 @@ export async function updateExpense(input: UpdateExpenseInput): Promise<void> {
   input.navigateBack();
 
   try {
-    const { paidBy, ...fields } = changes;
-    await input.save(
-      original.id,
-      { ...fields, ...(paidBy !== original.paidBy ? { paidBy } : {}) },
-      input.splitsChanged ? input.splits : undefined,
-    );
+    await input.save(original.id, plan.updates, plan.splits);
   } catch (error) {
     if (previous.entries.some(entry => entry.value !== undefined)) await input.cache.restore(previous);
     await Promise.allSettled([input.cache.invalidate(input.homeKey)]);

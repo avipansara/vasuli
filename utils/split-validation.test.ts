@@ -86,3 +86,64 @@ describe('split validation', () => {
     });
   });
 });
+
+// The create_expense and update_expense RPCs reject splits that are not whole
+// cents adding up exactly to the amount, so every method must hand out the
+// leftover cents itself.
+describe('splits add up to the amount to the cent', () => {
+  const toCents = (amount: number) => Math.round(amount * 100);
+  const ids = (count: number) => Array.from({ length: count }, (_, index) => `user-${index}`);
+  function expectExact(splits: { amount: number }[] | null, total: number) {
+    expect(splits).not.toBeNull();
+    for (const split of splits ?? []) expect(Math.round(split.amount * 100) / 100).toBe(split.amount);
+    expect((splits ?? []).reduce((sum, split) => sum + toCents(split.amount), 0)).toBe(toCents(total));
+  }
+
+  it('splits awkward totals equally, giving the leftover cents to the first people', () => {
+    expect(calculateExpenseSplits(ids(3), 10, 'equal', {}).splits?.map(split => split.amount)).toEqual([3.34, 3.33, 3.33]);
+    expect(calculateExpenseSplits(ids(7), 100, 'equal', {}).splits?.map(split => split.amount))
+      .toEqual([14.29, 14.29, 14.29, 14.29, 14.28, 14.28, 14.28]);
+    expect(calculateExpenseSplits(ids(3), 0.01, 'equal', {}).splits?.map(split => split.amount)).toEqual([0.01, 0, 0]);
+  });
+
+  it('holds for equal, percentage, and share splits across many totals', () => {
+    const totals = [0.01, 0.02, 0.29, 1, 9.99, 10, 33.33, 89.99, 100, 128.4, 999.99, 1234.57, 100000.01];
+    for (const total of totals) {
+      for (let count = 1; count <= 9; count += 1) {
+        const userIds = ids(count);
+        expectExact(calculateExpenseSplits(userIds, total, 'equal', {}).splits, total);
+        expectExact(calculateExpenseSplits(userIds, total, 'percentage', getEvenSplitValues(userIds, 'percentage')).splits, total);
+        const shares = Object.fromEntries(userIds.map((id, index) => [id, String(index + 1)]));
+        expectExact(calculateExpenseSplits(userIds, total, 'shares', shares).splits, total);
+      }
+    }
+  });
+
+  it('holds for percentages of odd totals', () => {
+    const userIds = ids(3);
+    for (const total of [10, 77.77, 101.01, 1000.03]) {
+      expectExact(calculateExpenseSplits(userIds, total, 'percentage', {
+        'user-0': '33.33', 'user-1': '33.33', 'user-2': '33.34',
+      }).splits, total);
+      expectExact(calculateExpenseSplits(userIds, total, 'percentage', {
+        'user-0': '12.5', 'user-1': '12.5', 'user-2': '75',
+      }).splits, total);
+    }
+  });
+
+  // Regression: one-tap amounts rounded each share up and left the last
+  // person the rest, so 0.05 among 9 became 0.01 x 8 + 0, which never balanced.
+  it('holds for one-tap exact amounts, even with fewer cents than people', () => {
+    expect(getEvenSplitValues(ids(9), 'unequal', 0.05)).toEqual({
+      'user-0': '0.01', 'user-1': '0.01', 'user-2': '0.01', 'user-3': '0.01', 'user-4': '0.01',
+      'user-5': '0.00', 'user-6': '0.00', 'user-7': '0.00', 'user-8': '0.00',
+    });
+    expect(getEvenSplitValues(ids(3), 'unequal', 10)).toEqual({ 'user-0': '3.34', 'user-1': '3.33', 'user-2': '3.33' });
+    for (const total of [10, 100, 89.99, 0.05, 0.07, 1234.57]) {
+      for (let count = 1; count <= 9; count += 1) {
+        const userIds = ids(count);
+        expectExact(calculateExpenseSplits(userIds, total, 'unequal', getEvenSplitValues(userIds, 'unequal', total)).splits, total);
+      }
+    }
+  });
+});

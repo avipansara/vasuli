@@ -4,6 +4,7 @@ import { friendshipService } from '@/services/friendship-service';
 import { groupService } from '@/services/group-service';
 import { userService } from '@/services/user-service';
 import type { Expense, ExpenseSplit, Group, User } from '@/types/database';
+import { calculateExpenseSplits } from '@/utils/split-validation';
 
 
 type DemoFriend = {
@@ -120,19 +121,13 @@ async function ensureExpense(params: {
 
   if (existing) return existing;
 
-  const equalShare = Math.floor((params.amount / params.participants.length) * 100) / 100;
-  const splits: Omit<ExpenseSplit, 'id' | 'expenseId'>[] = params.participants.map((participant, index) => {
-    const isLast = index === params.participants.length - 1;
-    const amount = isLast
-      ? Number((params.amount - equalShare * (params.participants.length - 1)).toFixed(2))
-      : equalShare;
-
-    return {
-      userId: participant.id,
-      amount,
-      splitType: 'equal',
-    };
-  });
+  // The shared equal-split helper hands out leftover cents so the shares add up to the amount exactly.
+  const splits: Omit<ExpenseSplit, 'id' | 'expenseId'>[] = calculateExpenseSplits(
+    params.participants.map(participant => participant.id),
+    params.amount,
+    'equal',
+    {},
+  ).splits ?? [];
 
   const expense = await expenseService.create({
     groupId: params.group?.id,

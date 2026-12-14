@@ -124,6 +124,19 @@ describe('ensureAppReviewDemoData', () => {
     expect(mocks.logExpenseCreated).toHaveBeenCalledTimes(6)
   })
 
+  it('splits every demo expense equally to the cent so the server accepts it', async () => {
+    await ensureAppReviewDemoData(reviewer)
+
+    const toCents = (amount: number) => Math.round(amount * 100)
+    for (const [expense, splits] of mocks.createExpense.mock.calls as [{ amount: number }, { amount: number }[]][]) {
+      expect(splits.reduce((sum, split) => sum + toCents(split.amount), 0)).toBe(toCents(expense.amount))
+      const cents = splits.map(split => toCents(split.amount))
+      expect(Math.max(...cents) - Math.min(...cents)).toBeLessThanOrEqual(1)
+    }
+    const groceries = mocks.createExpense.mock.calls.find(([expense]) => expense.amount === 89.99)
+    expect(groceries?.[1].map((split: { amount: number }) => split.amount)).toEqual([30, 30, 29.99])
+  })
+
   it('stops with setup instructions when the demo friends were not seeded', async () => {
     mocks.getByEmail.mockResolvedValue(null)
 

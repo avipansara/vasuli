@@ -57,6 +57,33 @@ Postgres requires a matching `SELECT` policy for `UPDATE ... RETURNING` and
 PostgREST `.select()` calls after writes, so insert-returning flows are covered
 explicitly.
 
+## Expense writes
+
+Pending migration `20261214100000_atomic_expense_writes.sql` adds
+`create_expense(p_expense, p_splits)` and
+`update_expense(p_expense_id, p_changes, p_splits)`. Each writes the expense
+and its splits in one transaction and requires the splits to add up to the
+amount, to the cent, or raises `EXPENSE_SPLIT_SUM_MISMATCH`. Errors are raised
+with the code as the message (`EXPENSE_*`), and a rejected call writes nothing.
+
+- Both are `SECURITY INVOKER`, so the policies above still decide who may
+  write: the caller must be the creator (on create) or the creator or payer
+  (on update), and `private.can_split_with` still guards every split. An
+  expense the caller cannot edit, or one that is deleted, is
+  `EXPENSE_NOT_FOUND`.
+- `update_expense` checks the sum only when `amount` or the splits change.
+  Expenses saved before the check whose splits are off by a few cents stay
+  editable for description, notes, category and date.
+- The direct table grants remain for older app builds, which still insert the
+  expense and splits as separate requests.
+- If the creator is neither the payer nor in the split (a direct expense they
+  recorded for two friends), `expense_splits` hides the splits from them, so
+  replacing the splits or changing the amount fails with
+  `EXPENSE_SPLIT_SUM_MISMATCH` rather than leaving the old splits next to the
+  new ones.
+
+`supabase/tests/atomic_expense_writes_regressions.sql` covers these rules.
+
 ## Operational requirements
 
 - Every active app user needs `public.users.auth_user_id` linked to their

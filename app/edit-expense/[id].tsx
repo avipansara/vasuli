@@ -18,6 +18,7 @@ import type { Expense, ExpenseSplit } from '@/types/database';
 import { getCurrencySymbol } from '@/utils/currency';
 import { dateOnlyToLocalDate, getExpenseDateUpdate } from '@/utils/expense-date';
 import { createExpenseDetails, formatAmountInput } from '@/utils/expense-form';
+import { canChangeExpenseSplit, canSaveExpenseEdit } from '@/utils/expense-edit-access';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
 import { getSavedExpenseSplit, hasSameAllocation } from '@/utils/saved-expense-split';
 import { trackExpenseUpdated } from '@/lib/analytics/track';
@@ -25,6 +26,7 @@ import { ExpenseAmountField, ExpenseDateField, ExpenseDescriptionField } from '@
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useExpenseMutations } from '@/hooks/use-expense-mutations';
+import { getExpenseSaveErrorMessage } from '@/services/expense-write-error';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -155,17 +157,23 @@ export default function EditExpenseScreen() {
   // An untouched split keeps the saved rows (and their rounding) instead of being recalculated.
   const unchangedSplit = !!originalExpense && total === originalExpense.amount &&
     hasSameAllocation(getSavedExpenseSplit(originalSplits), splitDraft);
-  const splits = unchangedSplit ? originalSplits : form.resolvedSplits;
-  const canSubmit = !!originalExpense && !!splits?.length &&
-    form.issues.every(issue => issue === 'split-invalid');
+  // Someone who only added the expense cannot see its split, so they can
+  // rename or re-date it but not change the amount or who is in it.
+  const splitLocked = !!originalExpense && !canChangeExpenseSplit(originalExpense, originalSplits, currentUserId);
+  const splits = splitLocked || unchangedSplit ? originalSplits : form.resolvedSplits;
+  const canSubmit = !!originalExpense && canSaveExpenseEdit({
+    splitLocked,
+    issues: form.issues,
+    splitCount: splits?.length ?? 0,
+  });
   const selectedGroup = groups.find(group => group.id === selectedGroupId);
 
   const handleSubmit = async () => {
     if (!canSubmit || !originalExpense || !splits || loading) return;
     const changes = {
       description: form.state.description.trim(),
-      amount: total,
-      paidBy: splitDraft.payerId,
+      amount: splitLocked ? originalExpense.amount : total,
+      paidBy: splitLocked ? originalExpense.paidBy : splitDraft.payerId,
       ...getExpenseDateUpdate(originalExpense, form.state.date),
     };
     try {
@@ -174,7 +182,7 @@ export default function EditExpenseScreen() {
         originalSplits,
         changes,
         splits,
-        splitsChanged: !unchangedSplit,
+        splitsChanged: !splitLocked && !unchangedSplit,
         group: selectedGroup,
         navigateBack: () => router.back(),
       });
@@ -184,7 +192,7 @@ export default function EditExpenseScreen() {
       });
     } catch (error) {
       console.error('Error updating expense:', error);
-      Alert.alert('Error', 'Failed to update expense');
+      Alert.alert('Error', getExpenseSaveErrorMessage(error, 'Failed to update expense'));
     }
   };
 
@@ -341,6 +349,7 @@ export default function EditExpenseScreen() {
             currencySymbol={getCurrencySymbol(originalExpense?.currency ?? preferredCurrency)}
             onSubmitEditing={() => descriptionInputRef.current?.focus()}
             testID="edit-expense-amount-input"
+            editable={!splitLocked}
           />
 
           <ExpenseDescriptionField
@@ -356,6 +365,27 @@ export default function EditExpenseScreen() {
               message={getFetchErrorMessage(groupMembersLoadError)} onRetry={() => void groupMembersQuery.refetch()} />
           ) : selectedGroupId && groupMembersQuery.isPending ? (
             <Skeleton height={64} borderRadius={12} />
+          ) : splitLocked ? (
+            <View
+              testID="edit-expense-split-locked-notice"
+              accessible
+              accessibilityRole="text"
+              style={[
+                styles.recurringNoticeBanner,
+                styles.splitSection,
+                { backgroundColor: recurring.noticeBackground, borderColor: recurring.noticeBorder },
+              ]}
+            >
+              <View style={styles.recurringNoticeHeader}>
+                <IconSymbol name="info.circle" size={16} color={recurring.noticeText} />
+                <ThemedText style={[styles.recurringNoticeTitle, { color: recurring.noticeText }]}>
+                  Amount and people can&apos;t be changed here
+                </ThemedText>
+              </View>
+              <ThemedText style={[styles.recurringNoticeText, { color: colors.textSecondary }]}>
+                Only the people in this expense can change the amount or who&apos;s in it. You can still change the name and date, or delete it and add it again.
+              </ThemedText>
+            </View>
           ) : originalExpense && (
             <View style={styles.splitSection}>
             <ExpenseSplitField

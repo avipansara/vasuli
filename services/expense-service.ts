@@ -3,6 +3,7 @@ import { linkAuthUserToProfile } from '@/services/auth-profile-service';
 import type { Expense, ExpenseSplit } from '@/types/database';
 import type { RecentSplitSource } from '@/utils/split-target';
 import { mapExpenseRow, mapExpenseSplitRow } from './database-row-mappers';
+import { mapExpenseWriteError } from './expense-write-error';
 
 async function prepareExpenseWriteSession(expectedAppUserId: string): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -27,110 +28,90 @@ async function prepareExpenseWriteSession(expectedAppUserId: string): Promise<vo
   }
 }
 
+type NewExpense = Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>;
+type NewExpenseSplit = Omit<ExpenseSplit, 'id' | 'expenseId'>;
+type ExpenseUpdate = Partial<NewExpense>;
+
+/** One split row as the `create_expense` and `update_expense` RPCs take it. */
+export type ExpenseSplitPayload = {
+  userId: string;
+  amount: number;
+  splitType: ExpenseSplit['splitType'];
+  percentage: number | null;
+};
+
+const UPDATABLE_FIELDS = [
+  'description', 'amount', 'currency', 'paidBy', 'category', 'date', 'effectiveDate', 'imageUrl', 'notes',
+] as const satisfies readonly (keyof ExpenseUpdate)[];
+
+export function toExpenseSplitPayload(splits: NewExpenseSplit[]): ExpenseSplitPayload[] {
+  return splits.map(split => ({
+    userId: split.userId,
+    amount: split.amount,
+    splitType: split.splitType,
+    // Zero percentages have always been stored as null.
+    percentage: split.percentage || null,
+  }));
+}
+
+/** `p_expense` for `create_expense`: every field, with null for absent optional values. */
+export function toCreateExpensePayload(expense: NewExpense) {
+  return {
+    groupId: expense.groupId || null,
+    description: expense.description,
+    amount: expense.amount,
+    currency: expense.currency,
+    paidBy: expense.paidBy,
+    createdBy: expense.createdBy || expense.paidBy,
+    category: expense.category || null,
+    date: new Date(expense.date).toISOString(),
+    imageUrl: expense.imageUrl || null,
+    notes: expense.notes || null,
+  };
+}
+
+/**
+ * `p_changes` for `update_expense`: only the fields being changed. An absent
+ * key leaves the column alone; a null clears it.
+ */
+export function toExpenseChangesPayload(expense: ExpenseUpdate): Record<string, unknown> {
+  const changes: Record<string, unknown> = {};
+  for (const field of UPDATABLE_FIELDS) {
+    const value = expense[field];
+    if (value === undefined) continue;
+    changes[field] = field === 'date' && value !== null ? new Date(value as number).toISOString() : value;
+  }
+  return changes;
+}
+
 export const expenseService = {
-  async create(
-    expense: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>,
-    splits: Omit<ExpenseSplit, 'id' | 'expenseId'>[]
-  ): Promise<Expense> {
-    const now = new Date().toISOString();
-    const createdBy = expense.createdBy || expense.paidBy;
-    await prepareExpenseWriteSession(createdBy);
+  /** Saves the expense and its splits in one transaction; the server checks they add up. */
+  async create(expense: NewExpense, splits: NewExpenseSplit[]): Promise<Expense> {
+    const payload = toCreateExpensePayload(expense);
+    await prepareExpenseWriteSession(payload.createdBy);
 
-    const { data, error } = await supabase
-      .from('expenses')
-      .insert({
-        group_id: expense.groupId || null,
-        description: expense.description,
-        amount: expense.amount,
-        currency: expense.currency,
-        paid_by: expense.paidBy,
-        created_by: createdBy,
-        category: expense.category || null,
-        date: new Date(expense.date).toISOString(),
-        image_url: expense.imageUrl || null,
-        notes: expense.notes || null,
-        created_at: now,
-        updated_at: now,
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc('create_expense', {
+      p_expense: payload,
+      p_splits: toExpenseSplitPayload(splits),
+    });
 
-    if (error) throw error;
-
-    // Insert splits
-    if (splits.length > 0) {
-      const splitsToInsert = splits.map(split => ({
-        expense_id: data.id,
-        user_id: split.userId,
-        amount: split.amount,
-        split_type: split.splitType,
-        percentage: split.percentage || null,
-      }));
-
-      const { error: splitsError } = await supabase
-        .from('expense_splits')
-        .insert(splitsToInsert);
-
-      if (splitsError) throw splitsError;
-    }
-
+    if (error) throw mapExpenseWriteError(error);
     return mapExpenseRow(data);
   },
 
-  async update(
-    id: string,
-    expense: Partial<Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>>,
-    splits?: Omit<ExpenseSplit, 'id' | 'expenseId'>[]
-  ): Promise<void> {
-    const updateData: any = {
-      updated_at: new Date().toISOString(),
-    };
+  /**
+   * Saves the changed fields and, when given, the full new split list in one
+   * transaction. A changed `amount` must come with splits that add up to it.
+   */
+  async update(id: string, expense: ExpenseUpdate, splits?: NewExpenseSplit[]): Promise<Expense> {
+    const { data, error } = await supabase.rpc('update_expense', {
+      p_expense_id: id,
+      p_changes: toExpenseChangesPayload(expense),
+      p_splits: splits ? toExpenseSplitPayload(splits) : null,
+    });
 
-    if (expense.description !== undefined) updateData.description = expense.description;
-    if (expense.amount !== undefined) updateData.amount = expense.amount;
-    if (expense.currency !== undefined) updateData.currency = expense.currency;
-    if (expense.paidBy !== undefined) updateData.paid_by = expense.paidBy;
-    if (expense.category !== undefined) updateData.category = expense.category;
-    if (expense.date !== undefined) updateData.date = new Date(expense.date).toISOString();
-    if (expense.effectiveDate !== undefined) updateData.effective_date = expense.effectiveDate;
-    if (expense.imageUrl !== undefined) updateData.image_url = expense.imageUrl;
-    if (expense.notes !== undefined) updateData.notes = expense.notes;
-
-    const { error } = await supabase
-      .from('expenses')
-      .update(updateData)
-      .eq('id', id)
-      .is('deleted_at', null);
-
-    if (error) throw error;
-
-    // Update splits if provided
-    if (splits) {
-      // Delete existing splits
-      const { error: deleteError } = await supabase
-        .from('expense_splits')
-        .delete()
-        .eq('expense_id', id);
-
-      if (deleteError) throw deleteError;
-
-      // Insert new splits
-      if (splits.length > 0) {
-        const splitsToInsert = splits.map(split => ({
-          expense_id: id,
-          user_id: split.userId,
-          amount: split.amount,
-          split_type: split.splitType,
-          percentage: split.percentage || null,
-        }));
-
-        const { error: splitsError } = await supabase
-          .from('expense_splits')
-          .insert(splitsToInsert);
-
-        if (splitsError) throw splitsError;
-      }
-    }
+    if (error) throw mapExpenseWriteError(error);
+    return mapExpenseRow(data);
   },
 
   async getById(id: string): Promise<Expense | null> {
