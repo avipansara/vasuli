@@ -8,6 +8,7 @@ import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
 import { getDisplayName, getVisibleEmail } from '@/utils/validation';
 import { memo, useMemo } from 'react';
+import { outstandingCurrencyTotals } from '@/utils/friend-currency-balances';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import type { SharedValue } from 'react-native-reanimated';
@@ -77,6 +78,8 @@ function areFriendCardPropsEqual(prev: FriendCardProps, next: FriendCardProps): 
   const bHasSeparateBalances = !br.settleableTotal && br.totalsByCurrency.filter(total => total.amount !== 0).length === 1;
   if (aHasSeparateBalances !== bHasSeparateBalances) return false;
   if (ar.directBalance !== br.directBalance || ar.directCurrency !== br.directCurrency) return false;
+  if (JSON.stringify(ar.directBalances ?? null) !== JSON.stringify(br.directBalances ?? null)) return false;
+  if (JSON.stringify(ar.totalsByCurrency) !== JSON.stringify(br.totalsByCurrency)) return false;
   if (ar.groupBalances.length !== br.groupBalances.length) return false;
   return ar.groupBalances.every((group, index) => {
     const nextGroup = br.groupBalances[index];
@@ -91,7 +94,15 @@ function areFriendCardPropsEqual(prev: FriendCardProps, next: FriendCardProps): 
 function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
   const { colors, friends: friendsTheme, isDark } = useThemeColors();
   const { currency: preferredCurrency, formatCurrency: formatCurrencyContext } = useCurrency();
-  const balance = normalizeDisplayBalance(friend.balance);
+  // Balances in different currencies are never added together: one
+  // outstanding currency shows its amount; several show a count, with each
+  // currency in the breakdown below.
+  const outstandingTotals = friend.relationship ? outstandingCurrencyTotals(friend.relationship) : [];
+  const balance = outstandingTotals.length === 1
+    ? normalizeDisplayBalance(outstandingTotals[0].amount)
+    : normalizeDisplayBalance(friend.balance);
+  const balanceCurrency = outstandingTotals.length === 1 ? outstandingTotals[0].currency : undefined;
+  const hasMultipleCurrencies = outstandingTotals.length > 1;
   const hasSeparateBalances = Boolean(
     friend.relationship
     && !friend.relationship.settleableTotal
@@ -122,7 +133,18 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
       });
     }
 
-    if (friend.relationship.directBalance !== 0) {
+    if (friend.relationship.directBalances) {
+      for (const direct of friend.relationship.directBalances) {
+        if (direct.amount === 0) continue;
+        items.push({
+          id: `direct:${direct.currency}`,
+          label: 'in non-group expenses',
+          amount: Math.abs(direct.amount),
+          direction: direct.amount > 0 ? 'you_are_owed' : 'you_owe',
+          currency: direct.currency,
+        });
+      }
+    } else if (friend.relationship.directBalance !== 0) {
       items.push({
         id: `direct:${friend.relationship.directCurrency ?? 'unknown'}`,
         label: 'in non-group expenses',
@@ -207,10 +229,19 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
             </View>
 
             <View style={styles.balanceContainer}>
-              {balance !== 0 ? (
+              {hasMultipleCurrencies ? (
+                <>
+                  <ThemedText type='defaultSemiBold' style={{ color: colors.text }}>
+                    {`${outstandingTotals.length} currencies`}
+                  </ThemedText>
+                  <ThemedText style={[styles.balanceLabel, { color: colors.textSecondary }]}>
+                    outstanding
+                  </ThemedText>
+                </>
+              ) : balance !== 0 ? (
                 <>
                   <ThemedText type='title' style={[styles.balanceAmount, { color: isDark ? (balance > 0 ? '#10b981' : '#ffb4ab') : balanceColor }]}>
-                    {formatCurrencyContext(Math.abs(balance))}
+                    {formatCurrencyContext(Math.abs(balance), balanceCurrency)}
                   </ThemedText>
                   <ThemedText
                     style={[styles.balanceLabel, { color: isDark ? '#64748b' : colors.textSecondary }]}
@@ -230,7 +261,7 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
         <View style={styles.bottomSection}>
           <View style={styles.branchSpacer} />
           <View style={styles.branchContainer}>
-            {balance !== 0 ? (
+            {balance !== 0 || hasMultipleCurrencies ? (
               <View style={styles.balanceBreakdown}>
                 {balanceBreakdown.length > 0 ? (
                   balanceBreakdown.map((item, index) => (

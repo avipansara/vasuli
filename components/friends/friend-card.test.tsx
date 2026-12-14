@@ -149,4 +149,67 @@ describe('FriendCard', () => {
     expect(screen.getAllByText((_, element) => element?.textContent === 'You owe Test Friend $80.34 in non-group expenses').length).toBeGreaterThan(0);
     expect(screen.queryByText('Recent fixture expense')).toBeNull();
   });
+
+  it('shows a balance in its own currency, not the preferred one', () => {
+    render(
+      <ThemeProvider>
+        <FriendCard
+          friend={{
+            ...baseFriend,
+            balance: 500,
+            relationship: {
+              directBalance: 500,
+              directCurrency: 'INR',
+              directBalances: [{ currency: 'INR', amount: 500 }],
+              groupBalances: [],
+              activity: [],
+              totalsByCurrency: [{ currency: 'INR', amount: 500, direction: 'you_are_owed' }],
+              settleableTotal: { currency: 'INR', amount: 500, direction: 'you_are_owed' },
+            },
+          }}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getAllByText('₹500.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('$500.00')).toBeNull();
+  });
+
+  it('lists each currency instead of adding them together', () => {
+    render(
+      <ThemeProvider>
+        <FriendCard
+          friend={{
+            ...baseFriend,
+            balance: -25,
+            relationship: {
+              directBalance: 0,
+              directBalances: [
+                { currency: 'GBP', amount: -20 },
+                { currency: 'USD', amount: -8 },
+              ],
+              groupBalances: [{
+                groupId: 'group-1',
+                groupName: 'Trip',
+                currency: 'GBP',
+                amount: -5,
+                direction: 'you_owe',
+              }],
+              activity: [],
+              totalsByCurrency: [
+                { currency: 'GBP', amount: -25, direction: 'you_owe' },
+                { currency: 'USD', amount: -8, direction: 'you_owe' },
+              ],
+              settleableTotal: { currency: 'GBP', amount: -25, direction: 'you_owe' },
+            },
+          }}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText('2 currencies')).toBeTruthy();
+    expect(screen.getAllByText((_, element) => element?.textContent === 'You owe Test Friend £20.00 in non-group expenses').length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent === 'You owe Test Friend $8.00 in non-group expenses').length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent === 'You owe Test Friend £5.00 in “Trip”').length).toBeGreaterThan(0);
+  });
 });
