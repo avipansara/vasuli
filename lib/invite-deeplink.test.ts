@@ -35,6 +35,17 @@ describe('parseInviteFromUrl', () => {
     })
   })
 
+  it('returns the private invite code from the query', () => {
+    parseMock.mockReturnValue({
+      path: '/invite/user-id',
+      queryParams: { code: 'abc123' },
+    })
+    expect(parseInviteFromUrl('https://example.com/invite/user-id?code=abc123')).toEqual({
+      inviterId: 'user-id',
+      code: 'abc123',
+    })
+  })
+
   it('returns null when invite path is missing', () => {
     parseMock.mockReturnValue({
       path: '/home',
@@ -76,6 +87,11 @@ describe('buildInvitePath', () => {
 
   it('omits query when invitation omitted', () => {
     expect(buildInvitePath('u1')).toBe('/invite/u1')
+  })
+
+  it('adds the invite code, with or without an invitation', () => {
+    expect(buildInvitePath('u1', undefined, 'c0de')).toBe('/invite/u1?code=c0de')
+    expect(buildInvitePath('u1', 'inv', 'c0de')).toBe('/invite/u1?invitation=inv&code=c0de')
   })
 })
 

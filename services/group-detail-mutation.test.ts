@@ -12,7 +12,7 @@ vi.mock('@/services/notification-service', () => ({
 }));
 
 const currentUser: User = { id: 'user-a', name: 'Alex', isActive: true, createdAt: 1 };
-const friend: User = { id: 'user-b', name: 'Blair', isActive: true, createdAt: 1, pushToken: 'push-token' };
+const friend: User = { id: 'user-b', name: 'Blair', isActive: true, createdAt: 1 };
 const group: Group = { id: 'group-1', name: 'Trip', createdAt: 1, updatedAt: 1 };
 const members: GroupMember[] = [
   { id: 'member-a', groupId: group.id, userId: currentUser.id, role: 'admin', joinedAt: 1 },
@@ -90,7 +90,6 @@ function createCache(initial: { group: GroupDetailReadModel; home: HomeFriend[] 
 function createModule(overrides: Partial<Parameters<typeof createGroupDetailMutationModule>[0]> = {}) {
   return createGroupDetailMutationModule({
     deleteExpense: vi.fn(async () => undefined),
-    getUsersByIds: vi.fn(async () => [friend]),
     sendExpenseDeletedNotification: vi.fn(async () => undefined),
     createExpenseDeletedNotification: vi.fn((): PushNotificationData => ({
       type: 'expense_deleted',
@@ -163,8 +162,8 @@ describe('Group detail mutation module', () => {
       home: [{ ...friend, balance: 15, recentExpenses: [expense] }],
     });
     const sendNotification = vi.fn(async () => { throw new Error('push failed'); });
-    const getUsersByIds = vi.fn(async () => [friend]);
-    const module = createModule({ sendExpenseDeletedNotification: sendNotification, getUsersByIds });
+    const createNotification = vi.fn((): PushNotificationData => ({ type: 'expense_deleted', title: 'Expense deleted', body: 'Expense deleted' }));
+    const module = createModule({ sendExpenseDeletedNotification: sendNotification, createExpenseDeletedNotification: createNotification });
 
     await expect(module.deleteExpense({
       expenseId: expense.id,
@@ -179,8 +178,8 @@ describe('Group detail mutation module', () => {
     })).resolves.toBeUndefined();
 
     expect(state.getHome()).toEqual([{ ...friend, balance: 0, recentExpenses: [] }]);
-    expect(getUsersByIds).toHaveBeenCalledWith([friend.id]);
-    expect(sendNotification).toHaveBeenCalledOnce();
+    expect(sendNotification).toHaveBeenCalledWith([friend.id], expect.anything());
+    expect(createNotification).toHaveBeenCalledWith(expense.id, expense.description, expense.amount, currentUser.name, group.name, group.id, 'USD');
     expect(state.getGroup()?.expenses).toEqual([]);
   });
 });

@@ -37,7 +37,8 @@ const mocks = vi.hoisted(() => {
     createdAt: Date.now(),
   }))
   const areFriends = vi.fn(() => Promise.resolve(false))
-  return { invoke, insertSelectSingle, deleteEq, updateEq, from, getByEmail, getByIds, getFriends, receivedOrder, sentOrder, linkSingle, linkLimit, invitationSingle, createFriendship, areFriends }
+  const sendPushNotification = vi.fn(() => Promise.resolve(1))
+  return { sendPushNotification, invoke, insertSelectSingle, deleteEq, updateEq, from, getByEmail, getByIds, getFriends, receivedOrder, sentOrder, linkSingle, linkLimit, invitationSingle, createFriendship, areFriends }
 })
 
 vi.mock('@/lib/supabase', () => ({
@@ -62,11 +63,11 @@ vi.mock('@/services/friendship-service', () => ({
 vi.mock('@/services/notification-service', () => ({
   createInvitationNotification: vi.fn(() => ({})),
   notificationService: {
-    sendPushNotification: vi.fn(),
+    sendPushNotification: mocks.sendPushNotification,
   },
 }))
 
-import { invitationService } from '@/services/invitation-service'
+import { INVITATION_RATE_LIMIT_MESSAGE, invitationService } from '@/services/invitation-service'
 
 describe('invitationService.create', () => {
   beforeEach(() => {
@@ -206,19 +207,38 @@ describe('invitationService.create', () => {
     expect(invitations[0].inviterName).toBe('A friend')
   })
 
-  it('trims inviter names before sending invitation emails', async () => {
+  it('sends only the invitation id so the server chooses recipient and names', async () => {
     await invitationService.create({
       inviterId: 'inviter-uuid',
       inviteeEmail: 'friend@example.com',
       inviterName: '  Alex  ',
+      inviteeName: '<b>Friend</b>',
     })
 
-    expect(mocks.invoke).toHaveBeenCalledWith(
-      'send-invitation',
-      expect.objectContaining({
-        body: expect.objectContaining({ inviterName: 'Alex' }),
-      })
-    )
+    expect(mocks.invoke).toHaveBeenCalledWith('send-invitation', { body: { invitationId: 'inv-row-id' } })
+  })
+
+  it('explains the invitation rate limit and removes the unsent invitation', async () => {
+    mocks.invoke.mockResolvedValueOnce({ data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { status: 429 } } })
+
+    await expect(invitationService.create({ inviterId: 'inviter-uuid', inviteeEmail: 'friend@example.com' }))
+      .rejects.toThrow(INVITATION_RATE_LIMIT_MESSAGE)
+    expect(mocks.deleteEq).toHaveBeenCalledWith('id', 'inv-row-id')
+  })
+
+  it('notifies an existing user about the friend request by user id', async () => {
+    mocks.getByEmail.mockResolvedValueOnce({
+      id: 'existing-user',
+      name: 'Existing Friend',
+      email: 'friend@example.com',
+      pushToken: 'ExponentPushToken[should-not-be-used]',
+      isActive: true,
+      createdAt: Date.now(),
+    })
+
+    await invitationService.sendRequestOrInvitation({ inviterId: 'inviter-uuid', inviteeEmail: 'friend@example.com', inviterName: 'Sam' })
+
+    expect(mocks.sendPushNotification).toHaveBeenCalledWith('existing-user', expect.anything())
   })
 
   describe('getByInviter', () => {

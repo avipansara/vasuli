@@ -254,7 +254,8 @@ export default function FriendDetailScreen() {
                 currentUserName: user?.name || 'Unknown',
                 description: expenseToDelete?.description,
                 amount: expenseToDelete?.amount,
-                friendPushToken: friend?.pushToken,
+                currency: expenseToDelete?.currency,
+                friendId: id,
               });
               trackExpenseDeleted(analytics, {
                 groupId: expenseToDelete?.groupId,
@@ -335,14 +336,17 @@ export default function FriendDetailScreen() {
       const reminderSent = await friendDetailModule.remind({
         friendId: id,
         friendName: friend.name,
-        friendPushToken: friend.pushToken,
         currentUserName: user?.name || 'Someone',
         balance,
+        currency: relationship?.settleableTotal?.currency ?? relationship?.directCurrency ?? preferredCurrency,
       });
       if (reminderSent) {
-        Alert.alert('Success', 'Reminder sent!');
+        Alert.alert('Reminder Sent', `${getFirstName(friend.name)} will get a notification.`);
       } else {
-        Alert.alert('Info', 'Reminder notifications will be sent when push token storage is implemented');
+        Alert.alert(
+          'Reminder Not Sent',
+          `${getFirstName(friend.name)} hasn't turned on notifications in Vasuli, so they can't get reminders yet.`,
+        );
       }
     } catch (error) {
       console.error('Error sending reminder:', error);

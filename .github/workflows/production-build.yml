@@ -41,11 +41,17 @@ jobs:
     name: Promote & Apply Prod Migrations
     needs: validate
     runs-on: ubuntu-latest
+    # Required reviewers on the `production` environment (Settings ->
+    # Environments) gate every production migration and build.
+    environment: production
     steps:
-      - name: Checkout repository (master)
+      # The tagged commit, not master: only migrations that were validated with
+      # this tag reach production. The promotion commit is rebased onto master
+      # below.
+      - name: Checkout repository (tag)
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -95,10 +101,11 @@ jobs:
     needs: [validate, migrate-prod]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      # Build exactly the validated, tagged commit.
+      - name: Checkout repository (tag)
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -129,10 +136,11 @@ jobs:
     needs: [validate, migrate-prod]
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      # Build exactly the validated, tagged commit.
+      - name: Checkout repository (tag)
         uses: actions/checkout@v4
         with:
-          ref: master
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

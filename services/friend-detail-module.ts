@@ -12,6 +12,7 @@ import type { SettlementCancellation } from '@/types/database';
 import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { settlementCancellationService } from './settlement-cancellation-service';
 import { settlementOperationMetadataService } from './settlement-operation-metadata-service';
+import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import { formatCalendarDateString } from '@/utils/expense-date';
 
@@ -48,7 +49,8 @@ export type FriendDetailFriendshipAdapter = {
 };
 
 export type FriendDetailNotificationAdapter = {
-  sendPushNotification(token: string, notification: PushNotificationData): Promise<void>;
+  /** Resolves to how many of the recipient's devices were reached. */
+  sendPushNotification(recipientUserId: string, notification: PushNotificationData): Promise<number>;
 };
 
 export type FriendDetailModuleDependencies = {
@@ -73,15 +75,18 @@ export type FriendDetailModule = {
     currentUserName: string;
     description?: string;
     amount?: number;
-    friendPushToken?: string;
+    currency?: string;
+    /** Notified after the delete; the server skips them if they have notifications off. */
+    friendId?: string;
   }): Promise<void>;
   removeFriend(currentUserId: string, friendId: string): Promise<void>;
+  /** Resolves to false when the friend has no device with notifications on. */
   remind(params: {
     friendId: string;
     friendName: string;
-    friendPushToken?: string;
     currentUserName: string;
     balance: number;
+    currency?: string;
   }): Promise<boolean>;
 };
 
@@ -189,34 +194,39 @@ export function createFriendDetailModule(
       currentUserName,
       description,
       amount,
-      friendPushToken,
+      currency,
+      friendId,
     }) {
       await expenseAdapter.delete(expenseId, currentUserName);
-      if (!friendPushToken || description === undefined || amount === undefined) return;
+      if (!friendId || description === undefined || amount === undefined) return;
 
-      const { createExpenseDeletedNotification, notificationService } = await import('@/services/notification-service');
-      await (dependencies.notificationAdapter ?? notificationService).sendPushNotification(
-        friendPushToken,
-        createExpenseDeletedNotification(expenseId, description, amount, currentUserName),
-      );
+      try {
+        const { createExpenseDeletedNotification, notificationService } = await import('@/services/notification-service');
+        await (dependencies.notificationAdapter ?? notificationService).sendPushNotification(
+          friendId,
+          createExpenseDeletedNotification(expenseId, description, amount, currentUserName, undefined, undefined, currency),
+        );
+      } catch (error) {
+        // The expense is already deleted; a missed notice must not undo that on screen.
+        console.warn('Expense deletion notification failed:', error);
+      }
     },
     removeFriend: (currentUserId, friendId) => friendshipAdapter.remove(currentUserId, friendId),
-    async remind({ friendId, friendName, friendPushToken, currentUserName, balance }) {
+    async remind({ friendId, friendName, currentUserName, balance, currency }) {
       if (balance === 0) {
         throw new Error('No outstanding balance to remind about');
       }
-      if (!friendPushToken) return false;
 
       const notification = {
         type: 'expense_reminder' as const,
         title: 'Payment Reminder',
-        body: `${currentUserName || 'Someone'} is reminding you about the outstanding balance of $${Math.abs(balance).toFixed(2)}`,
+        body: `${currentUserName || 'Someone'} is reminding you about the outstanding balance of ${formatCurrency(Math.abs(balance), currency)}`,
         data: { friendId },
       };
       const notificationAdapter = dependencies.notificationAdapter ?? (await import('@/services/notification-service')).notificationService;
-      await notificationAdapter.sendPushNotification(friendPushToken, notification);
+      const sent = await notificationAdapter.sendPushNotification(friendId, notification);
       void friendName;
-      return true;
+      return sent > 0;
     },
   };
 }

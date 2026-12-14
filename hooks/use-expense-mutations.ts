@@ -6,7 +6,6 @@ import { updateExpense, type EditableSplit, type ExpenseChanges } from '@/servic
 import { createExpenseUpdatedNotification, notificationService } from '@/services/notification-service';
 import { createReactQueryCacheAdapter } from '@/services/query-cache-adapter';
 import { queryKeys } from '@/services/query-keys';
-import { userService } from '@/services/user-service';
 import type { Expense, User } from '@/types/database';
 import { getExpenseActivityChanges } from '@/utils/activity-metadata';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -97,11 +96,10 @@ export function useExpenseMutations(currentUser: User | null) {
           });
         },
         notify: async ({ participantIds }) => {
-          const pushTokens = (await userService.getByIds(participantIds))
-            .flatMap(person => person.pushToken ? [person.pushToken] : []);
-          if (pushTokens.length === 0) return;
-          await notificationService.sendNotificationToUsers(pushTokens, createExpenseUpdatedNotification(
+          if (participantIds.length === 0) return;
+          await notificationService.sendNotificationToUsers(participantIds, createExpenseUpdatedNotification(
             original.id, changes.description, changes.amount, userName, group?.name, group?.id,
+            original.currency,
           ));
         },
         warn: error => console.warn('Expense updated, but follow-up work failed:', error),

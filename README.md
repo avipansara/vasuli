@@ -106,9 +106,49 @@ The Add people screen sends friend requests to existing users and offers a
 share link for people who have not joined. The invitation service also retains
 an email path for invitation records. That path invokes the `send-invitation`
 Edge Function, which requires `RESEND_API_KEY` and a verified sender domain.
-The function's gateway JWT setting is in [`supabase/config.toml`](./supabase/config.toml);
-the deploy script uses `--no-verify-jwt`. Check Resend logs when an email sent
-through that path does not arrive.
+The client sends only the invitation id with the signed-in user's JWT
+(`verify_jwt = true` in [`supabase/config.toml`](./supabase/config.toml)). The
+function checks that the caller created the invitation, reads the recipient and
+names from the database, HTML-escapes them, and limits each person to 20
+invitation emails an hour and one resend of an invitation every five minutes.
+The hourly count uses `invitations.created_at`, and the per-invitation limit is
+held in memory per function instance, so both are best effort. Check Resend
+logs when an email sent through that path does not arrive.
+
+### Push notifications
+
+Notices the app sends itself (expense edits and deletions, reminders, group
+member and friend request notices) go through `send-push-notification` with
+the signed-in user's JWT. The request names recipients by user id:
+
+```json
+{ "recipientUserIds": ["<public.users id>"], "type": "expense_reminder", "title": "…", "body": "…", "data": {} }
+```
+
+The function only notifies people the sender has a pending or accepted
+friendship with or shares a live group with, reads push tokens on the server,
+and answers `{ "sent": <devices Expo accepted> }`. At most 50 recipients, a
+100-character title, and a 300-character body are accepted. New-expense and
+settlement notices are queued in the database instead; see
+[`docs/push-notification-diagnostics.md`](./docs/push-notification-diagnostics.md).
+
+### Store review and E2E test accounts
+
+`verify-test-otp` lets the App Store reviewer and the E2E account sign in with a
+fixed code. It runs before sign-in, so its gateway JWT check is off. The app
+sends the normal email code first and then asks the function to verify; only a
+correct code reveals that the email is a test account. Codes are compared in
+constant time and five wrong codes per email and IP lock that pair out for 15
+minutes (in memory, per function instance). Set these secrets in each Supabase
+project; an account whose password is unset cannot sign in:
+
+| Secret | Purpose |
+| --- | --- |
+| `APP_REVIEWER_EMAIL`, `APP_REVIEWER_OTP`, `APP_REVIEWER_PASSWORD` | App Store reviewer account |
+| `TEST_ACCOUNT_EMAIL`, `TEST_ACCOUNT_2_EMAIL`, `TEST_ACCOUNT_OTP`, `TEST_ACCOUNT_PASSWORD` | E2E accounts |
+
+Each password is the Supabase Auth password of that user and should differ from
+the code.
 
 ### AI agent expense drafts
 
@@ -122,7 +162,7 @@ and the login bridge (`scripts/serve-mcp-login.mjs`) are documented in
 
 [Vitest](https://vitest.dev/) runs in Node and covers:
 
-- **Edge Functions** — `supabase/functions/**/*.test.ts` (e.g. `send-invitation` payload parsing)
+- **Edge Functions** — `supabase/functions/**/*.test.ts` (e.g. `send-invitation` authorization and email escaping)
 - **App helpers** — `lib/**/*.test.ts`, `utils/**/*.test.ts` (validation, invite deep links)
 - **Services** — `services/**/*.test.ts` (mocked Supabase client for invitations, friendships, users)
 - **Components and hooks** — `components/**/*.test.tsx` and `hooks/**/*.test.*`
@@ -167,11 +207,15 @@ ignored by Git and must not be committed:
 EXPO_PUBLIC_SUPABASE_URL=https://your-development-project.supabase.co
 EXPO_PUBLIC_SUPABASE_KEY=your-development-anon-key
 EXPO_PUBLIC_TEST_ACCOUNT_EMAIL=your-development-e2e-account@example.test
-EXPO_PUBLIC_TEST_ACCOUNT_OTP=your-development-e2e-password-or-otp
+EXPO_PUBLIC_TEST_ACCOUNT_OTP=your-development-e2e-otp
+EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD=your-development-e2e-password
 ```
 
 The E2E account must already exist as a Supabase Auth password user and have a
-matching row in `public.users`. Do not use production credentials or a
+matching row in `public.users`. The device flow types the OTP, which
+`verify-test-otp` checks against `TEST_ACCOUNT_OTP`; fixtures and cleanup sign
+in directly with `EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD` (they fall back to the OTP
+value for older setups where both were the same). Do not use production credentials or a
 `service_role` key.
 
 #### Prepare the development database

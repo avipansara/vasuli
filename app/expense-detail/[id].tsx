@@ -181,25 +181,21 @@ export default function ExpenseDetailScreen() {
               router.back();
               if (expense) {
                 try {
-                  const usersToNotify = await userService.getByIds(
-                    splits
-                      .filter(split => split.amount > 0)
-                      .map(split => split.userId)
-                      .filter(userId => userId !== currentUserId)
-                  );
-                  const pushTokens = usersToNotify
-                    .filter(u => u.pushToken)
-                    .map(u => u.pushToken!);
-                  if (pushTokens.length > 0) {
+                  const recipientIds = splits
+                    .filter(split => split.amount > 0)
+                    .map(split => split.userId)
+                    .filter(userId => userId !== currentUserId);
+                  if (recipientIds.length > 0) {
                     const notification = createExpenseDeletedNotification(
                       id,
                       expense.description,
                       expense.amount,
                       user?.name || 'Someone',
                       group?.name,
-                      group?.id
+                      group?.id,
+                      expense.currency,
                     );
-                    await notificationService.sendNotificationToUsers(pushTokens, notification);
+                    await notificationService.sendNotificationToUsers(recipientIds, notification);
                   }
                 } catch (notificationError) {
                   console.warn('Expense deletion notification failed:', notificationError);

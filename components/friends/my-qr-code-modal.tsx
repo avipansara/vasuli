@@ -1,11 +1,12 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   Share,
   StyleSheet,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { buildInvitePath } from '@/lib/invite-deeplink';
+import { useMyInviteLink } from '@/hooks/use-my-invite-link';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getVisibleEmail } from '@/utils/validation';
 import { ThemedText } from '../themed-text';
@@ -25,13 +26,13 @@ interface MyQRCodeModalProps {
 
 export function MyQRCodeModal({ visible, onClose, user }: MyQRCodeModalProps) {
   const { colors, isDark } = useThemeColors();
+  const { url: inviteUrl, isLoading: inviteLoading } = useMyInviteLink(visible ? user?.id : null);
 
-  if (!user) return null;
+  if (!user || !inviteUrl) return null;
 
   const displayName = user.name || 'Vasuli User';
   const visibleEmail = getVisibleEmail(user.email);
   const initial = displayName.charAt(0).toUpperCase();
-  const inviteUrl = `https://split-space.com${buildInvitePath(user.id)}`;
 
   const handleShare = async () => {
     try {
@@ -89,12 +90,23 @@ export function MyQRCodeModal({ visible, onClose, user }: MyQRCodeModalProps) {
             },
           ]}
         >
-          <QRCode
-            value={inviteUrl}
-            size={220}
-            color="#05080E"
-            backgroundColor="#ffffff"
-          />
+          {inviteLoading ? (
+            <View
+              style={styles.qrPlaceholder}
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel="Loading your QR code"
+            >
+              <ActivityIndicator />
+            </View>
+          ) : (
+            <QRCode
+              value={inviteUrl}
+              size={220}
+              color="#05080E"
+              backgroundColor="#ffffff"
+            />
+          )}
         </View>
 
         <ThemedText style={[styles.instructions, { color: colors.textSecondary }]}>
@@ -134,6 +146,12 @@ export function MyQRCodeModal({ visible, onClose, user }: MyQRCodeModalProps) {
 }
 
 const styles = StyleSheet.create({
+  qrPlaceholder: {
+    width: 220,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   content: {
     alignItems: 'center',
     paddingVertical: 16,

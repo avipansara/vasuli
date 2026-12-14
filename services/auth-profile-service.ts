@@ -25,11 +25,21 @@ async function findProfileByAuthUserId(authUserId: string) {
   return data;
 }
 
-async function findProfileByEmail(email: string) {
+/** Escape LIKE wildcards so `ilike` is an exact, case-insensitive match. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, match => `\\${match}`);
+}
+
+/**
+ * A legacy profile for this email that no auth user has claimed yet, or the
+ * caller's own. A profile linked to a different auth user is never adopted.
+ */
+async function findClaimableProfileByEmail(email: string, authUserId: string) {
   const { data, error } = await supabase
     .from('users')
     .select('*')
-    .ilike('email', email)
+    .ilike('email', escapeLikePattern(email))
+    .or(`auth_user_id.is.null,auth_user_id.eq.${authUserId}`)
     .order('created_at', { ascending: true, nullsFirst: false })
     .order('id', { ascending: true })
     .limit(1)
@@ -44,16 +54,22 @@ async function attachAuthUserId(profileRow: any, authUserId: string): Promise<Us
     .from('users')
     .update({ auth_user_id: authUserId })
     .eq('id', profileRow.id)
+    .is('auth_user_id', null)
     .select()
     .maybeSingle();
 
   if (error) {
-    // If an older RLS policy blocks updating auth_user_id when another auth
-    // identity was previously linked, still resolve the matched email profile.
-    console.warn('Unable to update auth_user_id on existing profile:', error.message);
-    return mapUserRow(profileRow);
+    // 23505: this sign-in is already linked to a newer profile. The older,
+    // unclaimed profile for the same verified email keeps the history, and
+    // RLS still lets this sign-in act as it, so keep using it.
+    if (error.code === '23505') return mapUserRow(profileRow);
+    throw error;
   }
-  return mapUserRow(data ?? { ...profileRow, auth_user_id: authUserId });
+  if (!data) {
+    // Another sign-in claimed this profile first; never act as it.
+    throw new Error('This profile is linked to a different sign-in.');
+  }
+  return mapUserRow(data);
 }
 
 async function createProfile(params: Required<Pick<LinkAuthUserParams, 'authUserId'>> & {
@@ -88,7 +104,7 @@ export async function linkAuthUserToProfile(params: LinkAuthUserParams): Promise
     throw new Error('Email is required to link an auth user');
   }
 
-  const existingProfile = email ? await findProfileByEmail(email) : null;
+  const existingProfile = email ? await findClaimableProfileByEmail(email, params.authUserId) : null;
 
   if (existingProfile) {
     if (existingProfile.auth_user_id === params.authUserId) {

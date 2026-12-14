@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   scan: undefined as undefined | ((event: { data: string }) => Promise<void>),
   permission: { granted: true, canAskAgain: true },
   requestPermission: vi.fn(), openSettings: vi.fn(), alert: vi.fn(),
-  getById: vi.fn(), areFriends: vi.fn(), createAccepted: vi.fn(), invalidate: vi.fn(),
+  getInviteProfile: vi.fn(), areFriends: vi.fn(), acceptInvite: vi.fn(), invalidate: vi.fn(),
   back: vi.fn(), push: vi.fn(), focused: true,
   getPermission: vi.fn(), appStateChanged: undefined as undefined | ((state: string) => void),
 }));
@@ -19,9 +19,10 @@ vi.mock('@/hooks/use-theme-colors', () => ({ useThemeColors: () => ({
 vi.mock('@/contexts/auth-context-otp', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
 vi.mock('@/lib/invite-deeplink', () => ({ parseInviteFromUrl: (data: string) =>
-  data === 'valid' ? { inviterId: 'friend' } : null }));
-vi.mock('@/services/user-service', () => ({ userService: { getById: mocks.getById } }));
-vi.mock('@/services/friendship-service', () => ({ friendshipService: { createAccepted: mocks.createAccepted, areFriends: mocks.areFriends } }));
+  data === 'valid' ? { inviterId: 'friend', code: 'c0de' }
+    : data === 'no-code' ? { inviterId: 'friend' } : null }));
+vi.mock('@/services/user-service', () => ({ userService: { getInviteProfile: mocks.getInviteProfile } }));
+vi.mock('@/services/friendship-service', () => ({ friendshipService: { acceptInvite: mocks.acceptInvite, areFriends: mocks.areFriends } }));
 vi.mock('@/services/friend-relationship-invalidation', () => ({ invalidateFriendRelationshipSurfaces: mocks.invalidate }));
 vi.mock('expo-router', () => ({ router: { back: mocks.back, push: mocks.push }, useIsFocused: () => mocks.focused }));
 vi.mock('expo-camera', () => ({
@@ -49,7 +50,8 @@ beforeEach(() => {
   mocks.permission = { granted: true, canAskAgain: true };
   mocks.focused = true;
   mocks.areFriends.mockResolvedValue(false);
-  mocks.getById.mockResolvedValue({ id: 'friend', name: 'Alex' });
+  mocks.getInviteProfile.mockResolvedValue({ id: 'friend', name: 'Alex' });
+  mocks.acceptInvite.mockResolvedValue('accepted');
 });
 afterEach(cleanup);
 
@@ -67,7 +69,7 @@ describe('friend QR scanner', () => {
     await act(async () => { await mocks.scan!({ data: 'valid' }); });
     act(() => mocks.alert.mock.calls[1][2][1].onPress());
     expect(mocks.push).toHaveBeenCalledWith('/friends/friend');
-    expect(mocks.createAccepted).not.toHaveBeenCalled();
+    expect(mocks.acceptInvite).not.toHaveBeenCalled();
     expect(mocks.invalidate).not.toHaveBeenCalled();
   });
 
@@ -75,11 +77,11 @@ describe('friend QR scanner', () => {
     render(<ScanQRScreen />);
     const scan = mocks.scan!;
     await act(async () => { await Promise.all([scan({ data: 'valid' }), scan({ data: 'valid' })]); });
-    expect(mocks.getById).toHaveBeenCalledTimes(1);
+    expect(mocks.getInviteProfile).toHaveBeenCalledTimes(1);
     expect(mocks.alert).toHaveBeenCalledTimes(1);
     act(() => mocks.alert.mock.calls[0][2][0].onPress());
     await act(async () => { await mocks.scan!({ data: 'valid' }); });
-    expect(mocks.getById).toHaveBeenCalledTimes(2);
+    expect(mocks.getInviteProfile).toHaveBeenCalledTimes(2);
   });
 
   it('waits for the invalid-code alert to be dismissed before scanning again', async () => {
@@ -105,7 +107,7 @@ describe('friend QR scanner', () => {
   });
 
   it('allows retry after adding a friend fails', async () => {
-    mocks.createAccepted.mockRejectedValueOnce(new Error('Connection lost'));
+    mocks.acceptInvite.mockRejectedValueOnce(new Error('Connection lost'));
     render(<ScanQRScreen />);
     await act(async () => { await mocks.scan!({ data: 'valid' }); });
     await act(async () => { await mocks.alert.mock.calls[0][2][1].onPress(); });
@@ -119,8 +121,17 @@ describe('friend QR scanner', () => {
     render(<ScanQRScreen />);
     await act(async () => { await mocks.scan!({ data: 'valid' }); });
     await act(async () => { await mocks.alert.mock.calls[0][2][1].onPress(); });
-    expect(mocks.createAccepted).toHaveBeenCalledWith('me', 'friend');
+    expect(mocks.acceptInvite).toHaveBeenCalledWith('friend', { code: 'c0de' });
     expect(mocks.invalidate).toHaveBeenCalledWith(expect.anything(), 'me', 'friend');
     expect(mocks.alert.mock.calls[1][0]).toBe('Connected!');
+  });
+
+  it('sends a friend request when the code has no invite code', async () => {
+    mocks.acceptInvite.mockResolvedValueOnce('requested');
+    render(<ScanQRScreen />);
+    await act(async () => { await mocks.scan!({ data: 'no-code' }); });
+    await act(async () => { await mocks.alert.mock.calls[0][2][1].onPress(); });
+    expect(mocks.acceptInvite).toHaveBeenCalledWith('friend', { code: undefined });
+    expect(mocks.alert.mock.calls[1][0]).toBe('Friend request sent');
   });
 });

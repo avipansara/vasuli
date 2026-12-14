@@ -42,6 +42,24 @@ async function getDeleteAccountErrorMessage(error: unknown, response?: unknown):
   return DELETE_ACCOUNT_FALLBACK_MESSAGE;
 }
 
+type LookupProfileRow = {
+  id: string;
+  name: string;
+  email?: string | null;
+  avatar?: string | null;
+};
+
+function mapLookupProfile(row: LookupProfileRow): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email || undefined,
+    avatar: row.avatar || undefined,
+    isActive: true,
+    createdAt: 0,
+  };
+}
+
 export const userService = {
   async create(user: Omit<User, 'id' | 'createdAt'> & { id?: string }): Promise<User> {
     const createdAt = new Date().toISOString();
@@ -99,23 +117,29 @@ export const userService = {
     return (data || []).map(mapUserRow);
   },
 
+  /**
+   * Exact, case-insensitive email lookup for Add Friend and invitations.
+   * Profiles are not readable outside your relationships, so this goes
+   * through an RPC that returns display fields only.
+   */
   async getByEmail(email: string): Promise<User | null> {
     const normalized = normalizeEmail(email);
     if (!normalized || isApplePrivateRelayEmail(normalized)) return null;
 
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      // Email input is normalized client-side, but older/imported profiles may
-      // retain casing. Postgres text equality is case-sensitive, so use an
-      // exact case-insensitive match for identity lookup.
-      .ilike('email', normalized)
-      .maybeSingle();
-
+    const { data, error } = await supabase.rpc('find_user_by_email', { p_email: normalized });
     if (error) throw error;
-    if (!data) return null;
 
-    return mapUserRow(data);
+    const row = (Array.isArray(data) ? data[0] : data) as LookupProfileRow | null | undefined;
+    return row ? mapLookupProfile(row) : null;
+  },
+
+  /** Name and avatar of an invite link's or QR code's owner. */
+  async getInviteProfile(id: string): Promise<User | null> {
+    const { data, error } = await supabase.rpc('get_invite_profile', { p_user_id: id });
+    if (error) throw error;
+
+    const row = (Array.isArray(data) ? data[0] : data) as LookupProfileRow | null | undefined;
+    return row ? mapLookupProfile(row) : null;
   },
 
   async getAll(): Promise<User[]> {

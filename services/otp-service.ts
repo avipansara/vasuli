@@ -20,6 +20,10 @@ function getOAuthParams(url: string): URLSearchParams {
 
 
 
+function isEmailRateLimitError(error: { status?: number; code?: string }): boolean {
+  return error.status === 429 || error.code === 'over_email_send_rate_limit';
+}
+
 export interface User {
   id: string;
   name: string;
@@ -54,18 +58,6 @@ export async function sendSignUpCode(params: {
       // Store pending signup info for verification
       await AsyncStorage.setItem('pending_signup', JSON.stringify({ name, email }));
       return { success: true };
-    }
-
-    // Test accounts are real Supabase Auth password users for strict RLS.
-    try {
-      const { data: checkData } = await supabase.functions.invoke('verify-test-otp', {
-        body: { email, action: 'send' },
-      });
-      if (checkData?.success && checkData?.isTestAccount) {
-        return { success: false, error: 'Test accounts must use sign in.' };
-      }
-    } catch (checkError) {
-      console.warn('Failed to check test account status on server:', checkError);
     }
 
     const { error: authError } = await supabase.auth.signInWithOtp({
@@ -110,18 +102,9 @@ export async function sendSignInCode(params: {
       return { success: true };
     }
 
-    // Test account mode - check server-side and skip email sending
-    try {
-      const { data: checkData } = await supabase.functions.invoke('verify-test-otp', {
-        body: { email, action: 'send' },
-      });
-      if (checkData?.success && checkData?.isTestAccount) {
-        return { success: true };
-      }
-    } catch (checkError) {
-      console.warn('Failed to check test account status on server:', checkError);
-    }
-
+    // Every email, including store-review and E2E test accounts, gets a real
+    // code: asking the server first would reveal which emails are test
+    // accounts. Test accounts are recognised when their fixed code is verified.
     const { error: authError } = await supabase.auth.signInWithOtp({
       email,
       options: {
@@ -129,6 +112,13 @@ export async function sendSignInCode(params: {
         shouldCreateUser: true,
       },
     });
+
+    // A code sent moments ago is still valid, and test accounts use a fixed
+    // code, so a send rate limit should not block the code step.
+    if (authError && isEmailRateLimitError(authError)) {
+      await AsyncStorage.setItem('pending_signin', JSON.stringify({ email }));
+      return { success: true };
+    }
 
     if (authError) {
       console.error('Error sending Supabase Auth OTP:', authError);
@@ -183,18 +173,6 @@ export async function verifySignUpCode(params: {
       await AsyncStorage.removeItem('pending_signup');
 
       return { success: true, user };
-    }
-
-    // Test accounts are real Supabase Auth password users for strict RLS.
-    try {
-      const { data: checkData } = await supabase.functions.invoke('verify-test-otp', {
-        body: { email, action: 'send' },
-      });
-      if (checkData?.success && checkData?.isTestAccount) {
-        return { success: false, error: 'Test accounts must use sign in.' };
-      }
-    } catch (checkError) {
-      console.warn('Failed to check test account status on server:', checkError);
     }
 
     const { data, error: authError } = await supabase.auth.verifyOtp({
@@ -263,17 +241,15 @@ export async function verifySignInCode(params: {
       return { success: true, user };
     }
 
-    // Test account mode - call server-side test OTP verification
+    // Store-review and E2E accounts: the server answers the same way for every
+    // email unless the code is that account's fixed code.
     try {
       const { data: verifyData, error: funcError } = await supabase.functions.invoke('verify-test-otp', {
         body: { email, code, action: 'verify' },
       });
 
-      if (!funcError && verifyData?.success && verifyData?.isTestAccount) {
+      if (!funcError && verifyData?.success && verifyData?.isTestAccount && verifyData?.session) {
         const session = verifyData.session;
-        if (!session) {
-          return { success: false, error: 'Test account sign-in failed' };
-        }
 
         const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
           access_token: session.access_token,

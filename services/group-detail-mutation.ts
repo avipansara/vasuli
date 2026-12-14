@@ -11,7 +11,6 @@ import {
   type GroupDetailReadModel,
 } from './group-detail-read-model';
 import { safelyInvalidate, type QueryCacheAdapter, type QueryCacheKey, type QueryCacheSnapshot } from './query-cache-adapter';
-import { userService } from './user-service';
 
 type HomeFriend = User & {
   balance: number;
@@ -20,11 +19,11 @@ type HomeFriend = User & {
 
 export type GroupDetailExpenseMutationDependencies = {
   deleteExpense: (expenseId: string, userName: string) => Promise<void>;
-  getUsersByIds: (userIds: string[]) => Promise<User[]>;
+  /** Recipients are user ids; the server looks up their devices. */
   sendExpenseDeletedNotification: (
-    tokens: string[],
+    recipientUserIds: string[],
     notification: PushNotificationData,
-  ) => Promise<void>;
+  ) => Promise<unknown>;
   createExpenseDeletedNotification: (
     expenseId: string,
     expenseName: string,
@@ -32,12 +31,12 @@ export type GroupDetailExpenseMutationDependencies = {
     deletedBy: string,
     groupName?: string,
     groupId?: string,
+    currency?: string,
   ) => PushNotificationData;
 };
 
 const defaultDependencies: GroupDetailExpenseMutationDependencies = {
   deleteExpense: expenseService.delete,
-  getUsersByIds: userService.getByIds,
   sendExpenseDeletedNotification: notificationService.sendNotificationToUsers,
   createExpenseDeletedNotification,
 };
@@ -121,15 +120,11 @@ async function notifyExpenseParticipants(
     const participantIds = params.splits
       .map(split => split.userId)
       .filter(userId => userId !== params.currentUser.id);
-    const users = await dependencies.getUsersByIds(participantIds);
-    const pushTokens = users
-      .map(user => user.pushToken)
-      .filter((token): token is string => Boolean(token));
 
-    if (pushTokens.length === 0) return;
+    if (participantIds.length === 0) return;
 
     await dependencies.sendExpenseDeletedNotification(
-      pushTokens,
+      participantIds,
       dependencies.createExpenseDeletedNotification(
         params.expense.id,
         params.expense.description,
@@ -137,6 +132,7 @@ async function notifyExpenseParticipants(
         params.currentUser.name,
         params.groupName,
         params.expense.groupId,
+        params.expense.currency,
       ),
     );
   } catch (error) {

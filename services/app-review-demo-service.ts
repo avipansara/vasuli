@@ -2,7 +2,6 @@ import { activityService } from '@/services/activity-service';
 import { expenseService } from '@/services/expense-service';
 import { friendshipService } from '@/services/friendship-service';
 import { groupService } from '@/services/group-service';
-import { settlementService } from '@/services/settlement-service';
 import { userService } from '@/services/user-service';
 import type { Expense, ExpenseSplit, Group, User } from '@/types/database';
 
@@ -24,19 +23,19 @@ function daysAgo(days: number): number {
   return Date.now() - days * 24 * 60 * 60 * 1000;
 }
 
+const DEMO_SETUP_HINT =
+  'Run supabase/fixtures/app-review-demo-friends.sql for the reviewer account first.';
+
+/** Demo friends are seeded server-side; the app cannot create other people's profiles. */
 async function ensureDemoFriend(friend: DemoFriend): Promise<User> {
   const existing = await userService.getByEmail(friend.email);
   if (existing) return existing;
-
-  return userService.create({
-    name: friend.name,
-    email: friend.email,
-    isActive: true,
-  });
+  throw new Error(`App Review demo friend ${friend.email} is missing. ${DEMO_SETUP_HINT}`);
 }
 
 async function ensureAcceptedFriendship(userId: string, friendId: string): Promise<void> {
-  await friendshipService.createAccepted(userId, friendId);
+  if (await friendshipService.areFriends(userId, friendId)) return;
+  throw new Error(`App Review demo friendship is missing. ${DEMO_SETUP_HINT}`);
 }
 
 async function ensureGroup(params: {
@@ -158,45 +157,6 @@ async function ensureExpense(params: {
   return expense;
 }
 
-async function ensureSettlement(params: {
-  group: Group;
-  fromUser: DemoParticipant;
-  toUser: DemoParticipant;
-  amount: number;
-  date: number;
-  notes: string;
-}): Promise<void> {
-  const settlements = await settlementService.getByGroup(params.group.id);
-  const existing = settlements.find(settlement =>
-    settlement.fromUserId === params.fromUser.id &&
-    settlement.toUserId === params.toUser.id &&
-    settlement.amount === params.amount &&
-    settlement.notes === params.notes
-  );
-
-  if (existing) return;
-
-  const settlement = await settlementService.create({
-    groupId: params.group.id,
-    fromUserId: params.fromUser.id,
-    toUserId: params.toUser.id,
-    amount: params.amount,
-    currency: 'USD',
-    date: params.date,
-    notes: params.notes,
-  });
-
-  await activityService.logSettlementCreated({
-    settlementId: settlement.id,
-    fromUserId: params.fromUser.id,
-    fromUserName: params.fromUser.name,
-    toUserName: params.toUser.name,
-    amount: params.amount,
-    groupId: params.group.id,
-    groupName: params.group.name,
-  });
-}
-
 export async function ensureAppReviewDemoData(user: Pick<User, 'id' | 'name' | 'email'>): Promise<void> {
   if (user.name !== 'Apple Reviewer') return;
 
@@ -256,15 +216,6 @@ export async function ensureAppReviewDemoData(user: Pick<User, 'id' | 'name' | '
     group: trip,
     date: daysAgo(3),
     category: 'Transport',
-  });
-
-  await ensureSettlement({
-    group: trip,
-    fromUser: sofia,
-    toUser: reviewer,
-    amount: 45,
-    date: daysAgo(2),
-    notes: 'Partial trip settlement',
   });
 
   await ensureExpense({

@@ -7,6 +7,11 @@ import {
   groupFriendActivityByMonth,
 } from '@/services/friend-detail-module';
 
+vi.mock('@/services/notification-service', () => ({
+  createExpenseDeletedNotification: vi.fn(() => ({ type: 'expense_deleted', title: 'Expense Deleted', body: 'Deleted' })),
+  notificationService: { sendPushNotification: vi.fn() },
+}));
+
 const detail: FriendDetailData = {
   friend: {
     id: 'friend-a',
@@ -108,17 +113,46 @@ describe('Friend detail module', () => {
     const module = createFriendDetailModule({
       readAdapter: { getDetail: async () => detail },
       notificationAdapter: {
-        sendPushNotification: async () => undefined,
+        sendPushNotification: async () => 1,
       },
     });
 
     await expect(module.remind({
       friendId: 'friend-a',
       friendName: 'Asha',
-      friendPushToken: 'push-token',
       currentUserName: 'You',
       balance: 0,
     })).rejects.toThrow('No outstanding balance');
+  });
+
+  it('reminds the friend by user id in the balance currency', async () => {
+    const sendPushNotification = vi.fn(async () => 1);
+    const module = createFriendDetailModule({ readAdapter: { getDetail: async () => detail }, notificationAdapter: { sendPushNotification } });
+
+    await expect(module.remind({ friendId: 'friend-a', friendName: 'Asha', currentUserName: 'Sam', balance: -12.5, currency: 'INR' })).resolves.toBe(true);
+    expect(sendPushNotification).toHaveBeenCalledWith('friend-a', expect.objectContaining({
+      type: 'expense_reminder',
+      body: 'Sam is reminding you about the outstanding balance of ₹12.50',
+    }));
+  });
+
+  it('reports a reminder that reached no device', async () => {
+    const module = createFriendDetailModule({ readAdapter: { getDetail: async () => detail }, notificationAdapter: { sendPushNotification: async () => 0 } });
+
+    await expect(module.remind({ friendId: 'friend-a', friendName: 'Asha', currentUserName: 'Sam', balance: 5, currency: 'USD' })).resolves.toBe(false);
+  });
+
+  it('keeps a deleted expense deleted when the notice fails', async () => {
+    const deleteExpense = vi.fn(async () => undefined);
+    const module = createFriendDetailModule({
+      readAdapter: { getDetail: async () => detail },
+      expenseAdapter: { delete: deleteExpense },
+      notificationAdapter: { sendPushNotification: async () => { throw new Error('push failed'); } },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(module.deleteExpense({ expenseId: 'e1', currentUserName: 'Sam', description: 'Dinner', amount: 10, currency: 'GBP', friendId: 'friend-a' })).resolves.toBeUndefined();
+    expect(deleteExpense).toHaveBeenCalledWith('e1', 'Sam');
   });
 
   it('filters and groups Friend activity without changing chronological order', () => {

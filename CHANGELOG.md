@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+- 2026-12-13 · Reminding a friend now tells you when they haven't turned on notifications, and edited or deleted expense notifications show the expense's currency instead of always using $. Sign-in emails a code to every address, including review and test accounts, and moves on to the code step if a code was requested moments ago.
+
+- 2026-12-13 · Your invite link and QR code now carry a private code: opening them connects right away, while an older link without the code sends you a friend request to accept instead. Profiles are visible only to your friends, groups, and the people you split expenses with. The group "Remind all" button is hidden until it can actually send reminders, and signing out clears everything the app cached for that account.
+
 ## [1.0.32] - 2026-12-10
 
 ### Highlights

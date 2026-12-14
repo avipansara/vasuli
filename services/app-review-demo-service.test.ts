@@ -15,7 +15,7 @@ const demoUsersByEmail: Record<string, any> = {
 const mocks = vi.hoisted(() => ({
   getByEmail: vi.fn(),
   createUser: vi.fn(),
-  createAccepted: vi.fn(),
+  areFriends: vi.fn(),
   getUserGroups: vi.fn(),
   createGroup: vi.fn(),
   getMembers: vi.fn(),
@@ -23,11 +23,9 @@ const mocks = vi.hoisted(() => ({
   getByGroup: vi.fn(),
   getUserExpenses: vi.fn(),
   createExpense: vi.fn(),
-  createSettlement: vi.fn(),
   logGroupCreated: vi.fn(),
   logMemberAdded: vi.fn(),
   logExpenseCreated: vi.fn(),
-  logSettlementCreated: vi.fn(),
 }))
 
 vi.mock('@/services/user-service', () => ({
@@ -39,7 +37,7 @@ vi.mock('@/services/user-service', () => ({
 
 vi.mock('@/services/friendship-service', () => ({
   friendshipService: {
-    createAccepted: mocks.createAccepted,
+    areFriends: mocks.areFriends,
   },
 }))
 
@@ -60,19 +58,11 @@ vi.mock('@/services/expense-service', () => ({
   },
 }))
 
-vi.mock('@/services/settlement-service', () => ({
-  settlementService: {
-    getByGroup: mocks.getByGroup,
-    create: mocks.createSettlement,
-  },
-}))
-
 vi.mock('@/services/activity-service', () => ({
   activityService: {
     logGroupCreated: mocks.logGroupCreated,
     logMemberAdded: mocks.logMemberAdded,
     logExpenseCreated: mocks.logExpenseCreated,
-    logSettlementCreated: mocks.logSettlementCreated,
   },
 }))
 
@@ -83,7 +73,7 @@ describe('ensureAppReviewDemoData', () => {
     vi.clearAllMocks()
     mocks.getByEmail.mockImplementation((email: string) => Promise.resolve(demoUsersByEmail[email] ?? null))
     mocks.createUser.mockImplementation((user: { email: string }) => Promise.resolve(demoUsersByEmail[user.email]))
-    mocks.createAccepted.mockResolvedValue(undefined)
+    mocks.areFriends.mockResolvedValue(true)
     mocks.getUserGroups.mockResolvedValue([])
     mocks.createGroup.mockImplementation((group: { name: string; description?: string }) =>
       Promise.resolve({
@@ -106,15 +96,9 @@ describe('ensureAppReviewDemoData', () => {
         updatedAt: 1,
       })
     )
-    mocks.createSettlement.mockResolvedValue({
-      id: 'settlement-id',
-      amount: 45,
-      createdAt: 1,
-    })
     mocks.logGroupCreated.mockResolvedValue({})
     mocks.logMemberAdded.mockResolvedValue({})
     mocks.logExpenseCreated.mockResolvedValue({})
-    mocks.logSettlementCreated.mockResolvedValue({})
   })
 
   it('does nothing for non-reviewer users', async () => {
@@ -128,16 +112,22 @@ describe('ensureAppReviewDemoData', () => {
     expect(mocks.createExpense).not.toHaveBeenCalled()
   })
 
-  it('creates friends, groups, expenses, a settlement, and activity for the reviewer', async () => {
+  it('creates groups, expenses, and activity with the server-seeded demo friends', async () => {
     await ensureAppReviewDemoData(reviewer)
 
     expect(mocks.getByEmail).toHaveBeenCalledTimes(3)
-    expect(mocks.createAccepted).toHaveBeenCalledTimes(3)
+    expect(mocks.areFriends).toHaveBeenCalledTimes(3)
+    expect(mocks.createUser).not.toHaveBeenCalled()
     expect(mocks.createGroup).toHaveBeenCalledTimes(2)
     expect(mocks.addMember).toHaveBeenCalledTimes(7)
     expect(mocks.createExpense).toHaveBeenCalledTimes(6)
-    expect(mocks.createSettlement).toHaveBeenCalledTimes(1)
     expect(mocks.logExpenseCreated).toHaveBeenCalledTimes(6)
-    expect(mocks.logSettlementCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops with setup instructions when the demo friends were not seeded', async () => {
+    mocks.getByEmail.mockResolvedValue(null)
+
+    await expect(ensureAppReviewDemoData(reviewer)).rejects.toThrow('app-review-demo-friends.sql')
+    expect(mocks.createExpense).not.toHaveBeenCalled()
   })
 })
