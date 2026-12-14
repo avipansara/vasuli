@@ -1,6 +1,7 @@
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { formatCurrency } from '@/utils/currency';
+import { settlementReceiptStatus, type OtherCurrencyBalance } from '@/utils/settlement-receipt-status';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,13 +12,15 @@ export type SettlementReceiptProps = {
   amount: number;
   currency: string;
   friendName: string;
+  /** Balances still owed in other currencies, so a settled currency isn't called all square. */
+  otherOutstanding?: OtherCurrencyBalance[];
   paidByYou: boolean;
   remainingAmount: number;
   reused?: boolean;
   scopeName?: string;
 };
 
-export function SettlementReceipt({ amount, currency, friendName, paidByYou, remainingAmount, scopeName, reused = false }: SettlementReceiptProps) {
+export function SettlementReceipt({ amount, currency, friendName, otherOutstanding, paidByYou, remainingAmount, scopeName, reused = false }: SettlementReceiptProps) {
   const { settle } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const stamp = useSharedValue(reducedMotion || reused ? 1 : 0);
@@ -89,7 +92,7 @@ export function SettlementReceipt({ amount, currency, friendName, paidByYou, rem
       </View>
       <View style={[styles.rule, { borderColor: settle.cardBorder }]} />
       <ThemedText testID="settlement-receipt-status" accessibilityLiveRegion="polite" style={[styles.status, { color: settle.textSecondary }]}>
-        {reused ? 'This settlement was already recorded.' : remainingAmount > 0.005 ? `${formatCurrency(remainingAmount, currency)} remaining with ${friendName}${scopeName ? ` in ${scopeName}` : ''}.` : `You're all square with ${friendName}${scopeName ? ` in ${scopeName}` : ''}.`}
+        {settlementReceiptStatus({ currency, friendName, otherOutstanding, remainingAmount, reused, scopeName })}
       </ThemedText>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.tornEdge}>
         {Array.from({ length: 16 }, (_, index) => <View key={index} style={[styles.tooth, { borderTopColor: settle.receiptPaper }]} />)}

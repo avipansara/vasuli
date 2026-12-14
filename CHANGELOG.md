@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- 2026-12-14 · A friend you owe, or who owes you, in more than one currency no longer drops into "Settled Up" on the Friends tab. The total at the top no longer adds pounds or rupees into dollars: it shows your main currency and lists the others beneath it. After settling one currency in full, the receipt says what's still open in the others instead of "You're all square".
+
 - 2026-12-14 · Adding or editing an expense now saves the expense and its split together, so a dropped connection can no longer leave an expense with a missing or half-saved split, and the server refuses a split that doesn't add up to the total. "Split evenly" on exact amounts now always adds up, even for tiny totals shared by many people, and save errors explain what went wrong. If you added an expense you aren't part of, you can still rename, re-date or delete it, but only the people in it can change the amount or who's in it.
 
 - 2026-12-14 · You can settle balances in British pounds and Indian rupees, not only US dollars. Each currency is settled separately: when you and a friend owe each other in more than one, their page lists each currency with its own Settle button. Friends list cards show each balance in its own currency, and non-group debts in two currencies no longer go missing from a friend's totals.

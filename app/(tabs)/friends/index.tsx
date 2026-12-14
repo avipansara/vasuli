@@ -13,6 +13,7 @@ import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { friendSummaryService } from '@/services/friend-summary-service';
+import { friendHasOutstandingBalance, netTotalsByCurrency } from '@/utils/friend-currency-balances';
 import { friendshipService } from '@/services/friendship-service';
 import { queryKeys } from '@/services/query-keys';
 import type { Expense, User } from '@/types/database';
@@ -29,7 +30,7 @@ interface UserWithBalance extends User {
 
 export default function FriendsScreen() {
   const { colors, friends: friendsTheme, invitations } = useThemeColors();
-  const { formatCurrency } = useCurrency();
+  const { currency: preferredCurrency, formatCurrency } = useCurrency();
   const [refreshing, setRefreshing] = useState(false);
   const { user } = useAuth();
   const currentUserId = user?.id || '';
@@ -152,14 +153,22 @@ export default function FriendsScreen() {
     [handleFriendPress, handleDeleteFriend]
   );
 
-  // Calculate net balance (positive = you are owed, negative = you owe)
-  const netBalance = friends.reduce((sum, f) => sum + f.balance, 0);
+  // Net totals per currency (positive = you are owed, negative = you owe).
+  // Currencies are never added together: the first line shows one currency,
+  // and any others are listed beneath it.
+  const netTotals = useMemo(() => netTotalsByCurrency(friends, preferredCurrency), [friends, preferredCurrency]);
+  const [primaryTotal, ...otherTotals] = netTotals;
+  const netBalance = primaryTotal?.amount ?? 0;
   const balanceLabel = netBalance > 0 ? 'You are owed' : netBalance < 0 ? 'You owe' : 'All settled up';
+  const otherTotalsText = otherTotals
+    .map(total => `+ ${formatCurrency(Math.abs(total.amount), total.currency)} ${total.amount > 0 ? 'owed to you' : 'you owe'}`)
+    .join(' · ');
 
-  // Separate friends with balances and settled friends
+  // Separate friends with balances and settled friends. A friend owed in
+  // several currencies has a display balance of 0 but is not settled.
   const { friendsWithBalance, settledFriends } = useMemo(() => {
-    const withBalance = friends.filter(f => f.balance !== 0);
-    const settled = friends.filter(f => f.balance === 0);
+    const withBalance = friends.filter(friendHasOutstandingBalance);
+    const settled = friends.filter(f => !friendHasOutstandingBalance(f));
     return { friendsWithBalance: withBalance, settledFriends: settled };
   }, [friends]);
 
@@ -175,7 +184,12 @@ export default function FriendsScreen() {
       <View style={styles.header}>
         <View style={{ flexDirection: 'column', gap: 6 }}>
           <ThemedText style={[styles.headerLabel, { color: colors.textSecondary }]}>{balanceLabel}</ThemedText>
-          <ThemedText type="header" style={{ color: balanceColor }}>{formatCurrency(Math.abs(netBalance))}</ThemedText>
+          <ThemedText type="header" style={{ color: balanceColor }}>
+            {formatCurrency(Math.abs(netBalance), primaryTotal?.currency)}
+          </ThemedText>
+          {otherTotalsText ? (
+            <ThemedText style={[styles.headerLabel, { color: colors.textSecondary }]}>{otherTotalsText}</ThemedText>
+          ) : null}
         </View>
         <View style={styles.headerButtons}>
           <ThemedIconButton
