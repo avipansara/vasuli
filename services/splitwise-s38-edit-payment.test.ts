@@ -43,6 +43,7 @@ function readQuery(table: 'expenses' | 'expense_splits', filters: Array<[string,
 const supabase = vi.hoisted(() => ({
   auth: { getSession: vi.fn() },
   from: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase', () => ({ supabase }));
@@ -78,49 +79,38 @@ describe('Splitwise S38: edit an expense after a payment', () => {
     supabase.auth.getSession.mockResolvedValue({
       data: { session: { user: { id: 'auth-alice', email: 'alice@example.com', user_metadata: {} } } },
     });
-    supabase.from.mockImplementation((table: 'expenses' | 'expense_splits') => {
-      if (table === 'expenses') {
-        return {
-          insert: (payload: Record<string, unknown>) => ({
-            select: () => ({
-              single: async () => {
-                const row = expenseRow('expense-1', payload.amount as number);
-                Object.assign(row, payload);
-                state.expenses.push(row);
-                return { data: row, error: null };
-              },
-            }),
-          }),
-          update: (payload: Record<string, unknown>) => ({
-            eq: (_column: string, id: string) => ({
-              is: async () => {
-                const row = state.expenses.find(expense => expense.id === id);
-                Object.assign(row ?? {}, payload);
-                return { error: null };
-              },
-            }),
-          }),
-          select: () => readQuery('expenses', []),
-        };
+    // A stand-in for create_expense / update_expense: each writes the expense
+    // and its splits together.
+    const toSplitRows = (expenseId: string, splits: Record<string, unknown>[]) => splits.map((split, index) => ({
+      id: `split-${state.splits.length + index + 1}`,
+      expense_id: expenseId,
+      user_id: split.userId,
+      amount: split.amount,
+      split_type: split.splitType,
+      percentage: split.percentage,
+    }));
+    supabase.rpc.mockImplementation(async (name: string, args: Record<string, any>) => {
+      if (name === 'create_expense') {
+        const row = { ...expenseRow('expense-1', args.p_expense.amount), paid_by: args.p_expense.paidBy };
+        state.expenses.push(row);
+        state.splits.push(...toSplitRows(row.id, args.p_splits));
+        return { data: row, error: null };
       }
-
-      return {
-        insert: async (payload: Record<string, unknown>[]) => {
-          state.splits.push(...payload.map((split, index) => ({
-            id: `split-${state.splits.length + index + 1}`,
-            ...split,
-          })));
-          return { error: null };
-        },
-        delete: () => ({
-          eq: async (_column: string, expenseId: string) => {
-            state.splits = state.splits.filter(split => split.expense_id !== expenseId);
-            return { error: null };
-          },
-        }),
-        select: () => readQuery('expense_splits', []),
-      };
+      if (name === 'update_expense') {
+        const row = state.expenses.find(expense => expense.id === args.p_expense_id);
+        if (!row) return { data: null, error: { message: 'EXPENSE_NOT_FOUND' } };
+        if ('amount' in args.p_changes) row.amount = args.p_changes.amount;
+        if (args.p_splits) {
+          state.splits = state.splits.filter(split => split.expense_id !== row.id);
+          state.splits.push(...toSplitRows(row.id as string, args.p_splits));
+        }
+        return { data: row, error: null };
+      }
+      return { data: null, error: { message: `unexpected rpc ${name}` } };
     });
+    supabase.from.mockImplementation((table: 'expenses' | 'expense_splits') => ({
+      select: () => readQuery(table, []),
+    }));
   });
 
   it('replaces the splits of an expense edited after a payment', async () => {

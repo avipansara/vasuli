@@ -25,18 +25,21 @@ function getInvitationName(name?: string, email?: string, phone?: string): strin
   return emailName || phone?.trim() || 'A friend';
 }
 
-async function assertSendInvitationEmail(params: {
-  inviteeEmail: string;
-  inviteeName: string;
-  inviterName: string;
-  inviterId: string;
-  invitationId: string;
-}): Promise<void> {
+export const INVITATION_RATE_LIMIT_MESSAGE = "You've sent a lot of invitations recently. Try again later.";
+
+/**
+ * Emails a saved invitation. The function reads the recipient and both names
+ * from the database and checks that the signed-in user sent it, so only the
+ * id is passed.
+ */
+async function assertSendInvitationEmail(invitationId: string): Promise<void> {
   const { data, error } = await supabase.functions.invoke('send-invitation', {
-    body: params,
+    body: { invitationId },
   });
 
   if (error) {
+    const status = (error as { context?: { status?: number } }).context?.status;
+    if (status === 429) throw new Error(INVITATION_RATE_LIMIT_MESSAGE);
     throw new Error(error.message || 'Failed to send invitation email');
   }
   if (data && typeof data === 'object' && 'error' in data && data.error) {
@@ -67,15 +70,13 @@ export const invitationService = {
         throw new Error('You are already friends with this person');
       }
       const friendship = await friendshipService.create(invitation.inviterId, existingUser.id);
-      if (existingUser.pushToken) {
-        try {
-          await notificationService.sendPushNotification(
-            existingUser.pushToken,
-            createInvitationNotification(invitation.inviterName || 'A friend'),
-          );
-        } catch (pushErr) {
-          console.error('Error sending friend request notification:', pushErr);
-        }
+      try {
+        await notificationService.sendPushNotification(
+          existingUser.id,
+          createInvitationNotification(invitation.inviterName || 'A friend'),
+        );
+      } catch (pushErr) {
+        console.error('Error sending friend request notification:', pushErr);
       }
       return { type: 'friend_request', friendship, friend: existingUser };
     }
@@ -112,22 +113,13 @@ export const invitationService = {
 
     if (error) throw error;
 
-    const inviterName = getInvitationName(invitation.inviterName);
-    const inviteeName = getInvitationName(invitation.inviteeName, inviteeEmail, invitation.inviteePhone);
-
     if (isDeliverableEmail(inviteeEmail)) {
       try {
         const invitationId = data?.id != null ? String(data.id) : '';
         if (!invitationId) {
           throw new Error('Invitation insert did not return an id; cannot send email.');
         }
-        await assertSendInvitationEmail({
-          inviteeEmail: String(inviteeEmail),
-          inviteeName: String(inviteeName),
-          inviterName: String(inviterName),
-          inviterId: String(invitation.inviterId),
-          invitationId,
-        });
+        await assertSendInvitationEmail(invitationId);
       } catch (emailErr) {
         console.error('Error sending invitation email:', emailErr);
         await supabase.from('invitations').delete().eq('id', data.id);
@@ -236,7 +228,7 @@ export const invitationService = {
     if (error) throw error;
   },
 
-  async resend(id: string, inviterName?: string): Promise<void> {
+  async resend(id: string): Promise<void> {
     // Get the invitation details
     const { data: inv, error: fetchError } = await supabase
       .from('invitations')
@@ -260,13 +252,7 @@ export const invitationService = {
       throw new Error('This invitation has no deliverable email address.');
     }
 
-    await assertSendInvitationEmail({
-      inviteeEmail,
-      inviteeName: getInvitationName(inv.invitee_name, inviteeEmail, inv.invitee_phone),
-      inviterName: getInvitationName(inviterName),
-      inviterId: inv.inviter_id,
-      invitationId: id,
-    });
+    await assertSendInvitationEmail(id);
   },
 
   /**

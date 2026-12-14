@@ -7,7 +7,6 @@ import {
   notificationService,
 } from './notification-service';
 import { safelyInvalidate, type QueryCacheAdapter, type QueryCacheKey } from './query-cache-adapter';
-import { userService } from './user-service';
 import type { GroupMember, User } from '@/types/database';
 
 export type GroupDetailMemberMutationDependencies = {
@@ -16,7 +15,6 @@ export type GroupDetailMemberMutationDependencies = {
   createFriendship: typeof friendshipService.create;
   logMemberAdded: typeof activityService.logMemberAdded;
   logMemberRemoved: typeof activityService.logMemberRemoved;
-  getUsersByIds: typeof userService.getByIds;
   sendMemberAddedNotification: typeof notificationService.sendPushNotification;
   createMemberAddedNotification: typeof createMemberAddedNotification;
 };
@@ -27,7 +25,6 @@ const defaultDependencies: GroupDetailMemberMutationDependencies = {
   createFriendship: friendshipService.create,
   logMemberAdded: activityService.logMemberAdded,
   logMemberRemoved: activityService.logMemberRemoved,
-  getUsersByIds: userService.getByIds,
   sendMemberAddedNotification: notificationService.sendPushNotification,
   createMemberAddedNotification,
 };
@@ -122,19 +119,17 @@ async function safelyNotifyAddedMembers(
   dependencies: GroupDetailMemberMutationDependencies,
 ): Promise<void> {
   try {
-    const usersToNotify = await dependencies.getUsersByIds(context.memberIds);
+    // The server looks up each member's device; members without one are skipped there.
     await Promise.all(
-      usersToNotify
-        .filter((member): member is User => Boolean(member.pushToken))
-        .map(member => dependencies.sendMemberAddedNotification(
-          member.pushToken!,
-          dependencies.createMemberAddedNotification(
-            context.groupName,
-            context.currentUser.name,
-            member.name,
-            context.groupId,
-          ),
-        )),
+      context.memberIds.map(memberId => dependencies.sendMemberAddedNotification(
+        memberId,
+        dependencies.createMemberAddedNotification(
+          context.groupName,
+          context.currentUser.name,
+          context.users.find(user => user.id === memberId)?.name || 'Someone',
+          context.groupId,
+        ),
+      )),
     );
   } catch (error) {
     console.error('Group member notification failed after membership add:', error);

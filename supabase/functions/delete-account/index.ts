@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { buildDistinctIdInput, parseProjectIdList, posthogDeleteUrl } from './deletion.ts';
+import { analyticsProfileIds, type ProfileIdentityRow, buildDistinctIdInput, parseProjectIdList, posthogDeleteUrl } from './deletion.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
 const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -79,6 +79,28 @@ serve(async (req: Request) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    // Read the profile ids before cleanup anonymizes them: analytics are
+    // identified by public.users.id, not by the auth user id.
+    const authEmail = userData.user.email ?? null;
+    const linkedProfiles = await adminClient
+      .from('users')
+      .select('id, auth_user_id, email')
+      .eq('auth_user_id', userData.user.id);
+    const legacyProfiles = authEmail
+      ? await adminClient
+        .from('users')
+        .select('id, auth_user_id, email')
+        .is('auth_user_id', null)
+        .ilike('email', authEmail.trim().replace(/[\\%_]/g, match => `\\${match}`))
+      : { data: [], error: null };
+    const profileError = linkedProfiles.error ?? legacyProfiles.error;
+    if (profileError) {
+      console.error('delete-account profile lookup failed:', profileError);
+      return jsonResponse({ error: 'Account cleanup failed' }, 500);
+    }
+    const profileRows = [...(linkedProfiles.data ?? []), ...(legacyProfiles.data ?? [])] as ProfileIdentityRow[];
+    const profileIds = analyticsProfileIds(profileRows, userData.user.id, authEmail);
+
     const { error: cleanupError } = await adminClient.rpc('delete_account_data', {
       target_auth_user_id: userData.user.id,
       target_email: userData.user.email ?? null,
@@ -98,18 +120,20 @@ serve(async (req: Request) => {
     // The balance/cleanup RPC has succeeded, so this account deletion is no
     // longer rejectable for outstanding balances. Delete analytics while the
     // request is still authenticated; outages are retained for server retry.
-    const distinctId = await deriveDistinctId(userData.user.id);
-    let analyticsDeleted = false;
-    try {
-      analyticsDeleted = await requestPostHogDeletion(distinctId);
-    } catch (analyticsError) {
-      console.error('delete-account PostHog deletion failed:', analyticsError);
-    }
-    if (!analyticsDeleted) {
-      const { error: retryError } = await adminClient
-        .from('analytics_deletion_retries')
-        .upsert({ distinct_id: distinctId, last_attempt_at: new Date().toISOString() });
-      if (retryError) console.error('delete-account analytics retry record failed:', retryError);
+    for (const profileId of profileIds) {
+      const distinctId = await deriveDistinctId(profileId);
+      let analyticsDeleted = false;
+      try {
+        analyticsDeleted = await requestPostHogDeletion(distinctId);
+      } catch (analyticsError) {
+        console.error('delete-account PostHog deletion failed:', analyticsError);
+      }
+      if (!analyticsDeleted) {
+        const { error: retryError } = await adminClient
+          .from('analytics_deletion_retries')
+          .upsert({ distinct_id: distinctId, last_attempt_at: new Date().toISOString() });
+        if (retryError) console.error('delete-account analytics retry record failed:', retryError);
+      }
     }
 
     const { error: deleteAuthError } = await adminClient.auth.admin.deleteUser(userData.user.id);

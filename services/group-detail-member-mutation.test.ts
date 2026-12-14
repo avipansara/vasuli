@@ -11,7 +11,7 @@ vi.mock('@/services/notification-service', () => ({
 }));
 
 const actor: User = { id: 'user-a', name: 'Alex', isActive: true, createdAt: 1 };
-const member: User = { id: 'user-b', name: 'Blair', isActive: true, createdAt: 1, pushToken: 'token' };
+const member: User = { id: 'user-b', name: 'Blair', isActive: true, createdAt: 1 };
 const groupMember: GroupMember & { user: User } = {
   id: 'member-b', groupId: 'group-1', userId: member.id, role: 'member', joinedAt: 1, user: member,
 };
@@ -23,7 +23,6 @@ function createDependencies(): GroupDetailMemberMutationDependencies {
     createFriendship: vi.fn(async () => ({ id: 'friendship-1', userId: actor.id, friendId: member.id, status: 'pending' as const, createdAt: 1 })),
     logMemberAdded: vi.fn(async () => undefined),
     logMemberRemoved: vi.fn(async () => undefined),
-    getUsersByIds: vi.fn(async () => [member]),
     sendMemberAddedNotification: vi.fn(async () => undefined),
     createMemberAddedNotification: vi.fn(() => ({ type: 'member_added' as const, title: 'Added', body: 'Added' })),
   } as unknown as GroupDetailMemberMutationDependencies;
@@ -42,12 +41,13 @@ describe('Group detail member mutation', () => {
     })).resolves.toBeUndefined();
 
     expect(dependencies.addMember).toHaveBeenCalledWith('group-1', member.id);
-    expect(dependencies.getUsersByIds).toHaveBeenCalledWith([member.id]);
     expect(dependencies.logMemberAdded).toHaveBeenCalledWith(expect.objectContaining({
       groupId: 'group-1',
       memberName: member.name,
     }));
-    expect(dependencies.sendMemberAddedNotification).toHaveBeenCalledWith(member.pushToken, expect.anything());
+    // Recipients are user ids; the server looks up the device.
+    expect(dependencies.sendMemberAddedNotification).toHaveBeenCalledWith(member.id, expect.anything());
+    expect(dependencies.createMemberAddedNotification).toHaveBeenCalledWith('Trip', actor.name, member.name, 'group-1');
   });
 
   it('removes a member after the persistence guard accepts a settled balance', async () => {

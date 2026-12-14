@@ -7,8 +7,8 @@ import { NavigationHeader } from '@/components/ui/screen-header';
 import { MyQRCodeModal } from '@/components/friends/my-qr-code-modal';
 import { useAuth } from '@/contexts/auth-context-otp';
 import { useAnalytics } from '@/contexts/analytics-context';
+import { useMyInviteLink } from '@/hooks/use-my-invite-link';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { buildInvitePath } from '@/lib/invite-deeplink';
 import { invitationService } from '@/services/invitation-service';
 import { trackInviteSent } from '@/lib/analytics/track';
 import { userService } from '@/services/user-service';
@@ -38,6 +38,7 @@ export default function AddFriendScreen() {
   const [matchedUser, setMatchedUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [showMyQR, setShowMyQR] = useState(false);
+  const { url: inviteUrl } = useMyInviteLink(currentUserId || null);
 
   const validEmail = isEmailValid(email);
 
@@ -108,11 +109,11 @@ export default function AddFriendScreen() {
   }
 
   async function handleShareInvite() {
-    if (!currentUserId) return;
+    if (!currentUserId || !inviteUrl) return;
     try {
       await Share.share({
         title: 'Invite to Vasuli',
-        message: `Join me on Vasuli to split expenses: https://split-space.com${buildInvitePath(currentUserId)}`,
+        message: `Join me on Vasuli to split expenses: ${inviteUrl}`,
       });
     } catch {
       // The native share sheet can be dismissed without an action.

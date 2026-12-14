@@ -39,6 +39,7 @@ export const queryKeys = {
     friendRequests: (userId: string) => ['invitations', 'friend-requests', userId] as const,
     sentRequests: (userId: string) => ['invitations', 'sent-requests', userId] as const,
     pendingCount: (userId: string, email: string) => ['invitations', 'pending-count', userId, email] as const,
+    myInviteCode: (userId: string) => ['invitations', 'my-invite-code', userId] as const,
   },
   settlements: {
     detail: (settlementId: string) => ['settlements', 'detail', settlementId] as const,

@@ -31,7 +31,9 @@ const mocks = vi.hoisted(() => {
   const insertPayload = vi.fn()
   const insertSingle = vi.fn()
   const from = vi.fn()
-  return { singleByEmail, singleByAuthUserId, updateSingle, insertPayload, insertSingle, from }
+  const ilikePattern = vi.fn()
+  const orFilter = vi.fn()
+  return { singleByEmail, singleByAuthUserId, updateSingle, insertPayload, insertSingle, from, ilikePattern, orFilter }
 })
 
 vi.mock('@/lib/supabase', () => ({
@@ -62,7 +64,8 @@ describe('linkAuthUserToProfile', () => {
                   ? mocks.singleByAuthUserId
                   : vi.fn(),
           }),
-          ilike: (column: string) => ({
+          ilike: (column: string, pattern: string) => (mocks.ilikePattern(pattern), {
+            or: (filter: string) => (mocks.orFilter(filter), {
             order: () => ({
               order: () => ({
                 limit: () => ({
@@ -73,13 +76,16 @@ describe('linkAuthUserToProfile', () => {
                 }),
               }),
             }),
+            }),
           }),
         }),
         update: () => ({
           eq: () => ({
-            select: () => ({
-              single: mocks.updateSingle,
-              maybeSingle: mocks.updateSingle,
+            is: () => ({
+              select: () => ({
+                single: mocks.updateSingle,
+                maybeSingle: mocks.updateSingle,
+              }),
             }),
           }),
         }),
@@ -112,6 +118,21 @@ describe('linkAuthUserToProfile', () => {
     expect(result.user.email).toBe('existing@example.com')
     expect(result.created).toBe(false)
     expect(mocks.insertSingle).not.toHaveBeenCalled()
+  })
+
+  it('matches the email exactly and only considers unclaimed or own profiles', async () => {
+    await linkAuthUserToProfile({ authUserId: 'auth-1', email: 'john_doe%@example.com' })
+
+    expect(mocks.ilikePattern).toHaveBeenCalledWith('john\\_doe\\%@example.com')
+    expect(mocks.orFilter).toHaveBeenCalledWith('auth_user_id.is.null,auth_user_id.eq.auth-1')
+  })
+
+  it('refuses a profile another sign-in claimed meanwhile', async () => {
+    mocks.singleByEmail.mockResolvedValueOnce({ data: { ...existingUser, auth_user_id: null }, error: null })
+    mocks.updateSingle.mockResolvedValueOnce({ data: null, error: null })
+
+    await expect(linkAuthUserToProfile({ authUserId: 'auth-1', email: 'a@example.com' }))
+      .rejects.toThrow('linked to a different sign-in')
   })
 
   it('creates a profile when no email match exists', async () => {

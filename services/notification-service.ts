@@ -4,6 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
+import { formatCurrency } from '@/utils/currency';
+import { buildPushRequests } from '@/utils/push-request';
 
 const NOTIFICATION_PREFERENCE_PREFIX = 'notifications-enabled:';
 
@@ -18,41 +20,33 @@ export interface PushNotificationData {
   data?: Record<string, any>;
 }
 
+/**
+ * Asks the server to notify friends or group members by user id. The server
+ * checks the relationship and looks up push tokens itself, so the app never
+ * reads anyone else's token. Resolves to how many devices accepted the
+ * notification (0 when no recipient has notifications on); rejects when the
+ * request fails.
+ */
 async function invokeSendPushNotification(
-  tokens: string[],
+  recipientUserIds: string[],
   notification: PushNotificationData
-): Promise<void> {
-  const unique = [...new Set(tokens.map((t) => t.trim()).filter(Boolean))];
-  if (unique.length === 0) return;
-
-  try {
-    const { data, error } = await supabase.functions.invoke('send-push-notification', {
-      body: {
-        tokens: unique,
-        notification: {
-          type: notification.type,
-          title: notification.title,
-          body: notification.body,
-          data: notification.data,
-        },
-      },
-    });
-
-    if (error) {
-      console.error('Error sending push notification:', error.message);
-      return;
-    }
+): Promise<number> {
+  let sent = 0;
+  for (const body of buildPushRequests(recipientUserIds, notification)) {
+    const { data, error } = await supabase.functions.invoke('send-push-notification', { body });
+    if (error) throw new Error(error.message || 'Could not send notification');
     if (data && typeof data === 'object' && 'error' in data && data.error) {
-      console.error('send-push-notification:', String((data as { error: string }).error));
-    } else if (data && typeof data === 'object' && 'rejected' in data && typeof data.rejected === 'number' && data.rejected > 0) {
+      throw new Error(String((data as { error: string }).error));
+    }
+    if (data && typeof data === 'object' && 'rejected' in data && typeof data.rejected === 'number' && data.rejected > 0) {
       console.warn('Push notifications rejected by Expo:', data.rejected);
     }
     if (data && typeof data === 'object' && 'trackingFailures' in data && typeof data.trackingFailures === 'number' && data.trackingFailures > 0) {
       console.warn('Push receipt tracking failed:', data.trackingFailures);
     }
-  } catch (err) {
-    console.error('Error sending push notification:', err);
+    if (data && typeof data === 'object' && 'sent' in data && typeof data.sent === 'number') sent += data.sent;
   }
+  return sent;
 }
 
 Notifications.setNotificationHandler({
@@ -128,18 +122,20 @@ export const notificationService = {
     return token;
   },
 
+  /** Notifies one friend or group member. Resolves to the number of devices reached; rejects if the request fails. */
   async sendPushNotification(
-    expoPushToken: string,
+    recipientUserId: string,
     notification: PushNotificationData
-  ): Promise<void> {
-    await invokeSendPushNotification([expoPushToken], notification);
+  ): Promise<number> {
+    return invokeSendPushNotification([recipientUserId], notification);
   },
 
+  /** Notifies friends or group members. Resolves to the number of devices reached; rejects if the request fails. */
   async sendNotificationToUsers(
-    userTokens: string[],
+    recipientUserIds: string[],
     notification: PushNotificationData
-  ): Promise<void> {
-    await invokeSendPushNotification(userTokens, notification);
+  ): Promise<number> {
+    return invokeSendPushNotification(recipientUserIds, notification);
   },
 
   async scheduleLocalNotification(
@@ -205,11 +201,12 @@ export const createExpenseUpdatedNotification = (
   updatedBy: string,
   groupName?: string,
   groupId?: string,
+  currency?: string,
 ): PushNotificationData => ({
   type: 'expense_updated',
   title: 'Expense Updated',
-  body: `${updatedBy} updated "${expenseName}" to $${amount.toFixed(2)}${groupName ? ` in ${groupName}` : ''}`,
-  data: { expenseId, expenseName, amount, updatedBy, groupName, groupId },
+  body: `${updatedBy} updated "${expenseName}" to ${formatCurrency(amount, currency)}${groupName ? ` in ${groupName}` : ''}`,
+  data: { expenseId, expenseName, amount, currency, updatedBy, groupName, groupId },
 });
 
 export const createExpenseDeletedNotification = (
@@ -219,11 +216,12 @@ export const createExpenseDeletedNotification = (
   deletedBy: string,
   groupName?: string,
   groupId?: string,
+  currency?: string,
 ): PushNotificationData => ({
   type: 'expense_deleted',
   title: 'Expense Deleted',
-  body: `${deletedBy} deleted "${expenseName}" for $${amount.toFixed(2)}${groupName ? ` in ${groupName}` : ''}`,
-  data: { expenseId, expenseName, amount, deletedBy, groupName, groupId },
+  body: `${deletedBy} deleted "${expenseName}" for ${formatCurrency(amount, currency)}${groupName ? ` in ${groupName}` : ''}`,
+  data: { expenseId, expenseName, amount, currency, deletedBy, groupName, groupId },
 });
 
 export const createMemberAddedNotification = (

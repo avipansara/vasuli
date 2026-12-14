@@ -68,7 +68,7 @@ export default function ScanQRScreen() {
 
       try {
         // Check if user exists
-        const friend = await userService.getById(friendId);
+        const friend = await userService.getInviteProfile(friendId);
 
         if (friend) {
           if (!user?.id) {
@@ -108,14 +108,23 @@ export default function ScanQRScreen() {
                 onPress: async () => {
                   try {
                     if (!user?.id) throw new Error('Please sign in before adding a friend.');
-                    await friendshipService.createAccepted(user.id, friendId);
+                    const outcome = await friendshipService.acceptInvite(friendId, {
+                      code: parsed?.code,
+                    });
                     await invalidateFriendRelationshipSurfaces(queryClient, user.id, friendId);
-                    Alert.alert('Connected!', `You and ${friend.name} are now friends.`, [
-                      {
-                        text: 'Done',
-                        onPress: openFriend,
-                      },
-                    ]);
+                    if (outcome === 'accepted') {
+                      Alert.alert('Connected!', `You and ${friend.name} are now friends.`, [
+                        {
+                          text: 'Done',
+                          onPress: openFriend,
+                        },
+                      ]);
+                    } else {
+                      showScanNotice(
+                        'Friend request sent',
+                        `${friend.name} will see your request in Invitations.`,
+                      );
+                    }
                   } catch (addErr: any) {
                     showScanNotice('Error', addErr?.message || 'Failed to connect with user');
                   }

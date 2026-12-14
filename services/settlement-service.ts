@@ -533,29 +533,6 @@ export const settlementService = {
     return mapSettlementRow(data, { preserveNullGroupId: true });
   },
 
-  async create(settlement: Omit<Settlement, 'id' | 'createdAt'>): Promise<Settlement> {
-    const createdAt = new Date().toISOString();
-
-    const { data, error } = await supabase
-      .from('settlements')
-      .insert({
-        group_id: settlement.groupId,
-        from_user_id: settlement.fromUserId,
-        to_user_id: settlement.toUserId,
-        amount: settlement.amount,
-        currency: settlement.currency,
-        date: new Date(settlement.date).toISOString(),
-        notes: settlement.notes || null,
-        created_at: createdAt,
-      })
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return mapSettlementRow(data, { preserveNullGroupId: true });
-  },
-
   async getUserSettlements(userId: string): Promise<Settlement[]> {
     const { data, error } = await supabase
       .from('settlements')
@@ -595,14 +572,6 @@ export const settlementService = {
     return (data || []).map(row => mapSettlementRow(row));
   },
 
-  async delete(id: string): Promise<void> {
-    const { error } = await supabase
-      .from('settlements')
-      .delete()
-      .eq('id', id);
-
-    if (error) throw error;
-  },
 
 };
 

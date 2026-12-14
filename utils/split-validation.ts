@@ -205,13 +205,9 @@ export function getEvenSplitValues(userIds: string[], method: SplitMethod, total
     return Object.fromEntries(userIds.map(userId => [userId, '1']));
   }
 
-  const each = userIds.length > 0 ? totalAmount / userIds.length : 0;
-  const values = Object.fromEntries(userIds.map(userId => [userId, each.toFixed(2)]));
-  if (userIds.length > 0) {
-    const roundedTotal = userIds.slice(0, -1).reduce((sum, userId) => sum + Number(values[userId]), 0);
-    values[userIds[userIds.length - 1]] = Math.max(0, totalAmount - roundedTotal).toFixed(2);
-  }
-  return values;
+  // Same cents as an equal split, so the one-tap amounts always add up to the total.
+  const amounts = allocateCentsByWeight(Math.max(0, totalAmount), userIds.map(() => 1));
+  return Object.fromEntries(userIds.map((userId, index) => [userId, amounts[index].toFixed(2)]));
 }
 
 export interface ExpenseSplitValues {

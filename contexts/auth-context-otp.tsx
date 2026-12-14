@@ -65,8 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const signOut = useCallback(async () => {
-    const clearFriendQueries = () => {
-      queryClient.removeQueries({ queryKey: ['friends'] });
+    // Drop every cached query: expense, settlement and profile caches are not
+    // all keyed by user, so the next account must not see this one's data.
+    const clearCachedQueries = () => {
+      queryClient.clear();
     };
 
     try {
@@ -74,12 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Clear user state
       setUser(null);
-      clearFriendQueries();
+      clearCachedQueries();
     } catch (error) {
       console.error('[Auth] Error during sign out:', error);
       // Still clear user state even if there's an error
       setUser(null);
-      clearFriendQueries();
+      clearCachedQueries();
     }
   }, []);
 

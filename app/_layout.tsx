@@ -257,8 +257,8 @@ function RootLayoutNav() {
           return;
         }
 
-        const { inviterId, invitationId } = parsed;
-        const path = buildInvitePath(inviterId, invitationId);
+        const { inviterId, invitationId, code } = parsed;
+        const path = buildInvitePath(inviterId, invitationId, code);
         router.replace(path as Href);
       } catch (err) {
         console.error('[DeepLink] Error handling invite URL:', err);

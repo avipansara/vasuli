@@ -59,6 +59,7 @@ import { RecurringSavedCard } from '@/components/expenses/recurring-saved-card';
 import type { RecurringSaveResult } from '@/utils/recurring-save-summary';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useExpenseMutations } from '@/hooks/use-expense-mutations';
+import { getExpenseSaveErrorMessage } from '@/services/expense-write-error';
 import NetInfo from '@react-native-community/netinfo';
 import { useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -466,7 +467,7 @@ function ExpenseForm() {
         groupId: isGroup ? selectedGroupId || undefined : undefined,
         error,
       });
-      Alert.alert('Error', 'Failed to create expense');
+      Alert.alert('Error', getExpenseSaveErrorMessage(error, 'Failed to create expense'));
     }
   };
   if (dataLoadError && !dataLoading) {

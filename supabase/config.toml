@@ -1,14 +1,17 @@
 # Supabase local / deploy config — https://supabase.com/docs/guides/functions/function-configuration
 #
-# App login now uses Supabase Auth email OTP. These functions are still invoked
-# from app flows that may only have the anon API key, so they intentionally
-# disable JWT verification at the Edge gateway.
+# User-facing functions require a signed-in user's JWT at the gateway and
+# validate it again inside the handler before using the service role.
 
 [functions.send-invitation]
-verify_jwt = false
+verify_jwt = true
 
-# Same as send-invitation: app may invoke with anon key only.
 [functions.send-push-notification]
+verify_jwt = true
+
+# Called before sign-in with the anon key. The handler compares codes in
+# constant time, limits attempts, and answers identically for unknown emails.
+[functions.verify-test-otp]
 verify_jwt = false
 
 # The handler requires the exact service-role bearer token.

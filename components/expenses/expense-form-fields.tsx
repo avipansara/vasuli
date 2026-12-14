@@ -25,6 +25,8 @@ type AmountFieldProps = {
   /** With both, a pill under the amount changes this expense's currency. */
   currency?: string;
   onCurrencyChange?: (currency: CurrencyCode) => void;
+  /** False shows the amount read-only. Defaults to true. */
+  editable?: boolean;
 };
 
 export function ExpenseAmountField({
@@ -35,10 +37,11 @@ export function ExpenseAmountField({
   onSubmitEditing,
   currency,
   onCurrencyChange,
+  editable = true,
 }: AmountFieldProps) {
   const { colors, settle } = useThemeColors();
   const [choosingCurrency, setChoosingCurrency] = useState(false);
-  const canChooseCurrency = !!currency && !!onCurrencyChange;
+  const canChooseCurrency = editable && !!currency && !!onCurrencyChange;
   return (
     <View style={styles.amountSection}>
       <View style={[styles.amountCard, { backgroundColor: settle.heroBackground, borderColor: settle.heroBorder }]}>
@@ -56,7 +59,9 @@ export function ExpenseAmountField({
             maxFontSizeMultiplier={1.4}
             onSubmitEditing={onSubmitEditing}
             blurOnSubmit={!onSubmitEditing}
+            editable={editable}
             accessibilityLabel="Amount"
+            accessibilityState={{ disabled: !editable }}
             testID={testID}
           />
         </View>

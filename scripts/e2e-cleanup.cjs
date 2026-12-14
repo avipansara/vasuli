@@ -16,7 +16,9 @@ const localDevEnv = readEnvFile(path.resolve(__dirname, '../.env.development.loc
 const SUPABASE_URL = localDevEnv.EXPO_PUBLIC_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = localDevEnv.EXPO_PUBLIC_SUPABASE_KEY || process.env.EXPO_PUBLIC_SUPABASE_KEY;
 const TEST_EMAIL = localDevEnv.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL || process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-const TEST_OTP = localDevEnv.EXPO_PUBLIC_TEST_ACCOUNT_OTP || process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+// Supabase Auth password of the E2E account; the OTP is a fallback for older setups.
+const TEST_PASSWORD = localDevEnv.EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD || process.env.EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD
+  || localDevEnv.EXPO_PUBLIC_TEST_ACCOUNT_OTP || process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
 const EXPECTED_DEV_HOST = (() => {
   try {
     return localDevEnv.EXPO_PUBLIC_SUPABASE_URL
@@ -119,7 +121,7 @@ async function purgeRunScopedDirectExpenses(supabase, runId, { apply }) {
 }
 
 async function main() {
-  if (!SUPABASE_URL || !SUPABASE_KEY || !TEST_EMAIL || !TEST_OTP) {
+  if (!SUPABASE_URL || !SUPABASE_KEY || !TEST_EMAIL || !TEST_PASSWORD) {
     fail('Set the development Supabase environment and E2E account variables first.');
     return;
   }
@@ -150,7 +152,7 @@ async function main() {
   });
   const { error: authError } = await supabase.auth.signInWithPassword({
     email: TEST_EMAIL,
-    password: TEST_OTP,
+    password: TEST_PASSWORD,
   });
   if (authError) throw authError;
 

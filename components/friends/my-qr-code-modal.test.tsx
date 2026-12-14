@@ -5,6 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   shareMock: vi.fn(),
+  inviteLink: { url: null as string | null, isLoading: false, hasCode: true },
+}));
+
+vi.mock('@/hooks/use-my-invite-link', () => ({
+  useMyInviteLink: (userId: string | null | undefined) => ({
+    ...mocks.inviteLink,
+    url: userId ? `https://split-space.com/invite/${userId}?code=secret-code` : null,
+  }),
 }));
 
 vi.mock('@/contexts/theme-context', () => ({
@@ -47,6 +55,7 @@ vi.mock('react-native', async () => {
     share: mocks.shareMock,
   };
   const rn = {
+    ActivityIndicator: () => React.createElement('span', { 'data-testid': 'spinner' }),
     View,
     Text,
     TouchableOpacity,
@@ -122,9 +131,20 @@ describe('MyQRCodeModal', () => {
     expect(mocks.shareMock).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Connect with me on Vasuli',
-        message: expect.stringContaining(user.id),
+        message: expect.stringContaining(`${user.id}?code=secret-code`),
       })
     );
+  });
+
+  it('waits for the private invite code before showing a QR code', () => {
+    mocks.inviteLink.isLoading = true;
+    const { queryByTestId, getByTestId } = render(
+      <MyQRCodeModal visible={true} onClose={vi.fn()} user={{ id: 'u1', name: 'Jane' }} />
+    );
+    mocks.inviteLink.isLoading = false;
+
+    expect(queryByTestId('qr-code-view')).toBeNull();
+    expect(getByTestId('spinner')).toBeTruthy();
   });
 
   it('returns null when user is null', () => {

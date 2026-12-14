@@ -97,9 +97,16 @@ export type FriendRelationshipTotal = {
   direction: 'you_owe' | 'you_are_owed' | 'settled';
 };
 
+export type FriendCurrencyAmount = { currency: string; amount: number };
+
 export type FriendRelationshipProjection = {
   directBalance: number;
   directCurrency?: string;
+  /**
+   * Direct (non-group) balance per outstanding currency. Older servers omit
+   * it; `directBalance`/`directCurrency` cover only a single-currency pair.
+   */
+  directBalances?: FriendCurrencyAmount[];
   groupBalances: FriendGroupBalanceSummary[];
   activity: FriendActivityItem[];
   totalsByCurrency: FriendRelationshipTotal[];

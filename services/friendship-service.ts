@@ -22,6 +22,9 @@ export interface SentFriendshipRequest extends Friendship {
   recipientEmail?: string;
 }
 
+/** `accepted`: now friends. `requested`: a friend request was sent to the inviter. */
+export type InviteAcceptOutcome = 'accepted' | 'requested';
+
 export const friendshipService = {
   /**
    * Create a friendship request
@@ -312,55 +315,36 @@ export const friendshipService = {
   },
 
   /**
-   * Create bidirectional friendship (both users become friends immediately)
-   * Used when accepting invitations, deep links, or QR codes
+   * Connect through an invite link, QR code, or email invitation.
+   *
+   * The server accepts the friendship only when the inviter consented: the
+   * link carries their private invite code, the email invitation is
+   * addressed to the caller, or the inviter already sent a request.
+   * Otherwise it sends the inviter an ordinary friend request.
    */
-  async createAccepted(userId: string, friendId: string): Promise<void> {
-    const createdAt = new Date().toISOString();
-
-    // Check if a friendship row already exists in either direction
-    const { data: existingRow, error: findError } = await supabase
-      .from('friendships')
-      .select('id, status')
-      .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`)
-      .maybeSingle();
-
-    if (findError && findError.code !== 'PGRST116') {
-      console.warn('Error checking existing friendship:', findError);
+  async acceptInvite(
+    inviterId: string,
+    options: { invitationId?: string; code?: string } = {},
+  ): Promise<InviteAcceptOutcome> {
+    const { data, error } = await supabase.rpc('accept_friend_invite', {
+      p_inviter_id: inviterId,
+      p_invitation_id: options.invitationId ?? null,
+      p_code: options.code ?? null,
+    });
+    if (error) throw error;
+    if (data !== 'accepted' && data !== 'requested') {
+      throw new Error('Unexpected response while accepting the invite.');
     }
+    return data;
+  },
 
-    if (existingRow) {
-      if (existingRow.status === 'accepted') {
-        return;
-      }
-      const { error: updateError } = await supabase
-        .from('friendships')
-        .update({ status: 'accepted' })
-        .eq('id', existingRow.id);
-
-      if (updateError) throw updateError;
-      return;
-    }
-
-    // Create friendship
-    const { error: insertError } = await supabase
-      .from('friendships')
-      .insert({
-        user_id: userId,
-        friend_id: friendId,
-        status: 'accepted',
-        created_at: createdAt,
-      });
-
-    if (insertError) {
-      if (insertError.code === '23505') {
-        await supabase
-          .from('friendships')
-          .update({ status: 'accepted' })
-          .or(`and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`);
-        return;
-      }
-      throw insertError;
-    }
+  /** The signed-in user's private invite code, for their link and QR code. */
+  async getMyInviteCode(options: { rotate?: boolean } = {}): Promise<string> {
+    const { data, error } = await supabase.rpc('get_my_friend_invite_code', {
+      p_rotate: options.rotate ?? false,
+    });
+    if (error) throw error;
+    if (typeof data !== 'string' || !data) throw new Error('Invite code unavailable.');
+    return data;
   },
 };

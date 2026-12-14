@@ -24,9 +24,14 @@ function firstQueryParam(v: string | string[] | undefined): string | undefined {
 }
 
 export default function InviteScreen() {
-    const params = useLocalSearchParams<{ id: string | string[]; invitation?: string | string[] }>();
+    const params = useLocalSearchParams<{
+        id: string | string[];
+        invitation?: string | string[];
+        code?: string | string[];
+    }>();
     const id = firstQueryParam(params.id);
     const invitation = params.invitation;
+    const inviteCode = firstQueryParam(params.code);
     const { gradients, colors, isDark } = useThemeColors();
     const { user } = useAuth();
     const { service: analytics } = useAnalytics();
@@ -39,19 +44,19 @@ export default function InviteScreen() {
     useEffect(() => {
         if (!id) return;
         const invId = firstQueryParam(invitation);
-        const path = buildInvitePath(String(id), invId);
+        const path = buildInvitePath(String(id), invId, inviteCode);
         if (user) {
             AsyncStorage.removeItem(PENDING_INVITE_PATH_KEY).catch(() => undefined);
         } else {
             AsyncStorage.setItem(PENDING_INVITE_PATH_KEY, path).catch(() => undefined);
         }
-    }, [id, invitation, user]);
+    }, [id, invitation, inviteCode, user]);
 
     useEffect(() => {
         async function loadInviter() {
             if (!id) return;
             try {
-                const inviterUser = await userService.getById(String(id));
+                const inviterUser = await userService.getInviteProfile(String(id));
                 setInviter(inviterUser);
             } catch (error) {
                 console.error('Error loading inviter:', error);
@@ -117,16 +122,30 @@ export default function InviteScreen() {
                 console.warn('[InviteScreen] Formal invite lookup skipped:', inviteErr);
             }
 
-            // Always establish bidirectional friendship
-            await friendshipService.createAccepted(user.id, inviter.id);
+            // The server connects immediately only when the inviter consented
+            // (private link code or an email invitation); otherwise it sends
+            // the inviter a friend request.
+            const outcome = await friendshipService.acceptInvite(inviter.id, {
+                invitationId,
+                code: inviteCode,
+            });
 
             // Invalidate query caches across app
             await invalidateFriendRelationshipSurfaces(queryClient, user.id, inviter.id);
 
-            trackInviteAccepted(analytics, isFormalInvite ? 'email' : 'link');
+            if (outcome === 'accepted') {
+                trackInviteAccepted(analytics, isFormalInvite ? 'email' : 'link');
+            }
 
             await AsyncStorage.removeItem(PENDING_INVITE_PATH_KEY).catch(() => undefined);
-            Alert.alert('Success', `You are now connected with ${inviter.name}`);
+            if (outcome === 'accepted') {
+                Alert.alert('Connected', `You are now connected with ${inviter.name}.`);
+            } else {
+                Alert.alert(
+                    'Friend request sent',
+                    `${inviter.name} will see your request in Invitations.`,
+                );
+            }
             router.replace('/(tabs)');
         } catch (error) {
             console.error('Error accepting invitation:', error);

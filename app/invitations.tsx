@@ -18,7 +18,6 @@ import {
   notificationService,
 } from '@/services/notification-service';
 import { queryKeys } from '@/services/query-keys';
-import { userService } from '@/services/user-service';
 import type { Invitation } from '@/types/database';
 import { formatDate } from '@/utils/date';
 import { getSentInvitationDisplay } from '@/utils/invitation-display';
@@ -203,20 +202,17 @@ export default function InvitationsScreen() {
       await friendshipService.accept(request.id);
       trackInviteAccepted(analytics, 'friend_request');
 
-      // Acceptance must succeed even if the requester has no token or push
-      // delivery is temporarily unavailable.
+      // Acceptance must succeed even if the requester has notifications off or
+      // push delivery is temporarily unavailable.
       try {
-        const requester = await userService.getById(request.userId);
-        if (requester?.pushToken) {
-          await notificationService.sendPushNotification(
-            requester.pushToken,
-            createInvitationAcceptedNotification(
-              user?.name?.trim() || 'Your friend',
-              undefined,
-              userId,
-            ),
-          );
-        }
+        await notificationService.sendPushNotification(
+          request.userId,
+          createInvitationAcceptedNotification(
+            user?.name?.trim() || 'Your friend',
+            undefined,
+            userId,
+          ),
+        );
       } catch (pushError) {
         console.error('Error sending friend request acceptance notification:', pushError);
       }
@@ -307,11 +303,8 @@ export default function InvitationsScreen() {
         return;
       }
 
-      await invitationService.updateStatus(invitation.id, 'accepted');
-
-      if (userId) {
-        await friendshipService.createAccepted(userId, invitation.inviterId);
-      }
+      // Marks the invitation accepted and connects, in one server call.
+      await friendshipService.acceptInvite(invitation.inviterId, { invitationId: invitation.id });
       trackInviteAccepted(analytics, 'email');
 
       Alert.alert('Success', 'Invitation accepted!');

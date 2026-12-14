@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
   const pendingStatusEq = vi.fn()
   const pendingFriendIdEq = vi.fn(() => ({ eq: pendingStatusEq }))
   const from = vi.fn()
+  const rpc = vi.fn()
   const getByIds = vi.fn()
   const getFriends = vi.fn()
   const selectOr = vi.fn()
@@ -27,6 +28,7 @@ const mocks = vi.hoisted(() => {
   const insertMockResult = { error: null }
   const updateOr = vi.fn()
   return {
+    rpc,
     single,
     updateIdEq,
     updateStatusEq,
@@ -50,6 +52,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: mocks.from,
+    rpc: mocks.rpc,
   },
 }))
 
@@ -246,53 +249,30 @@ describe('friendshipService', () => {
     ).resolves.toEqual([])
   })
 
-  describe('createAccepted', () => {
-    it('inserts accepted friendship when no relationship exists', async () => {
-      mocks.selectMaybeSingle.mockResolvedValue({ data: null, error: null })
+  describe('acceptInvite', () => {
+    it('lets the server decide, passing the invitation and code', async () => {
+      mocks.rpc.mockResolvedValue({ data: 'accepted', error: null })
 
-      await friendshipService.createAccepted('user-a', 'user-b')
+      await expect(friendshipService.acceptInvite('inviter', { code: 'c0de' })).resolves.toBe('accepted')
 
-      expect(mocks.insertMock).toHaveBeenCalledWith(expect.objectContaining({
-        user_id: 'user-a',
-        friend_id: 'user-b',
-        status: 'accepted',
-      }))
-    })
-
-    it('updates existing pending or declined row to accepted', async () => {
-      mocks.selectMaybeSingle.mockResolvedValue({
-        data: { id: 'fs-pending', status: 'pending' },
-        error: null,
+      expect(mocks.rpc).toHaveBeenCalledWith('accept_friend_invite', {
+        p_inviter_id: 'inviter',
+        p_invitation_id: null,
+        p_code: 'c0de',
       })
-
-      await friendshipService.createAccepted('user-a', 'user-b')
-
-      expect(mocks.updateIdEq).toHaveBeenCalledWith('id', 'fs-pending')
       expect(mocks.insertMock).not.toHaveBeenCalled()
     })
 
-    it('does nothing when friendship is already accepted', async () => {
-      mocks.selectMaybeSingle.mockResolvedValue({
-        data: { id: 'fs-accepted', status: 'accepted' },
-        error: null,
-      })
+    it('reports a sent request when the inviter has not consented', async () => {
+      mocks.rpc.mockResolvedValue({ data: 'requested', error: null })
 
-      await friendshipService.createAccepted('user-a', 'user-b')
-
-      expect(mocks.updateIdEq).not.toHaveBeenCalled()
-      expect(mocks.insertMock).not.toHaveBeenCalled()
+      await expect(friendshipService.acceptInvite('inviter')).resolves.toBe('requested')
     })
 
-    it('falls back to updating status when insert hits unique constraint 23505', async () => {
-      mocks.selectMaybeSingle.mockResolvedValue({ data: null, error: null })
-      mocks.insertMock.mockReturnValue({
-        error: { code: '23505', message: 'duplicate key' },
-      })
-      mocks.insertMockResult.error = { code: '23505', message: 'duplicate key' } as any
+    it('surfaces server errors', async () => {
+      mocks.rpc.mockResolvedValue({ data: null, error: new Error('INVITE_INVALID') })
 
-      await friendshipService.createAccepted('user-a', 'user-b')
-
-      expect(mocks.updateOr).toHaveBeenCalled()
+      await expect(friendshipService.acceptInvite('inviter')).rejects.toThrow('INVITE_INVALID')
     })
   })
 })

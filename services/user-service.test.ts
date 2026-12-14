@@ -6,12 +6,14 @@ const mocks = vi.hoisted(() => {
   const maybeSingle = vi.fn()
   const from = vi.fn()
   const invoke = vi.fn()
-  return { single, maybeSingle, from, invoke }
+  const rpc = vi.fn()
+  return { single, maybeSingle, from, invoke, rpc }
 })
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: mocks.from,
+    rpc: mocks.rpc,
     functions: { invoke: mocks.invoke },
   },
 }))
@@ -70,39 +72,33 @@ describe('userService.getById', () => {
 describe('userService.getByEmail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.from.mockImplementation(() => ({
-      select: () => ({
-        ilike: () => ({ maybeSingle: mocks.maybeSingle }),
-      }),
-    }))
   })
 
-  it('normalizes email input and finds profiles regardless of stored casing', async () => {
-    mocks.maybeSingle.mockResolvedValue({
-      data: {
-        id: 'u2',
-        name: 'Casey User',
-        email: 'Casey@Example.com',
-        phone: null,
-        avatar: null,
-        push_token: null,
-        is_active: true,
-        created_at: '2025-01-01T00:00:00.000Z',
-      },
+  it('looks up the normalized email through the exact-match RPC', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [{ id: 'u2', name: 'Casey User', email: 'Casey@Example.com', avatar: null }],
       error: null,
     })
 
     const user = await userService.getByEmail(' CASEY@example.com ')
 
-    expect(user?.id).toBe('u2')
-    expect(mocks.maybeSingle).toHaveBeenCalledOnce()
+    expect(mocks.rpc).toHaveBeenCalledWith('find_user_by_email', { p_email: 'casey@example.com' })
+    expect(user).toMatchObject({ id: 'u2', name: 'Casey User', email: 'Casey@Example.com' })
+    expect(user?.pushToken).toBeUndefined()
+    expect(mocks.from).not.toHaveBeenCalled()
+  })
+
+  it('returns null when nobody uses the email', async () => {
+    mocks.rpc.mockResolvedValue({ data: [], error: null })
+
+    await expect(userService.getByEmail('nobody@example.com')).resolves.toBeNull()
   })
 
   it('does not query profiles for Apple private relay email addresses', async () => {
     const user = await userService.getByEmail('hidden-token@privaterelay.appleid.com')
 
     expect(user).toBeNull()
-    expect(mocks.from).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalled()
   })
 })
 

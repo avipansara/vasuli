@@ -15,6 +15,7 @@ import { trackSettlementCancelled, trackSettlementCreated, trackSettlementCreati
 import type { FriendRelationshipProjection } from '@/services/friend-detail-service';
 import type { User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
+import { chooseSettlementCurrency, relationshipScopeForCurrency } from '@/utils/friend-currency-balances';
 import { getVisibleEmail } from '@/utils/validation';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -32,7 +33,7 @@ interface UserWithBalance extends User {
 }
 
 export default function FriendSettleScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, currency: requestedCurrency } = useLocalSearchParams<{ id: string; currency?: string }>();
   const insets = usePlatformSafeAreaInsets();
   const { user } = useAuth();
   const { service: analytics } = useAnalytics();
@@ -116,6 +117,7 @@ export default function FriendSettleScreen() {
     <FriendSettleContent
       friend={friend}
       relationship={relationship}
+      requestedCurrency={requestedCurrency}
       currentUserId={currentUserId}
       currentUser={user!}
       paymentIntentIdRef={paymentIntentIdRef}
@@ -129,6 +131,7 @@ export default function FriendSettleScreen() {
 function FriendSettleContent({
   friend,
   relationship,
+  requestedCurrency,
   currentUserId,
   currentUser,
   paymentIntentIdRef,
@@ -138,6 +141,8 @@ function FriendSettleContent({
 }: {
   friend: UserWithBalance;
   relationship: FriendRelationshipProjection | null;
+  /** The currency chosen on the friend page; each currency settles on its own. */
+  requestedCurrency?: string;
   currentUserId: string;
   currentUser: User;
   paymentIntentIdRef: MutableRefObject<string | null>;
@@ -152,9 +157,11 @@ function FriendSettleContent({
   const { currency: preferredCurrency, formatCurrency: formatCurrencyContext } = useCurrency();
   const { service: analytics } = useAnalytics();
 
-  const settlementCurrency = relationship?.settleableTotal?.currency ?? relationship?.zeroNetCurrency;
-
-  const netAmount = relationship?.settleableTotal?.amount ?? 0;
+  const settlementCurrency = relationship ? chooseSettlementCurrency(relationship, requestedCurrency) : undefined;
+  const scope = relationship && settlementCurrency
+    ? relationshipScopeForCurrency(relationship, settlementCurrency)
+    : null;
+  const netAmount = scope?.netAmount ?? 0;
   const handleCommit = async (amount: number) => {
     if (!relationship || !settlementCurrency) {
       throw new Error('Choose one currency with an outstanding balance before settling.');
@@ -168,8 +175,8 @@ function FriendSettleContent({
         paymentIntentId,
         currency: settlementCurrency,
         amount,
-        directBalance: relationship.directBalance,
-        groupBalances: relationship.groupBalances,
+        directBalance: scope?.directBalance ?? 0,
+        groupBalances: scope?.groupBalances ?? [],
         date: Date.now(),
         expectedBalance: netAmount,
         friend,
@@ -256,18 +263,18 @@ function FriendSettleContent({
 
         {!settlementCurrency ? (
           <ThemedText style={[styles.helperText, { color: settle.textSecondary }]}>
-            This relationship has balances in multiple currencies. Open the Friend detail page and choose one currency to settle.
+            You have balances with {friend.name} in more than one currency. Go back and choose which one to settle.
           </ThemedText>
         ) : (
           <FriendSettlementConfirmation
-            key={`${friend.id}:${netAmount}:${relationship?.directBalance ?? 0}:${relationship?.groupBalances.map(group => `${group.groupId}:${group.amount}`).join('|') ?? ''}`}
+            key={`${friend.id}:${settlementCurrency}:${netAmount}:${scope?.directBalance ?? 0}:${scope?.groupBalances.map(group => `${group.groupId}:${group.amount}`).join('|') ?? ''}`}
             friendName={friend.name}
             currentUserId={currentUserId}
             friendId={friend.id}
             netAmount={netAmount}
             currency={settlementCurrency}
-            directBalance={relationship?.directBalance ?? 0}
-            groupBalances={relationship?.groupBalances ?? []}
+            directBalance={scope?.directBalance ?? 0}
+            groupBalances={scope?.groupBalances ?? []}
             onCommit={handleCommit}
             onRefresh={onRefresh}
             onDone={handleDone}

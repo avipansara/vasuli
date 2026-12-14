@@ -177,18 +177,41 @@ describe('otpService App Review account', () => {
     })
   })
 
-  it('accepts the built-in Apple reviewer email as a test sign-in without sending OTP', async () => {
-    mocks.invoke.mockResolvedValueOnce({ data: { success: true, isTestAccount: true }, error: null })
-
+  it('sends the normal email code to test accounts without asking which emails are test accounts', async () => {
     const result = await otpService.sendSignInCode({
       email: ' Reviewer@Example.Test ',
     })
 
     expect(result).toEqual({ success: true })
-    expect(mocks.invoke).toHaveBeenCalledWith('verify-test-otp', {
-      body: { email: 'reviewer@example.test', action: 'send' },
-    })
-    expect(mocks.signInWithOtp).not.toHaveBeenCalled()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+    expect(mocks.signInWithOtp).toHaveBeenCalledWith(expect.objectContaining({ email: 'reviewer@example.test' }))
+  })
+
+  it('still moves to the code step when Supabase rate-limits the email', async () => {
+    mocks.signInWithOtp.mockResolvedValueOnce({ error: { status: 429, code: 'over_email_send_rate_limit', message: 'Too many' } })
+
+    const result = await otpService.sendSignInCode({ email: 'reviewer@example.test' })
+
+    expect(result).toEqual({ success: true })
+    expect(mocks.setItem).toHaveBeenCalledWith('pending_signin', JSON.stringify({ email: 'reviewer@example.test' }))
+  })
+
+  it('reports other email send failures', async () => {
+    mocks.signInWithOtp.mockResolvedValueOnce({ error: { status: 500, message: 'SMTP down' } })
+
+    const result = await otpService.sendSignInCode({ email: 'person@example.com' })
+
+    expect(result).toEqual({ success: false, error: 'SMTP down' })
+  })
+
+  it('falls back to the email code when the server does not recognise the code', async () => {
+    mocks.invoke.mockResolvedValueOnce({ data: { success: false, isTestAccount: false }, error: null })
+
+    const result = await otpService.verifySignInCode({ email: 'existing@example.com', code: '123456' })
+
+    expect(result.success).toBe(true)
+    expect(mocks.verifyOtp).toHaveBeenCalledWith({ email: 'existing@example.com', token: '123456', type: 'email' })
+    expect(mocks.setSession).not.toHaveBeenCalled()
   })
 
   it('requests the Google account chooser and syncs the returned session', async () => {

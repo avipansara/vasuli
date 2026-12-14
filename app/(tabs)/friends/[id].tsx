@@ -29,6 +29,7 @@ import type { Expense, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { normalizeBalance } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
+import { outstandingCurrencyTotals, relationshipScopeForCurrency } from '@/utils/friend-currency-balances';
 import { getFirstName, getVisibleEmail } from '@/utils/validation';
 import { trackExpenseDeleted } from '@/lib/analytics/track';
 import { webSafeAreaProps } from '@/utils/web-safe-area';
@@ -254,7 +255,8 @@ export default function FriendDetailScreen() {
                 currentUserName: user?.name || 'Unknown',
                 description: expenseToDelete?.description,
                 amount: expenseToDelete?.amount,
-                friendPushToken: friend?.pushToken,
+                currency: expenseToDelete?.currency,
+                friendId: id,
               });
               trackExpenseDeleted(analytics, {
                 groupId: expenseToDelete?.groupId,
@@ -335,14 +337,17 @@ export default function FriendDetailScreen() {
       const reminderSent = await friendDetailModule.remind({
         friendId: id,
         friendName: friend.name,
-        friendPushToken: friend.pushToken,
         currentUserName: user?.name || 'Someone',
         balance,
+        currency: relationship?.settleableTotal?.currency ?? relationship?.directCurrency ?? preferredCurrency,
       });
       if (reminderSent) {
-        Alert.alert('Success', 'Reminder sent!');
+        Alert.alert('Reminder Sent', `${getFirstName(friend.name)} will get a notification.`);
       } else {
-        Alert.alert('Info', 'Reminder notifications will be sent when push token storage is implemented');
+        Alert.alert(
+          'Reminder Not Sent',
+          `${getFirstName(friend.name)} hasn't turned on notifications in Vasuli, so they can't get reminders yet.`,
+        );
       }
     } catch (error) {
       console.error('Error sending reminder:', error);
@@ -409,15 +414,31 @@ export default function FriendDetailScreen() {
   }
 
   const directBalance = relationship.directBalance;
-  const combinedBalance = relationship.settleableTotal?.amount
-    ?? (relationship.totalsByCurrency.length === 0 ? directBalance : 0);
-  const hasCurrencyAmbiguity = Boolean(
+  // Each currency settles on its own. With one outstanding, the card shows it
+  // and Settle Up opens it; with several, the card lists each with its own
+  // Settle button.
+  const outstandingTotals = outstandingCurrencyTotals(relationship);
+  const combinedBalance = outstandingTotals.length === 1
+    ? outstandingTotals[0].amount
+    : relationship.settleableTotal?.amount
+      ?? (relationship.totalsByCurrency.length === 0 ? directBalance : 0);
+  const hasCurrencyAmbiguity = outstandingTotals.length > 1 || Boolean(
     !relationship.settleableTotal
-    && (
-      relationship.directBalance !== 0
-      || relationship.totalsByCurrency.filter(total => total.amount !== 0).length > 1
-    )
+    && outstandingTotals.length === 0
+    && relationship.directBalance !== 0
   );
+  const cardCurrency = outstandingTotals[0]?.currency
+    ?? relationship.settleableTotal?.currency
+    ?? relationship.directCurrency
+    ?? preferredCurrency;
+  const cardDirectBalance = outstandingTotals.length === 1
+    ? relationshipScopeForCurrency(relationship, cardCurrency).directBalance
+    : directBalance;
+  const settleButtonColor = isDark ? '#10b981' : '#043424';
+  const openSettle = (currency: string) => router.push({
+    pathname: '/friend-settle/[id]',
+    params: { id, currency },
+  } as Href);
   const balance = combinedBalance;
   const groupBalanceCount = groupBalances.filter(summary => summary.direction !== 'settled').length;
   const isOwed = balance > 0;
@@ -445,7 +466,7 @@ export default function FriendDetailScreen() {
     ? `${balanceCopy}, choose a currency to settle`
     : balance === 0
       ? balanceCopy
-      : `${balanceCopy}, ${formatCurrency(Math.abs(balance), relationship.settleableTotal?.currency ?? relationship.directCurrency ?? preferredCurrency)}`;
+      : `${balanceCopy}, ${formatCurrency(Math.abs(balance), cardCurrency)}`;
 
 
   return (
@@ -605,11 +626,11 @@ export default function FriendDetailScreen() {
                 {balanceCardTitle}
               </ThemedText>
 
-              <ThemedText type='subtitle' style={[styles.summaryCardAmount, { color: isDark ? (isOwing ? '#ffb3b0' : isOwed ? '#4edea3' : '#94A3B8') : balanceColor }]}>
-                {hasCurrencyAmbiguity
-                  ? 'Multiple currencies'
-                  : `${isOwing ? '-' : isOwed ? '+' : ''}${formatCurrency(Math.abs(balance), relationship.settleableTotal?.currency ?? relationship.directCurrency ?? preferredCurrency)}`}
-              </ThemedText>
+              {!hasCurrencyAmbiguity && (
+                <ThemedText type='subtitle' style={[styles.summaryCardAmount, { color: isDark ? (isOwing ? '#ffb3b0' : isOwed ? '#4edea3' : '#94A3B8') : balanceColor }]}>
+                  {`${isOwing ? '-' : isOwed ? '+' : ''}${formatCurrency(Math.abs(balance), cardCurrency)}`}
+                </ThemedText>
+              )}
 
               <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
                 {groupBalanceCount > 0
@@ -617,23 +638,57 @@ export default function FriendDetailScreen() {
                   : `Across ${sharedExpensesCount} direct expenses`}
               </ThemedText>
 
-              <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
-                Direct balance: {relationship.directBalance >= 0 ? '+' : ''}{formatCurrency(Math.abs(relationship.directBalance), relationship.directCurrency ?? preferredCurrency)}
-              </ThemedText>
+              {!hasCurrencyAmbiguity && (
+                <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
+                  Direct balance: {cardDirectBalance >= 0 ? '+' : ''}{formatCurrency(Math.abs(cardDirectBalance), cardCurrency)}
+                </ThemedText>
+              )}
             </View>
+
+            {outstandingTotals.length > 1 && (
+              <View style={styles.currencyBalanceList}>
+                {outstandingTotals.map(total => {
+                  const isOwedInCurrency = total.amount > 0;
+                  const label = isOwedInCurrency
+                    ? `${getFirstName(friend.name)} owes you`
+                    : `You owe ${getFirstName(friend.name)}`;
+                  const amountText = formatCurrency(Math.abs(total.amount), total.currency);
+                  return (
+                    <View key={total.currency} style={styles.currencyBalanceRow}>
+                      <View style={styles.currencyBalanceCopy}>
+                        <ThemedText style={{ color: colors.textSecondary }}>{label}</ThemedText>
+                        <ThemedText
+                          type="defaultSemiBold"
+                          style={[styles.currencyBalanceAmount, { color: isOwedInCurrency ? friendDetailTheme.positive : friendDetailTheme.negative }]}>
+                          {`${isOwedInCurrency ? '+' : '-'}${amountText}`}
+                        </ThemedText>
+                      </View>
+                      <TouchableOpacity
+                        style={[styles.currencySettleButton, { backgroundColor: settleButtonColor }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Settle ${amountText} with ${friend.name}`}
+                        accessibilityHint={`Opens the settlement form for the ${total.currency} balance`}
+                        onPress={() => openSettle(total.currency)}>
+                        <ThemedText style={styles.cardQuickActionText}>Settle</ThemedText>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
 
             {balance !== 0 && !hasCurrencyAmbiguity && (
               <View style={styles.cardQuickActions}>
                 <TouchableOpacity
                   style={[styles.cardQuickActionButton, {
-                    backgroundColor: isDark ? '#10b981' : '#043424',
+                    backgroundColor: settleButtonColor,
                     opacity: 1,
                   }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Settle up with ${friend.name}`}
                   accessibilityHint="Opens the settlement form for this balance"
                   accessibilityState={{ disabled: false, busy: false }}
-                  onPress={() => router.push(`/friend-settle/${id}`)}>
+                  onPress={() => openSettle(cardCurrency)}>
                   <IconSymbol size={18} name="banknote" color="#ffffff" />
                   <ThemedText style={[styles.cardQuickActionText, { color: '#ffffff' }]}>Settle Up</ThemedText>
                 </TouchableOpacity>
@@ -910,6 +965,32 @@ const styles = StyleSheet.create({
   cardQuickActions: {
     width: '100%',
     paddingHorizontal: 8,
+  },
+  currencyBalanceList: {
+    width: '100%',
+    paddingHorizontal: 8,
+    gap: 12,
+  },
+  currencyBalanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  currencyBalanceCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  currencyBalanceAmount: {
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  currencySettleButton: {
+    minHeight: 44,
+    minWidth: 88,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardQuickActionButton: {
     width: '100%',

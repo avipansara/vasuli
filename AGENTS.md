@@ -9,8 +9,9 @@ development) backed by Supabase auth, data, and Edge Functions.
 typechecks, and Vitest. Its failure messages say what to change.
 
 Balance and settlement rules live in Postgres, and Vitest only sees a mocked
-Supabase client. After changing SQL, RPCs, or RLS, also run `supabase test db`
-against the local stack.
+Supabase client. After changing SQL, RPCs, or RLS, also run `npm run test:db`
+against a fresh local stack (`npx supabase start`); CI runs it before any
+migration reaches Dev.
 
 `npm run start:prod` points a development build at production data.
 

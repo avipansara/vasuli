@@ -45,6 +45,7 @@ const CLASSIFICATION: Record<string, 'impact' | 'deletion' | { independent: stri
   'invitations.friendRequests': { independent: 'invitations' },
   'invitations.sentRequests': { independent: 'invitations' },
   'invitations.pendingCount': { independent: 'invitations' },
+  'invitations.myInviteCode': { independent: 'private invite code, not expenses' },
   'settlements.detail': { independent: 'settlement records are not edited by expense changes' },
   'users.byIds': { independent: 'profiles' },
 };

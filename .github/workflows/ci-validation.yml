@@ -38,9 +38,34 @@ jobs:
       - name: Run tests
         run: npm run test
 
+  sql-tests:
+    name: Postgres Regression Tests
+    # Balance, settlement and access rules live in Postgres; run their suites
+    # against a disposable local Supabase before any migration reaches Dev.
+    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start local Supabase (database and auth only)
+        run: npx supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta
+
+      - name: Run SQL suites
+        run: npm run test:db
+
   migrate-dev:
     name: Apply Pending Migrations to Dev
-    needs: validate
+    needs: [validate, sql-tests]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
     steps:

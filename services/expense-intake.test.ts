@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Expense } from '@/types/database';
+import { SplitMethod } from '@/components/expenses/expense-split-types';
+import { resolveSplitDraft } from '@/utils/expense-form';
 import { submitExpense } from './expense-intake';
+import { ExpenseWriteError } from './expense-write-error';
 import { createQueryCacheAdapter } from './query-cache-adapter';
 
 function createCache() {
@@ -179,6 +182,65 @@ describe('submitExpense', () => {
     expect(cache.get('group-detail')).toBe(original);
     expect(navigateBack).not.toHaveBeenCalled();
     expect(cache.events).toContain('invalidate:group-detail');
+  });
+
+  it('saves the form\'s cent-exact equal split of an awkward total unchanged', async () => {
+    const cache = createCache();
+    const splits = resolveSplitDraft({ participantIds: ['user-1', 'user-2', 'user-3'], method: SplitMethod.EQUAL, values: {} }, 10) ?? [];
+    const save = vi.fn(async () => expense({ amount: 10 }));
+
+    await submitExpense({
+      target: { kind: 'group', groupId: group.id, memberIds: ['user-1', 'user-2', 'user-3'] },
+      description: 'Dinner',
+      amount: 10,
+      currency: 'USD',
+      date: 1,
+      payerId: user.id,
+      currentUser: user,
+      currentUserId: user.id,
+      splits,
+      group,
+      cache,
+      keys: { home: 'home', groupDetail: 'group-detail' },
+      invalidationKeys: ['home'],
+      save,
+      navigateBack: vi.fn(),
+      logActivity: vi.fn(async () => undefined),
+      warn: vi.fn(),
+    });
+
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ amount: 10 }), [
+      { userId: 'user-1', amount: 3.34, splitType: 'equal' },
+      { userId: 'user-2', amount: 3.33, splitType: 'equal' },
+      { userId: 'user-3', amount: 3.33, splitType: 'equal' },
+    ]);
+  });
+
+  it('rolls back and surfaces the plain message when the server rejects the split', async () => {
+    const cache = createCache();
+    cache.seed('home', [{ id: 'user-2', balance: 0 }]);
+    const rejection = new ExpenseWriteError('EXPENSE_SPLIT_SUM_MISMATCH');
+
+    await expect(submitExpense({
+      target: { kind: 'friends', friendIds: ['user-2'] },
+      description: 'Dinner',
+      amount: 30,
+      currency: 'USD',
+      date: 1,
+      payerId: user.id,
+      currentUser: user,
+      currentUserId: user.id,
+      splits: [{ userId: 'user-1', amount: 15, splitType: 'equal' }, { userId: 'user-2', amount: 15, splitType: 'equal' }],
+      cache,
+      keys: { home: 'home' },
+      invalidationKeys: ['home'],
+      save: vi.fn(async () => { throw rejection; }),
+      navigateBack: vi.fn(),
+      logActivity: vi.fn(async () => undefined),
+      warn: vi.fn(),
+    })).rejects.toThrow("The split doesn't add up to the total.");
+
+    expect(cache.get('home')).toEqual([{ id: 'user-2', balance: 0 }]);
   });
 
   it('keeps the expense when activity logging fails after creation', async () => {

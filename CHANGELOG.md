@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+- 2026-12-14 · Adding or editing an expense now saves the expense and its split together, so a dropped connection can no longer leave an expense with a missing or half-saved split, and the server refuses a split that doesn't add up to the total. "Split evenly" on exact amounts now always adds up, even for tiny totals shared by many people, and save errors explain what went wrong. If you added an expense you aren't part of, you can still rename, re-date or delete it, but only the people in it can change the amount or who's in it.
+
+- 2026-12-14 · You can settle balances in British pounds and Indian rupees, not only US dollars. Each currency is settled separately: when you and a friend owe each other in more than one, their page lists each currency with its own Settle button. Friends list cards show each balance in its own currency, and non-group debts in two currencies no longer go missing from a friend's totals.
+
+- 2026-12-13 · Reminding a friend now tells you when they haven't turned on notifications, and edited or deleted expense notifications show the expense's currency instead of always using $. Sign-in emails a code to every address, including review and test accounts, and moves on to the code step if a code was requested moments ago.
+
+- 2026-12-13 · Your invite link and QR code now carry a private code: opening them connects right away, while an older link without the code sends you a friend request to accept instead. Profiles are visible only to your friends, groups, and the people you split expenses with. The group "Remind all" button is hidden until it can actually send reminders, and signing out clears everything the app cached for that account.
+
 ## [1.0.32] - 2026-12-10
 
 ### Highlights

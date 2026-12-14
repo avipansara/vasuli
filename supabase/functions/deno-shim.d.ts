@@ -36,16 +36,30 @@ declare module "https://esm.sh/@supabase/supabase-js@2" {
     };
   }
 
+  type QueryResult<T> = { data: T | null; error: Error | null };
+
+  /** Chainable PostgREST filter builder; awaiting it returns the rows. */
+  interface FilterBuilder<Row = Record<string, any>> extends PromiseLike<QueryResult<Row[]>> {
+    eq(column: string, value: unknown): FilterBuilder<Row>;
+    neq(column: string, value: unknown): FilterBuilder<Row>;
+    in(column: string, values: readonly unknown[]): FilterBuilder<Row>;
+    is(column: string, value: null | boolean): FilterBuilder<Row>;
+    ilike(column: string, pattern: string): FilterBuilder<Row>;
+    gte(column: string, value: unknown): FilterBuilder<Row>;
+    lte(column: string, value: unknown): FilterBuilder<Row>;
+    or(filters: string): FilterBuilder<Row>;
+    order(column: string, options?: { ascending?: boolean }): FilterBuilder<Row>;
+    limit(count: number): FilterBuilder<Row>;
+    maybeSingle(): Promise<QueryResult<Row>>;
+    single(): Promise<QueryResult<Row>>;
+  }
+
   interface SupabaseClient {
     auth: SupabaseAuth;
     rpc(name: string, args: Record<string, unknown>): Promise<{ error: Error | null }>;
     from(table: string): {
       upsert(values: Record<string, unknown>): Promise<{ error: Error | null }>;
-      select(columns?: string): {
-        order(column: string, options?: { ascending?: boolean }): {
-          limit(count: number): Promise<{ data: Array<Record<string, unknown>> | null; error: Error | null }>;
-        };
-      };
+      select(columns?: string): FilterBuilder;
       delete(): { eq(column: string, value: string): Promise<{ error: Error | null }> };
       update(values: Record<string, unknown>): { eq(column: string, value: string): Promise<{ error: Error | null }> };
     };

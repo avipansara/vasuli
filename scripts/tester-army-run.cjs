@@ -104,6 +104,7 @@ if (require.main === module) {
     'EXPO_PUBLIC_SUPABASE_KEY',
     'EXPO_PUBLIC_TEST_ACCOUNT_EMAIL',
     'EXPO_PUBLIC_TEST_ACCOUNT_OTP',
+    'EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD',
   ]));
   if (devEnv.EXPO_PUBLIC_SUPABASE_URL) {
     try {

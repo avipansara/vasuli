@@ -4,9 +4,8 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import type { GroupPairTotal } from '@/services/group-pair-totals-service';
 import { formatCurrency } from '@/utils/currency';
 import { getFirstName } from '@/utils/validation';
-import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 type BilateralLine = Pick<GroupPairTotal, 'fromUserId' | 'toUserId' | 'amount' | 'currency'>;
 
@@ -66,14 +65,6 @@ export function MemberBilateralLines({
   const otherMembers = (members ?? []).filter(m => m.userId !== targetUserId);
   const settledMembers = otherMembers.filter(m => !pendingOtherUserIds.has(m.userId));
 
-  const handleRemindPress = () => {
-    if (onRemindAll) {
-      onRemindAll();
-      return;
-    }
-    void Haptics.notificationAsync?.(Haptics.NotificationFeedbackType.Success);
-    Alert.alert('Reminders Sent', 'Reminded all pending members to settle up.');
-  };
 
   const hasPending = pendingLines.length > 0;
   const hasSettled = settledMembers.length > 0;
@@ -109,12 +100,13 @@ export function MemberBilateralLines({
             <ThemedText style={[styles.sectionHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
               {`PENDING (${pendingLines.length})`}
             </ThemedText>
-            {targetUserId === currentUserId && (
+            {/* Shown only with a real sender: never confirm reminders that were not sent. */}
+            {targetUserId === currentUserId && onRemindAll && (
               <TouchableOpacity
                 testID="bilateral-remind-all"
                 accessibilityRole="button"
                 accessibilityLabel="Remind all pending members"
-                onPress={handleRemindPress}
+                onPress={onRemindAll}
                 hitSlop={8}>
                 <ThemedText style={[styles.remindAllText, { color: isDark ? '#10B981' : '#047857' }]}>
                   Remind all

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDistinctIdInput, parseProjectIdList, posthogDeleteUrl } from './deletion'
+import { analyticsProfileIds, buildDistinctIdInput, parseProjectIdList, posthogDeleteUrl } from './deletion'
 
 describe('delete-account analytics helpers', () => {
   it('uses the same domain-separated identity input as the client', () => {
@@ -11,5 +11,16 @@ describe('delete-account analytics helpers', () => {
     expect(posthogDeleteUrl('https://us.i.posthog.com/', 'a/b')).toBe(
       'https://us.i.posthog.com/api/projects/a%2Fb/persons/bulk_delete/',
     )
+  })
+
+  it('deletes analytics for the profile ids the app identified with, not the auth id', () => {
+    const rows = [
+      { id: 'profile-linked', auth_user_id: 'auth-1', email: 'me@example.com' },
+      { id: 'profile-legacy', auth_user_id: null, email: ' Me@Example.com ' },
+      { id: 'someone-else', auth_user_id: 'auth-2', email: 'me@example.com' },
+      { id: 'unrelated', auth_user_id: null, email: 'other@example.com' },
+    ]
+    expect(analyticsProfileIds(rows, 'auth-1', 'me@example.com')).toEqual(['profile-linked', 'profile-legacy'])
+    expect(analyticsProfileIds(rows, 'auth-1', null)).toEqual(['profile-linked'])
   })
 })

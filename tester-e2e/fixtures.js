@@ -4,6 +4,15 @@ let fixtureClient;
 
 /** @typedef {{ runId?: string, workerId?: string, testKey?: string }} FixtureOptions */
 
+/**
+ * The E2E account's Supabase Auth password. verify-test-otp no longer uses the
+ * OTP as the password, so set EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD; the OTP is
+ * only a fallback for older setups where both were the same.
+ */
+function testAccountPassword() {
+  return process.env.EXPO_PUBLIC_TEST_ACCOUNT_PASSWORD || process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+}
+
 function getFixtureClient() {
   if (fixtureClient) return fixtureClient;
 
@@ -41,7 +50,7 @@ async function seedOutstandingGroup({
   }
 
   const email = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-  const password = process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+  const password = testAccountPassword();
   if (!email || !password) {
     throw new Error('Run-scoped E2E fixtures require the configured development E2E account.');
   }
@@ -75,7 +84,7 @@ async function seedGroupMembership({
   }
 
   const email = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-  const password = process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+  const password = testAccountPassword();
   if (!email || !password) {
     throw new Error('Run-scoped E2E fixtures require the configured development E2E account.');
   }
@@ -107,7 +116,7 @@ async function seedSettlementReversal({
   }
 
   const email = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-  const password = process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+  const password = testAccountPassword();
   if (!email || !password) {
     throw new Error('Run-scoped E2E fixtures require the configured development E2E account.');
   }
@@ -139,7 +148,7 @@ async function purgeFixtureRun({
   }
 
   const email = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-  const password = process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+  const password = testAccountPassword();
   if (!email || !password) {
     throw new Error('Run-scoped E2E fixtures require the configured development E2E account.');
   }
@@ -168,7 +177,7 @@ async function seedFriendship({
   }
 
   const email = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-  const password = process.env.EXPO_PUBLIC_TEST_ACCOUNT_OTP;
+  const password = testAccountPassword();
   if (!email || !password) {
     throw new Error('Run-scoped E2E fixtures require the configured development E2E account.');
   }
