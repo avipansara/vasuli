@@ -84,11 +84,15 @@ LANGUAGE plpgsql
 SET search_path = public, private, pg_temp
 AS $$
 DECLARE
-  jwt_email text := private.current_app_user_email();
+  jwt_email text;
 BEGIN
+  -- Check the role first: service_role and other server roles have no USAGE
+  -- on schema private, so calling a private function before this would make
+  -- every server-side write to users fail.
   IF current_user NOT IN ('authenticated', 'anon') THEN
     RETURN NEW;
   END IF;
+  jwt_email := private.current_app_user_email();
 
   IF TG_OP = 'INSERT' THEN
     IF NEW.email IS NOT NULL AND lower(btrim(NEW.email)) IS DISTINCT FROM jwt_email THEN

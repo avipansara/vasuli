@@ -255,4 +255,19 @@ BEGIN
 END;
 $$;
 
+-- Server-side writes (service_role has no USAGE on schema private) are not
+-- blocked by the profile guard: it must check the role before calling any
+-- private function.
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE probe uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO public.users (id, name, email) VALUES (probe, 'Service probe', 'service-probe@example.invalid');
+  UPDATE public.users SET email = 'service-probe-2@example.invalid' WHERE id = probe;
+  DELETE FROM public.users WHERE id = probe;
+END;
+$$;
+RESET ROLE;
+
 ROLLBACK;
