@@ -1553,6 +1553,14 @@ export type Database = {
       }
     }
     Functions: {
+      accept_friend_invite: {
+        Args: {
+          p_code?: string
+          p_invitation_id?: string
+          p_inviter_id: string
+        }
+        Returns: string
+      }
       claim_due_recurring_expense_rules: {
         Args: { p_limit?: number }
         Returns: {
@@ -1650,6 +1658,35 @@ export type Database = {
         Args: { p_wakeup_id: string }
         Returns: boolean
       }
+      create_expense: {
+        Args: { p_expense: Json; p_splits: Json }
+        Returns: {
+          amount: number
+          category: string | null
+          created_at: string | null
+          created_by: string
+          currency: string
+          date: string
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string
+          effective_date: string | null
+          group_id: string | null
+          id: string
+          image_url: string | null
+          notes: string | null
+          paid_by: string
+          recurring_rule_id: string | null
+          scheduled_for: string | null
+          updated_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expenses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_recurring_expense_rule: {
         Args: {
           p_confirm_duplicate?: boolean
@@ -1669,6 +1706,15 @@ export type Database = {
       edit_recurring_expense_rule: {
         Args: { p_participants: Json; p_rule: Json; p_rule_id: string }
         Returns: Json
+      }
+      find_user_by_email: {
+        Args: { p_email: string }
+        Returns: {
+          avatar: string
+          email: string
+          id: string
+          name: string
+        }[]
       }
       finish_push_notification: {
         Args: {
@@ -1900,6 +1946,18 @@ export type Database = {
           your_balance: number
         }[]
       }
+      get_invite_profile: {
+        Args: { p_user_id: string }
+        Returns: {
+          avatar: string
+          id: string
+          name: string
+        }[]
+      }
+      get_my_friend_invite_code: {
+        Args: { p_rotate?: boolean }
+        Returns: string
+      }
       get_recurring_expense_rule: { Args: { p_rule_id: string }; Returns: Json }
       get_user_activities: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string }
@@ -2007,6 +2065,35 @@ export type Database = {
       take_mcp_expense_attempt: {
         Args: { p_auth_user_id: string }
         Returns: boolean
+      }
+      update_expense: {
+        Args: { p_changes: Json; p_expense_id: string; p_splits?: Json }
+        Returns: {
+          amount: number
+          category: string | null
+          created_at: string | null
+          created_by: string
+          currency: string
+          date: string
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string
+          effective_date: string | null
+          group_id: string | null
+          id: string
+          image_url: string | null
+          notes: string | null
+          paid_by: string
+          recurring_rule_id: string | null
+          scheduled_for: string | null
+          updated_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "expenses"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
     }
     Enums: {
