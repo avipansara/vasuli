@@ -11,7 +11,7 @@ import { settlementService } from '@/services/settlement-service';
 import { userService } from '@/services/user-service';
 import { queryKeys } from '@/services/query-keys';
 import { useQuery } from '@tanstack/react-query';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useCurrency } from '@/contexts/currency-context';
@@ -60,7 +60,6 @@ export default function SettlementDetailScreen() {
   if (isLoading && !data) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="Settlement" onBack={() => router.back()} />
         <SettlementDetailSkeleton />
       </View>
@@ -70,7 +69,6 @@ export default function SettlementDetailScreen() {
   if (error || (isStale && !isFetching && !data)) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="Settlement" onBack={() => router.back()} />
         <View style={styles.centerContainer}>
           <AsyncErrorState
@@ -86,7 +84,6 @@ export default function SettlementDetailScreen() {
   if (!data || !data.settlement) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="Settlement" onBack={() => router.back()} />
         <View style={styles.centerContainer}>
           <IconSymbol name="questionmark.circle" size={48} color={colors.icon} />
@@ -113,7 +110,6 @@ export default function SettlementDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
       <NavigationHeader title="Settlement" onBack={() => router.back()} />
       
       <ScrollView contentContainerStyle={styles.scrollContent}>

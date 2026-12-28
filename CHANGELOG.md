@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+- 2026-12-27 · Record on a group's Balances tab now settles that balance in that group. Before, it could open a payment in another currency, or say you couldn't pay when the two of you were even overall.
+- 2026-12-25 · Settling up in a group now uses the currency each balance is owed in, and lists a person once per currency. Before, a balance in pounds couldn't be settled there if your own currency was dollars.
+- 2026-12-25 · Groups keeps each currency separate, in the total at the top and on every group. Before, dollars, pounds and rupees were added together and shown in your own currency.
+- 2026-12-25 · You can delete your account once you're settled up. Before, a deleted expense or a payment that cleared several balances at once could block it for good.
+- 2026-12-25 · On phones that use a decimal comma, typing 12,50 now means 12.50 for expenses, splits and payments.
+- 2026-12-25 · Opening an invite link before signing in now asks you to sign in or create an account, instead of saying the link is invalid.
+- 2026-12-25 · Fixed a crash when an expense or payment opened on top of an edit screen, and a blank group page after viewing one of its recurring expenses.
+- 2026-12-25 · Paying someone from a group now works when the two of you also have a balance outside that group. Before, it always said the balance had changed.
+- 2026-12-25 · Only a group's members can see it, admins can add only their own friends, and an invitation can no longer be changed to look like it came from someone else.
+- 2026-12-25 · A recurring expense that fails to load its details while you're offline now says you're offline, and expenses created by a schedule say "Created automatically" on their page as well as in Activity.
+
 ## [1.0.33] - 2026-12-14
 
 ### Highlights

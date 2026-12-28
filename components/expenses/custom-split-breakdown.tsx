@@ -5,7 +5,7 @@ import { UserAvatar } from '@/components/ui/user-avatar';
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { formatCurrency, getCurrencySymbol } from '@/utils/currency';
-import { normalizeCurrencyInput } from '@/utils/validation';
+import { normalizeCurrencyInput, normalizeDecimalInput } from '@/utils/validation';
 import type { SplitProgress } from '@/utils/split-validation';
 import { ExpenseParticipant, SplitMethod } from './expense-split-types';
 
@@ -21,8 +21,7 @@ export interface CustomSplitBreakdownProps {
   onChangeCustomPercentage: (userId: string, value: string) => void;
   onChangeCustomShare: (userId: string, value: string) => void;
   splitProgress: SplitProgress;
-  onSetEvenSplit?: () => void;
-  readyLabel?: string;
+  onSetEvenSplit: () => void;
 }
 
 export function CustomSplitBreakdown({
@@ -38,7 +37,6 @@ export function CustomSplitBreakdown({
   onChangeCustomShare,
   splitProgress,
   onSetEvenSplit,
-  readyLabel = 'Ready to add',
 }: CustomSplitBreakdownProps) {
   const { colors, isDark } = useThemeColors();
 
@@ -124,7 +122,7 @@ export function CustomSplitBreakdown({
               },
             ]}>
             {splitProgress.isBalanced
-              ? readyLabel
+              ? 'Ready to apply'
               : `${splitProgress.remaining > 0 ? formatCurrency(splitProgress.remaining, currency) + ' left' : formatCurrency(Math.abs(splitProgress.remaining), currency) + ' over'}`}
           </ThemedText>
         </View>
@@ -144,7 +142,7 @@ export function CustomSplitBreakdown({
           );
         })}
 
-        {!splitProgress.isBalanced && !!onSetEvenSplit && (
+        {!splitProgress.isBalanced && (
           <TouchableOpacity
             onPress={onSetEvenSplit}
             accessibilityRole="button"
@@ -223,9 +221,9 @@ export function CustomSplitBreakdown({
                 if (splitMethod === SplitMethod.UNEQUAL) {
                   onChangeCustomAmount(participant.id, normalizeCurrencyInput(text));
                 } else if (splitMethod === SplitMethod.PERCENTAGE) {
-                  onChangeCustomPercentage(participant.id, text);
+                  onChangeCustomPercentage(participant.id, normalizeDecimalInput(text));
                 } else {
-                  onChangeCustomShare(participant.id, text);
+                  onChangeCustomShare(participant.id, normalizeDecimalInput(text));
                 }
               }}
               placeholder="0"

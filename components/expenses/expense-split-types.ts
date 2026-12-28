@@ -16,14 +16,13 @@ export interface SplitMethodOption {
   id: SplitMethod;
   label: string;
   icon: IconSymbolName;
-  description: string;
 }
 
 export const SPLIT_METHODS: SplitMethodOption[] = [
-  { id: SplitMethod.EQUAL, label: 'Equal', icon: 'divide.circle', description: 'Split evenly' },
-  { id: SplitMethod.UNEQUAL, label: 'Unequal', icon: 'plusminus', description: 'Enter amounts' },
-  { id: SplitMethod.PERCENTAGE, label: 'Percentage', icon: 'percent', description: 'By percent' },
-  { id: SplitMethod.SHARES, label: 'Shares', icon: 'chart.pie', description: 'By shares' },
+  { id: SplitMethod.EQUAL, label: 'Equal', icon: 'divide.circle' },
+  { id: SplitMethod.UNEQUAL, label: 'Unequal', icon: 'plusminus' },
+  { id: SplitMethod.PERCENTAGE, label: 'Percentage', icon: 'percent' },
+  { id: SplitMethod.SHARES, label: 'Shares', icon: 'chart.pie' },
 ];
 
 export interface ExpenseParticipant {

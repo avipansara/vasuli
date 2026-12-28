@@ -3,9 +3,8 @@ import type {
   FriendRelationshipProjection,
   FriendRelationshipTotal,
 } from '@/services/friend-detail-service';
-
-/** Smallest amount treated as owed; matches the server's 0.01 threshold. */
-const MIN_OUTSTANDING = 0.01;
+import { SETTLED_BALANCE_THRESHOLD } from '@/services/group-balance';
+import type { CurrencyNetTotal } from '@/types/database';
 
 /** One currency of a friend relationship: what to show and what to settle. */
 export type FriendCurrencyScope = {
@@ -20,7 +19,7 @@ export type FriendCurrencyScope = {
 export function outstandingCurrencyTotals(
   relationship: Pick<FriendRelationshipProjection, 'totalsByCurrency'>,
 ): FriendRelationshipTotal[] {
-  return relationship.totalsByCurrency.filter(total => Math.abs(total.amount) >= MIN_OUTSTANDING);
+  return relationship.totalsByCurrency.filter(total => Math.abs(total.amount) >= SETTLED_BALANCE_THRESHOLD);
 }
 
 function directBalanceIn(relationship: FriendRelationshipProjection, currency: string): number {
@@ -62,14 +61,13 @@ export function chooseSettlementCurrency(
   const outstanding = outstandingCurrencyTotals(relationship);
   if (requested && outstanding.some(total => total.currency === requested)) return requested;
   if (outstanding.length === 1) return outstanding[0].currency;
-  if (outstanding.length === 0) return relationship.zeroNetCurrency;
   return undefined;
 }
 
 type FriendBalanceSource = {
   /** Display balance; 0 when balances are in several currencies. */
   balance: number;
-  /** Absent on older cached data, where only `balance` is known. */
+  /** Absent when only `balance` is known. */
   relationship?: Pick<FriendRelationshipProjection, 'totalsByCurrency'>;
 };
 
@@ -80,11 +78,8 @@ type FriendBalanceSource = {
  */
 export function friendHasOutstandingBalance(friend: FriendBalanceSource): boolean {
   if (friend.relationship) return outstandingCurrencyTotals(friend.relationship).length > 0;
-  return Math.abs(friend.balance) >= MIN_OUTSTANDING;
+  return Math.abs(friend.balance) >= SETTLED_BALANCE_THRESHOLD;
 }
-
-/** A signed total across all friends in one currency; positive means you are owed. */
-export type CurrencyNetTotal = { currency: string; amount: number };
 
 /**
  * Net totals across friends, one per currency, never added across currencies.
@@ -103,14 +98,14 @@ export function netTotalsByCurrency(
   for (const friend of friends) {
     if (friend.relationship) {
       for (const total of outstandingCurrencyTotals(friend.relationship)) add(total.currency, total.amount);
-    } else if (Math.abs(friend.balance) >= MIN_OUTSTANDING) {
+    } else if (Math.abs(friend.balance) >= SETTLED_BALANCE_THRESHOLD) {
       add(preferredCurrency, friend.balance);
     }
   }
 
   const outstanding = [...totals.entries()]
     .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
-    .filter(total => Math.abs(total.amount) >= MIN_OUTSTANDING);
+    .filter(total => Math.abs(total.amount) >= SETTLED_BALANCE_THRESHOLD);
   const preferred = outstanding.filter(total => total.currency === preferredCurrency);
   return [...preferred, ...outstanding.filter(total => total.currency !== preferredCurrency)];
 }

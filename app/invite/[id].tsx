@@ -33,7 +33,11 @@ export default function InviteScreen() {
     const invitation = params.invitation;
     const inviteCode = firstQueryParam(params.code);
     const { gradients, colors, isDark } = useThemeColors();
-    const { user } = useAuth();
+    const accentColor = isDark ? '#10b981' : colors.accent;
+    // The dark gradient is a bright teal, too light for white text.
+    const buttonTextColor = isDark ? '#0A0A0F' : '#fff';
+    const { user, isLoading: authLoading } = useAuth();
+    const userId = user?.id;
     const { service: analytics } = useAnalytics();
     const queryClient = useQueryClient();
 
@@ -54,7 +58,8 @@ export default function InviteScreen() {
 
     useEffect(() => {
         async function loadInviter() {
-            if (!id) return;
+            // Only signed-in people may look up who sent an invite.
+            if (!id || !userId) return;
             try {
                 const inviterUser = await userService.getInviteProfile(String(id));
                 setInviter(inviterUser);
@@ -67,18 +72,10 @@ export default function InviteScreen() {
             }
         }
         loadInviter();
-    }, [id]);
+    }, [id, userId]);
 
     const handleAccept = async () => {
-        if (!inviter) return;
-
-        if (!user) {
-            Alert.alert(
-                'Sign in required',
-                'Sign in with your account so we can link you with your friend.',
-            );
-            return;
-        }
+        if (!inviter || !user) return;
 
         if (user.id === inviter.id) {
             Alert.alert('Error', 'You cannot accept your own invitation');
@@ -155,7 +152,7 @@ export default function InviteScreen() {
         }
     };
 
-    if (loading) {
+    if (authLoading || (user && loading)) {
         return (
             <View style={styles.container}>
                 <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
@@ -164,7 +161,7 @@ export default function InviteScreen() {
         );
     }
 
-    if (!inviter) {
+    if (user && !inviter) {
         return (
             <View style={styles.container}>
                 <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
@@ -172,7 +169,7 @@ export default function InviteScreen() {
                     <IconSymbol name="exclamationmark.triangle.fill" size={64} color={colors.error} />
                     <ThemedText style={styles.errorText}>Invitation not found</ThemedText>
                     <TouchableOpacity onPress={() => router.replace('/')} style={styles.button}>
-                        <ThemedText style={styles.buttonText}>Go Home</ThemedText>
+                        <ThemedText style={[styles.buttonText, { color: colors.tint }]}>Go Home</ThemedText>
                     </TouchableOpacity>
                 </View>
             </View>
@@ -188,22 +185,27 @@ export default function InviteScreen() {
                     backgroundColor: isDark ? '#064e3b' : 'rgba(34, 197, 94, 0.12)',
                     borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : 'rgba(34, 197, 94, 0.25)',
                 }]}>
-                    <ThemedText style={[styles.avatarText, { color: isDark ? '#10b981' : colors.accent }]}>
-                        {inviter.name.charAt(0).toUpperCase()}
-                    </ThemedText>
+                    {inviter ? (
+                        <ThemedText style={[styles.avatarText, { color: accentColor }]}>
+                            {inviter.name.charAt(0).toUpperCase()}
+                        </ThemedText>
+                    ) : (
+                        <IconSymbol name="person.badge.plus" size={44} color={accentColor} />
+                    )}
                 </View>
 
                 <ThemedText type="title" style={[styles.title, !isDark && { color: colors.text }]}>
-                    {inviter.name} invited you!
+                    {inviter?.name ?? 'A friend'} invited you!
                 </ThemedText>
 
                 <ThemedText style={[styles.subtitle, !isDark && { color: colors.textSecondary }]}>
-                    Connect on Vasuli to split expenses seamlessly.
+                    {inviter ? 'Connect on Vasuli to split expenses seamlessly.' : 'Sign in or create an account to connect with them on Vasuli.'}
                 </ThemedText>
 
                 <TouchableOpacity
-                    onPress={handleAccept}
+                    onPress={inviter ? handleAccept : () => router.replace('/(auth)/sign-in-otp')}
                     disabled={processing}
+                    accessibilityRole="button"
                     style={[styles.primaryButton, { opacity: processing ? 0.7 : 1 }]}
                 >
                     <LinearGradient
@@ -213,22 +215,27 @@ export default function InviteScreen() {
                         style={styles.gradientButton}
                     >
                         {processing ? (
-                            <ThemedText style={styles.buttonText}>Connecting...</ThemedText>
+                            <ThemedText style={[styles.buttonText, { color: buttonTextColor }]}>Connecting...</ThemedText>
+                        ) : !inviter ? (
+                            <ThemedText style={[styles.buttonText, { color: buttonTextColor }]}>Sign in</ThemedText>
                         ) : (
                             <>
-                                <IconSymbol name="checkmark" size={20} color="#fff" />
-                                <ThemedText style={styles.buttonText}>Accept & Connect</ThemedText>
+                                <IconSymbol name="checkmark" size={20} color={buttonTextColor} />
+                                <ThemedText style={[styles.buttonText, { color: buttonTextColor }]}>Accept & Connect</ThemedText>
                             </>
                         )}
                     </LinearGradient>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                    onPress={() => router.replace('/')}
+                    onPress={() => router.replace(inviter ? '/' : '/(auth)/sign-up-otp')}
+                    accessibilityRole="button"
                     style={styles.secondaryButton}
                 >
-                    <ThemedText style={[styles.secondaryButtonText, { color: colors.textSecondary }]}>
-                        Skip for now
+                    <ThemedText
+                        type={inviter ? 'default' : 'defaultSemiBold'}
+                        style={[styles.secondaryButtonText, { color: inviter ? colors.textSecondary : accentColor }]}>
+                        {inviter ? 'Skip for now' : 'Create an account'}
                     </ThemedText>
                 </TouchableOpacity>
             </View>
@@ -258,6 +265,7 @@ const styles = StyleSheet.create({
     },
     avatarText: {
         fontSize: 40,
+        lineHeight: 48,
         fontWeight: '700',
     },
     title: {
@@ -297,7 +305,6 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     buttonText: {
-        color: '#fff',
         fontSize: 18,
         fontWeight: '600',
     },

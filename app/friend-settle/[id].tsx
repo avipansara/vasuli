@@ -13,12 +13,13 @@ import { friendDetailModule } from '@/services/friend-detail-module';
 import { createPaymentIntentId, settlementModule } from '@/services/settlement-service';
 import { trackSettlementCancelled, trackSettlementCreated, trackSettlementCreationFailed, trackSettlementStarted } from '@/lib/analytics/track';
 import type { FriendRelationshipProjection } from '@/services/friend-detail-service';
+import type { FriendSummary } from '@/services/friend-summary-service';
 import type { User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { chooseSettlementCurrency, outstandingCurrencyTotals, relationshipScopeForCurrency } from '@/utils/friend-currency-balances';
 import { getVisibleEmail } from '@/utils/validation';
 import { useQueryClient } from '@tanstack/react-query';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, type MutableRefObject, useState } from 'react';
 import {
   Alert,
@@ -28,10 +29,6 @@ import {
   View
 } from 'react-native';
 
-interface UserWithBalance extends User {
-  balance: number;
-}
-
 export default function FriendSettleScreen() {
   const { id, currency: requestedCurrency } = useLocalSearchParams<{ id: string; currency?: string }>();
   const insets = usePlatformSafeAreaInsets();
@@ -39,9 +36,8 @@ export default function FriendSettleScreen() {
   const { service: analytics } = useAnalytics();
   const { colors } = useThemeColors();
   const currentUserId = user?.id || '';
-  const queryClient = useQueryClient();
 
-  const [friend, setFriend] = useState<UserWithBalance | null>(null);
+  const [friend, setFriend] = useState<FriendSummary | null>(null);
   const [relationship, setRelationship] = useState<FriendRelationshipProjection | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,7 +84,6 @@ export default function FriendSettleScreen() {
   if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
         <View style={styles.skeletonContainer}>
           <Skeleton height={60} borderRadius={24} style={{ marginBottom: 16 }} />
@@ -102,7 +97,6 @@ export default function FriendSettleScreen() {
   if (loadError || !friend) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
         <AsyncErrorState
           message={loadError || 'Unable to load friend details'}
@@ -121,7 +115,6 @@ export default function FriendSettleScreen() {
       currentUserId={currentUserId}
       currentUser={user!}
       paymentIntentIdRef={paymentIntentIdRef}
-      queryClient={queryClient}
       onRefresh={loadData}
       bottomInset={Platform.OS === 'web' ? 16 : Math.max(insets.bottom, 16)}
     />
@@ -135,25 +128,21 @@ function FriendSettleContent({
   currentUserId,
   currentUser,
   paymentIntentIdRef,
-  queryClient,
   onRefresh,
   bottomInset,
 }: {
-  friend: UserWithBalance;
+  friend: FriendSummary;
   relationship: FriendRelationshipProjection | null;
   /** The currency chosen on the friend page; each currency settles on its own. */
   requestedCurrency?: string;
   currentUserId: string;
   currentUser: User;
   paymentIntentIdRef: MutableRefObject<string | null>;
-  queryClient: {
-    invalidateQueries(options: { queryKey: readonly unknown[] }): Promise<unknown>;
-    setQueryData<T>(queryKey: readonly unknown[], updater: (current: T | undefined) => T): void;
-  };
   onRefresh: () => void;
   bottomInset: number;
 }) {
   const { settle, isDark } = useThemeColors();
+  const queryClient = useQueryClient();
   const { currency: preferredCurrency, formatCurrency: formatCurrencyContext } = useCurrency();
   const { service: analytics } = useAnalytics();
 
@@ -212,7 +201,6 @@ function FriendSettleContent({
 
   return (
     <View style={[styles.container, { backgroundColor: settle.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
       <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
 
       <KeyboardAwareScroll contentContainerStyle={styles.scrollContent}>
@@ -310,12 +298,8 @@ const styles = StyleSheet.create({
   profileCard: {
     padding: 16,
     borderRadius: 20,
-    borderWidth: 0,
-    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
     shadowRadius: 16,
-    elevation: 1,
   },
   profileRow: {
     flexDirection: 'row',

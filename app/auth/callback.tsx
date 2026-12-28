@@ -1,4 +1,3 @@
-import { Stack } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 /**
@@ -10,7 +9,6 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 export default function AuthCallbackScreen() {
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ headerShown: false }} />
       <ActivityIndicator size="small" />
     </View>
   );

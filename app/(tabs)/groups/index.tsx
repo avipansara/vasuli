@@ -1,41 +1,33 @@
-import { CreateGroupModal, GroupCard } from '@/components/groups';
+import { InvitationsButton } from '@/components/friends/invitations-button';
+import { GroupCard } from '@/components/groups';
 import { ThemedText } from '@/components/themed-text';
 import { AsyncErrorState } from '@/components/ui/async-error-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupsListSkeleton } from '@/components/ui/skeleton';
 import { ThemedIconButton } from '@/components/ui/themed-icon-button';
 import { useAuth } from '@/contexts/auth-context-otp';
-import { useAnalytics } from '@/contexts/analytics-context';
 import { useDebouncedQueryInvalidation } from '@/hooks/use-debounced-query-invalidation';
 import { useGroupsHomeRealtime } from '@/hooks/use-realtime';
-import { usePendingInvitationsCount } from '@/hooks/use-pending-invitations';
 import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { groupService } from '@/services/group-service';
-import { trackGroupCreated } from '@/lib/analytics/track';
 import { queryKeys } from '@/services/query-keys';
-import { userService } from '@/services/user-service';
 import type { Group, GroupWithMembers } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { groupTotalsByCurrency } from '@/utils/group-currency-balances';
+import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Animated, FlatList, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 export default function GroupsScreen() {
-  const { colors, invitations, isDark } = useThemeColors();
-  const { formatCurrency } = useCurrency();
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newGroupName, setNewGroupName] = useState('');
-  const [newGroupDescription, setNewGroupDescription] = useState('');
+  const { colors, isDark } = useThemeColors();
+  const { currency: preferredCurrency, formatCurrency } = useCurrency();
   const { user } = useAuth();
-  const { service: analytics } = useAnalytics();
   const currentUserId = user?.id || '';
-  const queryClient = useQueryClient();
   const groupsQueryKey = useMemo(() => queryKeys.groups.list(currentUserId), [currentUserId]);
   const invalidateGroups = useDebouncedQueryInvalidation(groupsQueryKey, 500);
-  const { pendingInvitationCount } = usePendingInvitationsCount();
 
   // Animations
   const [fadeAnim] = useState(() => new Animated.Value(0));
@@ -110,94 +102,43 @@ export default function GroupsScreen() {
     [loadGroups]
   );
 
-  const createGroup = async () => {
-    if (!newGroupName.trim()) {
-      Alert.alert('Error', 'Please enter a group name');
-      return;
-    }
-
-    try {
-      const group = await groupService.create({
-        name: newGroupName.trim(),
-        description: newGroupDescription.trim() || undefined,
-      });
-
-      const currentUser = await userService.getById(currentUserId);
-      if (!currentUser) {
-        await userService.create({
-          name: user?.name ?? 'User',
-          email: user?.email ?? '',
-          isActive: true,
-        });
-      }
-
-      await groupService.addMember(group.id, currentUserId, 'admin');
-
-      trackGroupCreated(analytics, { groupId: group.id, memberCount: 1 });
-      setNewGroupName('');
-      setNewGroupDescription('');
-      setModalVisible(false);
-      queryClient.invalidateQueries({ queryKey: groupsQueryKey });
-    } catch (error) {
-      console.error('Error creating group:', error);
-      Alert.alert('Error', 'Failed to create group');
-    }
+  const labelColor = isDark ? '#9ba6b8' : colors.textSecondary;
+  const currencyTotals = groupTotalsByCurrency(groups, preferredCurrency);
+  const balanceSides = [
+    {
+      label: 'You owe',
+      color: isDark ? '#ffb4ab' : colors.error,
+      amounts: currencyTotals.filter(total => total.owe > 0).map(total => formatCurrency(total.owe, total.currency)),
+    },
+    {
+      label: 'You are owed',
+      color: isDark ? '#10b981' : colors.success,
+      amounts: currencyTotals.filter(total => total.owed > 0).map(total => formatCurrency(total.owed, total.currency)),
+    },
+  ].filter(side => side.amounts.length > 0);
+  if (balanceSides.length === 0) {
+    balanceSides.push({ label: 'All settled up', color: isDark ? '#10b981' : colors.success, amounts: [formatCurrency(0)] });
   }
-
-  const totalBalance = groups.reduce((sum, g) => sum + (g.yourBalance || 0), 0);
-  const totalOwed = groups.reduce((sum, g) => sum + Math.max(g.yourBalance || 0, 0), 0);
-  const totalOwe = groups.reduce((sum, g) => sum + Math.max(-(g.yourBalance || 0), 0), 0);
-  const hasSeparateBalances = totalOwed > 0 && totalOwe > 0;
-  const summaryAccessibilityLabel = hasSeparateBalances
-    ? `You owe ${formatCurrency(totalOwe)} and you are owed ${formatCurrency(totalOwed)}`
-    : totalOwe > 0
-      ? `You owe ${formatCurrency(totalOwe)}`
-      : totalOwed > 0
-        ? `You are owed ${formatCurrency(totalOwed)}`
-        : 'All settled up';
+  const summaryAccessibilityLabel = currencyTotals.length > 0
+    ? balanceSides.map(side => `${side.label} ${side.amounts.join(' and ')}`).join(', ')
+    : 'All settled up';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
-        <View accessible accessibilityRole="summary" accessibilityLabel={`Group balances: ${summaryAccessibilityLabel}`}>
-          {hasSeparateBalances ? (
-            <View style={styles.balanceSummaryRow}>
-              <View>
-                <ThemedText style={[styles.headerLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>You owe</ThemedText>
-                <ThemedText type="header" style={[styles.headerAmount, { color: isDark ? '#ffb4ab' : colors.error }]}>{formatCurrency(totalOwe)}</ThemedText>
-              </View>
-              <View style={{ marginLeft: 32 }}>
-                <ThemedText style={[styles.headerLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>You are owed</ThemedText>
-                <ThemedText type="header" style={[styles.headerAmount, { color: isDark ? '#10b981' : colors.success }]}>{formatCurrency(totalOwed)}</ThemedText>
-              </View>
+        <View style={styles.summary} accessible accessibilityRole="summary" accessibilityLabel={`Group balances: ${summaryAccessibilityLabel}`}>
+          {balanceSides.map(({ label, color, amounts: [main, ...others] }) => (
+            <View key={label}>
+              <ThemedText style={[styles.headerLabel, { color: labelColor }]}>{label}</ThemedText>
+              <ThemedText type="header" style={{ color }}>{main}</ThemedText>
+              {others.map(amount => (
+                <ThemedText key={amount} type="title" style={[styles.otherCurrency, { color }]}>{amount}</ThemedText>
+              ))}
             </View>
-          ) : (
-            <>
-              <ThemedText style={[styles.headerLabel, { color: isDark ? '#9ba6b8' : colors.textSecondary }]}>
-                {totalBalance === 0 ? 'All settled up' : totalOwe > 0 ? 'You owe' : 'You are owed'}
-              </ThemedText>
-              <ThemedText
-                type="header"
-                style={[styles.headerAmount, { color: isDark ? (totalOwe > 0 ? '#ffb4ab' : '#10b981') : (totalOwe > 0 ? colors.error : colors.success) }]}
-              >
-                {formatCurrency(Math.abs(totalBalance))}
-              </ThemedText>
-            </>
-          )}
+          ))}
         </View>
         <View style={styles.headerButtons}>
-          <ThemedIconButton
-            name="bell"
-            size={20}
-            shape="square"
-            accessibilityLabel={pendingInvitationCount > 0
-              ? `${pendingInvitationCount} pending invitation${pendingInvitationCount === 1 ? '' : 's'}`
-              : 'Invitations'}
-            accessibilityHint="View pending invitations and friend requests"
-            badge={pendingInvitationCount > 0 ? pendingInvitationCount : undefined}
-            badgeColor={invitations.danger}
-            onPress={() => router.push('/invitations')}
-          />
+          <InvitationsButton />
           <ThemedIconButton
             name="plus"
             size={20}
@@ -252,16 +193,6 @@ export default function GroupsScreen() {
           showsVerticalScrollIndicator={false}
         />
       )}
-
-      <CreateGroupModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
-        groupName={newGroupName}
-        setGroupName={setNewGroupName}
-        groupDescription={newGroupDescription}
-        setGroupDescription={setNewGroupDescription}
-        onSubmit={createGroup}
-      />
     </View>
   );
 }
@@ -273,33 +204,31 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'ios' ? 60 : 54,
     marginBottom: 16,
   },
+  summary: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 32,
+    rowGap: 4,
+    marginRight: 12,
+  },
   headerButtons: {
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  balanceSummaryRow: {
-    flexDirection: 'row',
-    gap: 20,
+  otherCurrency: {
+    fontSize: 18,
   },
   headerLabel: {
     fontSize: 15,
     fontWeight: '500',
-  },
-  headerAmount: {
-  },
-  addButtonRect: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   listContent: {
     padding: 16,
@@ -317,46 +246,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 40,
-  },
-  emptyIconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    marginBottom: 8,
-    fontSize: 18,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginBottom: 28,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  createButton: {
-    flexDirection: 'row',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 24,
-    alignItems: 'center',
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 1,
-  },
-  createButtonText: {
-    fontWeight: '600',
-    fontSize: 14,
   },
 });

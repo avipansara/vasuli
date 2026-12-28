@@ -4,10 +4,8 @@ export type GroupPairTotal = {
   userA: string;
   userB: string;
   currency: string;
-  /** Signed group-ledger component (user_a perspective). */
+  /** Signed part of the total owed inside this group (user_a perspective). */
   groupAmount: number;
-  /** Signed direct-ledger component (user_a perspective). */
-  directAmount: number;
   /** Canonical debtor. */
   fromUserId: string;
   /** Canonical creditor. */
@@ -21,7 +19,6 @@ type GroupPairTotalRow = {
   user_b: string;
   currency: string;
   group_amount: number;
-  direct_amount: number;
   from_user_id: string;
   to_user_id: string;
   amount: number;
@@ -32,7 +29,7 @@ export type GroupPairLine = Pick<GroupPairTotal, 'fromUserId' | 'toUserId' | 'am
 /**
  * Group-scoped pair line: the group page settles group balances, so member
  * rows must show the group component only — never the combined net that
- * folds direct-ledger debt into the group. Direction derives from the
+ * also counts debt outside the group. Direction derives from the
  * group_amount sign (user_a perspective: positive means user_b owes user_a),
  * matching the RPC's own orientation.
  */
@@ -53,7 +50,6 @@ function mapRow(row: GroupPairTotalRow): GroupPairTotal {
     userB: row.user_b,
     currency: row.currency,
     groupAmount: row.group_amount,
-    directAmount: row.direct_amount,
     fromUserId: row.from_user_id,
     toUserId: row.to_user_id,
     amount: row.amount,

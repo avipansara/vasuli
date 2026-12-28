@@ -101,17 +101,10 @@ export interface RecurringExpenseRuleCommandResult {
   status?: RecurringExpenseStatus;
   nextDueOn?: string;
   appliesFrom?: string;
-  expenseId?: string;
-  action?: 'post' | 'skip';
-  materialChange?: boolean;
   duplicateWarning?: boolean;
   existingRuleId?: string;
-  alreadyReviewed?: boolean;
-  staleExpectedDate?: boolean;
   lastPostedDueOn?: string;
-  stoppedAfterDueOn?: string;
   reason?: string;
-  reviewed?: string | null;
   reviewOutcome?: 'reviewed' | 'already_reviewed' | 'needs_repair' | 'stale';
 }
 
@@ -120,7 +113,7 @@ export interface ExpenseSplit {
   expenseId: string;
   userId: string;
   amount: number;
-  splitType: 'equal' | 'exact' | 'percentage';
+  splitType: ExpenseSplitType;
   percentage?: number;
 }
 
@@ -159,24 +152,16 @@ export interface SettlementCancellation {
   friendUserId?: string;
 }
 
-export interface Balance {
-  userId: string;
-  groupId: string;
-  balance: number;
-}
-
-export type SplitType = 'equal' | 'exact' | 'percentage';
-
-export interface ExpenseWithDetails extends Expense {
-  paidByUser?: User;
-  splits?: (ExpenseSplit & { user?: User })[];
-  group?: Group;
-}
-
 export interface GroupWithMembers extends Group {
   members?: (GroupMember & { user?: User })[];
-  totalExpenses?: number;
-  yourBalance?: number;
+  /** What you are owed (positive) or owe in this group, one entry per outstanding currency. */
+  balances: CurrencyNetTotal[];
+}
+
+/** A signed total in one currency; positive means you are owed. */
+export interface CurrencyNetTotal {
+  currency: string;
+  amount: number;
 }
 
 export interface Invitation {

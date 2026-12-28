@@ -7,6 +7,7 @@ import {
   getVisibleEmail,
   isEmailValid,
   normalizeCurrencyInput,
+  normalizeDecimalInput,
   normalizeEmail,
   normalizePersonName,
 } from './validation'
@@ -83,6 +84,28 @@ describe('normalizeCurrencyInput', () => {
   it('keeps at most two decimal places', () => {
     expect(normalizeCurrencyInput('12.345')).toBe('12.34')
     expect(normalizeCurrencyInput('0.999')).toBe('0.99')
+  })
+
+  it('treats a typed comma as the decimal point', () => {
+    let typed = ''
+    for (const key of '12,50') typed = normalizeCurrencyInput(typed + key)
+    expect(typed).toBe('12.50')
+    expect(normalizeCurrencyInput('12,50')).toBe('12.50')
+    expect(normalizeCurrencyInput('12.5,')).toBe('12.5')
+  })
+
+  it('reads pasted amounts with thousands separators', () => {
+    expect(normalizeCurrencyInput('$1,234.50')).toBe('1234.50')
+    expect(normalizeCurrencyInput('1,234')).toBe('1234')
+    expect(normalizeCurrencyInput('1.234,50')).toBe('1234.50')
+  })
+})
+
+describe('normalizeDecimalInput', () => {
+  it('accepts a comma and keeps every decimal place', () => {
+    expect(normalizeDecimalInput('33,333')).toBe('33333')
+    expect(normalizeDecimalInput('33,3')).toBe('33.3')
+    expect(normalizeDecimalInput('33.333')).toBe('33.333')
   })
 })
 

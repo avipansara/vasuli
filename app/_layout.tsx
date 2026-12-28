@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase';
 import { checkForAppUpdate } from '@/services/app-update-coordinator';
 import { createAppUpdateService } from '@/services/app-update-service';
 import { friendSummaryService } from '@/services/friend-summary-service';
-import { createPostSplashStartup } from '@/services/post-splash-startup';
+import { queryKeys } from '@/services/query-keys';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
@@ -70,11 +70,6 @@ const AmbientLightTheme = {
   },
 };
 
-const postSplashStartup = createPostSplashStartup({
-  queryClient,
-  getHomeSummaries: friendSummaryService.getHomeSummaries,
-});
-
 const appUpdateService = createAppUpdateService({ supabase });
 // Navigation can remount the root layout without restarting the JS runtime.
 let startupAnimationComplete = false;
@@ -108,11 +103,7 @@ function useProtectedRoute(animationComplete: boolean) {
       router.replace('/(tabs)');
     } else if (!segments[0]) {
       // Handle root index redirect
-      if (isAuthenticated) {
-        router.replace('/(tabs)');
-      } else {
-        router.replace('/(auth)/sign-in-otp');
-      }
+      router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, navState?.key, segments, router, animationComplete]);
 
@@ -136,11 +127,6 @@ function RootLayoutNav() {
   useEffect(() => {
     let isMounted = true;
 
-    SplashScreen.setOptions({
-      duration: 0,
-      fade: false,
-    });
-
     SplashScreen.hideAsync().then(() => {
       if (isMounted) {
         setNativeSplashHidden(true);
@@ -160,8 +146,9 @@ function RootLayoutNav() {
   useEffect(() => {
     if (!user?.id) return;
 
-    void postSplashStartup.prefetchInitialHome(user.id).catch(error => {
-      console.warn('Initial home prefetch failed:', error);
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.friends.home(user.id),
+      queryFn: () => friendSummaryService.getHomeSummaries(),
     });
   }, [user?.id]);
 
@@ -291,34 +278,25 @@ function RootLayoutNav() {
     <ThemeProvider value={isDark ? AmbientDarkTheme : AmbientLightTheme}>
       <RouteErrorBoundary homeHref="/(tabs)">
         <ExpenseSplitSheetHost>
-          <Stack>
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="scan-qr" options={{ headerShown: false }} />
-            <Stack.Screen name="add-expense" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="add-expense" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="expense-split" options={({ route }) => ({
-              headerShown: false,
               presentation: 'formSheet',
               sheetAllowedDetents: (route.params as { expanded?: string } | undefined)?.expanded === '1'
                 ? [0.94]
                 : [0.56],
               sheetGrabberVisible: true,
             })} />
-            <Stack.Screen name="create-group" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-            <Stack.Screen name="add-friend" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-            <Stack.Screen name="edit-group/[id]" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-            <Stack.Screen name="edit-expense/[id]" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-            <Stack.Screen name="edit-profile" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-            <Stack.Screen name="privacy-policy" options={{ headerShown: false }} />
-            <Stack.Screen name="terms-conditions" options={{ headerShown: false }} />
-            <Stack.Screen name="help-support" options={{ headerShown: false }} />
-            <Stack.Screen name="feedback" options={{ headerShown: false, presentation: 'modal' }} />
-            <Stack.Screen name="currency" options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: [0.45], sheetGrabberVisible: true }} />
-            <Stack.Screen name="invite/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="invitations" options={{ headerShown: false }} />
-            <Stack.Screen name="recurring-expenses/index" options={{ headerShown: false }} />
-            <Stack.Screen name="recurring-expenses/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="recurring-expenses/edit/[id]" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="create-group" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="add-friend" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="edit-group/[id]" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="edit-expense/[id]" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="edit-profile" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="feedback" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="currency" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.45], sheetGrabberVisible: true }} />
+            <Stack.Screen name="recurring-expenses/edit/[id]" options={{ presentation: 'fullScreenModal' }} />
           </Stack>
         </ExpenseSplitSheetHost>
       </RouteErrorBoundary>
@@ -340,11 +318,6 @@ export default function RootLayout() {
     'Manrope_600SemiBold': require('@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf'),
     'Manrope_700Bold': require('@expo-google-fonts/manrope/700Bold/Manrope_700Bold.ttf'),
     'Manrope_800ExtraBold': require('@expo-google-fonts/manrope/800ExtraBold/Manrope_800ExtraBold.ttf'),
-    // Aliases so any residual Nunito reference uses Manrope seamlessly
-    'Nunito_400Regular': require('@expo-google-fonts/manrope/400Regular/Manrope_400Regular.ttf'),
-    'Nunito_500Medium': require('@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf'),
-    'Nunito_600SemiBold': require('@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf'),
-    'Nunito_700Bold': require('@expo-google-fonts/manrope/700Bold/Manrope_700Bold.ttf'),
   });
 
   if (!fontsLoaded) {

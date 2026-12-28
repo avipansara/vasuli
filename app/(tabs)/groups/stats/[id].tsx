@@ -18,7 +18,7 @@ import { getMemberGroupBalances } from '@/utils/group-member-balance';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatDateRange } from '@/utils/date';
@@ -150,7 +150,6 @@ export default function GroupStatsScreen() {
     return (
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="Group stats" onBack={() => router.back()} />
         <GenericSkeleton />
       </View>
@@ -161,7 +160,6 @@ export default function GroupStatsScreen() {
     return (
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="Group stats" onBack={() => router.back()} />
         <AsyncErrorState title="Couldn't load stats" message={error ? getFetchErrorMessage(error) : 'This group is no longer available.'} onRetry={() => { void refetch(); }} />
       </View>
@@ -203,7 +201,6 @@ export default function GroupStatsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ headerShown: false }} />
       <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
       <NavigationHeader
         title="Group stats"
