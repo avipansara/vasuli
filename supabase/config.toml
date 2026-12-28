@@ -14,7 +14,8 @@ verify_jwt = true
 [functions.verify-test-otp]
 verify_jwt = false
 
-# The handler requires the exact service-role bearer token.
+# The handler requires the exact service-role bearer token or a one-use wake-up
+# id, which it consumes in the database before doing any work.
 [functions.process-push-receipts]
 verify_jwt = false
 
@@ -25,14 +26,15 @@ verify_jwt = true
 [functions.process-analytics-deletion-retries]
 verify_jwt = false
 
-# Scheduled calls carry the service-role bearer token and the function checks
-# that exact server secret before making any database request.
+# The handler requires the exact service-role bearer token or a one-use wake-up
+# id, which it consumes in the database before doing any work.
 [functions.process-recurring-expenses]
 verify_jwt = false
 
 [functions.feedback]
 verify_jwt = true
 
-# Called by a trusted scheduler using the service-role bearer token.
+# The handler requires the exact service-role bearer token or a one-use wake-up
+# id, which it consumes in the database before doing any work.
 [functions.feedback-worker]
 verify_jwt = false

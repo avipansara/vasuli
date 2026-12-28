@@ -140,8 +140,6 @@ type SettlementModuleCommitParams = CombinedSettlementParams & {
   paymentIntentId: string;
   date: number;
   expectedBalance: number;
-  mode?: 'all_balances' | 'group';
-  groupId?: string;
   friend: User;
   currentUser: User;
   queryClient: ReceiptEffectsQueryClient;
@@ -188,8 +186,6 @@ export const settlementModule = {
       expectedBalance: params.expectedBalance,
       allocations: plan.allocations,
       ...(plan.cancellations.length > 0 ? { cancellations: plan.cancellations } : {}),
-      mode: params.mode,
-      groupId: params.groupId,
     });
 
     await applyReceiptEffects({
@@ -248,7 +244,7 @@ export function buildCombinedSettlementPlan({
     }
     return { allocations: [], cancellations: [] };
   }
-  if (totalBalance !== 0 && toCents(amount) > Math.abs(totalBalanceCents)) {
+  if (toCents(amount) > Math.abs(totalBalanceCents)) {
     throw new Error('Settlement amount cannot exceed the combined outstanding balance.');
   }
 
@@ -289,7 +285,7 @@ export function buildCombinedSettlementPlan({
       paymentDirection,
     });
   const paidByGroup = new Map(allocations.allocations.map(item => [item.groupId, item.amount]));
-  // Dedicated cancellation surface: one entry per nonzero group residual,
+  // Balance cancellations: one entry per nonzero group residual,
   // reusing the residual math above but emitting only the cleared scope and
   // amount. The signed effect is captured by the commit RPC from the settled
   // snapshot. Full-payment plans only; the
@@ -347,12 +343,8 @@ function buildPaymentAllocations({
   return { allocations };
 }
 
-function isWholeCent(amount: number): boolean {
-  return Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-6;
-}
-
-export function shouldLogSettlementActivity(receipt: CombinedSettlementReceipt): boolean {
-  return !receipt.reused;
+export function isWholeCent(amount: number): boolean {
+  return Number.isFinite(amount) && Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-6;
 }
 
 export function createPaymentIntentId(): string {
@@ -395,7 +387,7 @@ async function applyReceiptEffects({
     queryKeys.groups.list(currentUserId),
   ]);
 
-  if (shouldLogSettlementActivity(receipt)) {
+  if (!receipt.reused) {
     try {
       for (const settlement of receipt.settlements) {
         const currentUserPaid = settlement.fromUserId === currentUserId;
@@ -530,19 +522,7 @@ export const settlementService = {
     if (error) throw error;
     if (!data) return null;
 
-    return mapSettlementRow(data, { preserveNullGroupId: true });
-  },
-
-  async getUserSettlements(userId: string): Promise<Settlement[]> {
-    const { data, error } = await supabase
-      .from('settlements')
-      .select('*')
-      .or(`from_user_id.eq.${userId},to_user_id.eq.${userId}`)
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-
-    return (data || []).map(row => mapSettlementRow(row));
+    return mapSettlementRow(data);
   },
 
   async getByGroup(groupId: string): Promise<Settlement[]> {
@@ -554,25 +534,8 @@ export const settlementService = {
 
     if (error) throw error;
 
-    return (data || []).map(r => mapSettlementRow(r, { preserveNullGroupId: true }));
-  },
-
-  async getByGroups(groupIds: string[]): Promise<Settlement[]> {
-    const uniqueGroupIds = [...new Set(groupIds)].filter(Boolean);
-    if (uniqueGroupIds.length === 0) return [];
-
-    const { data, error } = await supabase
-      .from('settlements')
-      .select('*')
-      .in('group_id', uniqueGroupIds)
-      .order('date', { ascending: false });
-
-    if (error) throw error;
-
     return (data || []).map(row => mapSettlementRow(row));
   },
-
-
 };
 
 function mapCombinedSettlementReceipt(data: unknown): CombinedSettlementReceipt {

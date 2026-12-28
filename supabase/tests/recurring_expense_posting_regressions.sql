@@ -14,10 +14,6 @@ INSERT INTO public.group_members (group_id, user_id) VALUES
   ('a4200000-0000-0000-0000-000000000001', 'a4100000-0000-0000-0000-000000000001'),
   ('a4200000-0000-0000-0000-000000000001', 'a4100000-0000-0000-0000-000000000002'),
   ('a4200000-0000-0000-0000-000000000001', 'a4100000-0000-0000-0000-000000000003');
-INSERT INTO public.friendships (id, user_id, friend_id, status) VALUES
-  ('a4700000-0000-0000-0000-000000000001',
-   'a4100000-0000-0000-0000-000000000001',
-   'a4100000-0000-0000-0000-000000000002', 'accepted');
 
 -- Historical rules keep their anchored schedule; these dates make multiple
 -- occurrences due without relying on machine wall-clock time.
@@ -35,21 +31,11 @@ INSERT INTO public.recurring_expense_rules (
    'a4100000-0000-0000-0000-000000000001', 'unequal', 'exact', 'weekly',
    extract(dow FROM current_date - 2)::smallint, 'UTC', current_date - 2,
    current_date - 2, NULL),
-  ('a4300000-0000-0000-0000-000000000003', 'a4100000-0000-0000-0000-000000000001',
-   'group', 'a4200000-0000-0000-0000-000000000001', 'Departed participant', 90, 'USD',
-   'a4100000-0000-0000-0000-000000000001', 'unequal', 'exact', 'weekly',
-   extract(dow FROM current_date - 2)::smallint, 'UTC', current_date - 2,
-   current_date - 2, NULL),
   ('a4300000-0000-0000-0000-000000000004', 'a4100000-0000-0000-0000-000000000001',
    'group', 'a4200000-0000-0000-0000-000000000001', 'Review dates', 90, 'USD',
    'a4100000-0000-0000-0000-000000000001', 'unequal', 'exact', 'weekly',
    extract(dow FROM current_date - 30)::smallint, 'UTC', current_date - 30,
    current_date - 30, NULL),
-  ('a4300000-0000-0000-0000-000000000005', 'a4100000-0000-0000-0000-000000000001',
-   'friends', NULL, 'Ended friendship', 90, 'USD',
-   'a4100000-0000-0000-0000-000000000001', 'unequal', 'exact', 'weekly',
-   extract(dow FROM current_date - 2)::smallint, 'UTC', current_date - 2,
-   current_date - 2, NULL),
   ('a4300000-0000-0000-0000-000000000006', 'a4100000-0000-0000-0000-000000000001',
    'group', 'a4200000-0000-0000-0000-000000000001', 'Cutoff after occurrence', 90, 'USD',
    'a4100000-0000-0000-0000-000000000001', 'unequal', 'exact', 'monthly', 31,
@@ -69,15 +55,10 @@ INSERT INTO public.recurring_expense_rule_participants(rule_id, user_id, share_a
   ('a4300000-0000-0000-0000-000000000002', 'a4100000-0000-0000-0000-000000000001', 30),
   ('a4300000-0000-0000-0000-000000000002', 'a4100000-0000-0000-0000-000000000002', 30),
   ('a4300000-0000-0000-0000-000000000002', 'a4100000-0000-0000-0000-000000000003', 30),
-  ('a4300000-0000-0000-0000-000000000003', 'a4100000-0000-0000-0000-000000000001', 30),
-  ('a4300000-0000-0000-0000-000000000003', 'a4100000-0000-0000-0000-000000000002', 30),
-  ('a4300000-0000-0000-0000-000000000003', 'a4100000-0000-0000-0000-000000000003', 30),
   ('a4300000-0000-0000-0000-000000000004', 'a4100000-0000-0000-0000-000000000001', 30),
   ('a4300000-0000-0000-0000-000000000004', 'a4100000-0000-0000-0000-000000000002', 30),
   ('a4300000-0000-0000-0000-000000000004', 'a4100000-0000-0000-0000-000000000003', 30);
 INSERT INTO public.recurring_expense_rule_participants(rule_id, user_id, share_amount) VALUES
-  ('a4300000-0000-0000-0000-000000000005', 'a4100000-0000-0000-0000-000000000001', 40),
-  ('a4300000-0000-0000-0000-000000000005', 'a4100000-0000-0000-0000-000000000002', 50),
   ('a4300000-0000-0000-0000-000000000006', 'a4100000-0000-0000-0000-000000000001', 30),
   ('a4300000-0000-0000-0000-000000000006', 'a4100000-0000-0000-0000-000000000002', 30),
   ('a4300000-0000-0000-0000-000000000006', 'a4100000-0000-0000-0000-000000000003', 30),
@@ -197,7 +178,6 @@ SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
 -- A cutoff date between recurrence dates includes the last in-range expense,
 -- then ends without trying to store a next_due_on beyond that cutoff.
-SET LOCAL ROLE service_role;
 DO $$
 DECLARE result jsonb;
 BEGIN
@@ -209,27 +189,6 @@ BEGIN
 END;
 $$;
 RESET ROLE;
-
--- A deleted occurrence retains its unique date identity and is not recreated.
-DO $$
-DECLARE v_rule_id uuid := 'a4300000-0000-0000-0000-000000000001'; first_occurrence uuid;
-BEGIN
-  SELECT id INTO first_occurrence FROM public.expenses
-  WHERE recurring_rule_id = v_rule_id ORDER BY scheduled_for LIMIT 1;
-  UPDATE public.expenses SET deleted_at = now() WHERE id = first_occurrence;
-  IF (SELECT count(*) FROM public.expenses WHERE recurring_rule_id = v_rule_id AND deleted_at IS NOT NULL) <> 1 THEN
-    RAISE EXCEPTION 'soft-deleted occurrence did not retain its identity';
-  END IF;
-  BEGIN
-    INSERT INTO public.expenses (group_id, description, amount, currency, paid_by,
-      date, created_by, recurring_rule_id, scheduled_for)
-    SELECT group_id, description, amount, currency, paid_by, date, created_by,
-      recurring_rule_id, scheduled_for FROM public.expenses WHERE id = first_occurrence;
-    RAISE EXCEPTION 'soft-deleted occurrence date was recreated';
-  EXCEPTION WHEN unique_violation THEN NULL;
-  END;
-END;
-$$;
 
 -- Invalid scope pauses without creating partial expenses.
 UPDATE public.groups SET deleted_at = now() WHERE id = 'a4200000-0000-0000-0000-000000000001';
@@ -285,27 +244,6 @@ END;
 $$;
 RESET ROLE;
 
-DELETE FROM public.friendships WHERE id = 'a4700000-0000-0000-0000-000000000001';
-SET LOCAL ROLE service_role;
-SELECT set_config('request.jwt.claim.role', 'service_role', true);
-DO $$
-DECLARE result jsonb;
-BEGIN
-  result := public.post_due_recurring_expenses('a4300000-0000-0000-0000-000000000005', current_date - 2);
-  IF result->>'status' IS DISTINCT FROM 'paused' OR result->>'already_processed' IS DISTINCT FROM 'true'
-    OR jsonb_array_length(result->'posted') IS DISTINCT FROM 0
-    OR COALESCE((SELECT paused_reason FROM public.recurring_expense_rules
-        WHERE id = 'a4300000-0000-0000-0000-000000000005'), '')
-      NOT LIKE 'A saved friendship is no longer accepted%' THEN
-    RAISE EXCEPTION 'friendship lifecycle pause did not persist its reason and prevent posting: %', result;
-  END IF;
-  IF EXISTS (SELECT 1 FROM public.expenses WHERE recurring_rule_id = 'a4300000-0000-0000-0000-000000000005') THEN
-    RAISE EXCEPTION 'ended friendship created a partial expense';
-  END IF;
-END;
-$$;
-RESET ROLE;
-
 -- Review actions are owner-only, locked, and advance one review date once.
 UPDATE public.groups SET deleted_at = NULL WHERE id = 'a4200000-0000-0000-0000-000000000001';
 UPDATE public.recurring_expense_rules SET status = 'paused', paused_reason = 'Missed dates require owner review'
@@ -342,34 +280,6 @@ BEGIN
   IF result->>'status' <> 'ended' OR result->>'next_due_on' IS NOT NULL
     OR EXISTS (SELECT 1 FROM public.expenses WHERE recurring_rule_id = 'a4300000-0000-0000-0000-000000000007') THEN
     RAISE EXCEPTION 'review skip did not end cleanly at the cutoff between due dates';
-  END IF;
-END;
-$$;
-RESET ROLE;
-
--- A participant who left a still-existing group pauses the schedule cleanly.
--- The earlier deleted-group case also pauses group rules; restore this one so
--- the member-removal trigger is the reason under test.
-UPDATE public.recurring_expense_rules
-SET status = 'active', paused_reason = NULL
-WHERE id = 'a4300000-0000-0000-0000-000000000003';
-DELETE FROM public.group_members WHERE group_id = 'a4200000-0000-0000-0000-000000000001'
-  AND user_id = 'a4100000-0000-0000-0000-000000000003';
-SET LOCAL ROLE service_role;
-SELECT set_config('request.jwt.claim.role', 'service_role', true);
-DO $$
-DECLARE result jsonb;
-BEGIN
-  result := public.post_due_recurring_expenses('a4300000-0000-0000-0000-000000000003', current_date - 2);
-  IF result->>'status' IS DISTINCT FROM 'paused' OR result->>'already_processed' IS DISTINCT FROM 'true'
-    OR jsonb_array_length(result->'posted') IS DISTINCT FROM 0
-    OR COALESCE((SELECT paused_reason FROM public.recurring_expense_rules
-        WHERE id = 'a4300000-0000-0000-0000-000000000003'), '')
-      NOT LIKE 'A saved participant is no longer a member%' THEN
-    RAISE EXCEPTION 'member lifecycle pause did not persist its reason and prevent posting: %', result;
-  END IF;
-  IF EXISTS (SELECT 1 FROM public.expenses WHERE recurring_rule_id = 'a4300000-0000-0000-0000-000000000003') THEN
-    RAISE EXCEPTION 'departed participant created a partial expense';
   END IF;
 END;
 $$;

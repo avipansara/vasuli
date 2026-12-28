@@ -1,34 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.hoisted(() => {
-  process.env.EXPO_PUBLIC_APP_REVIEWER_EMAIL = 'reviewer@example.test'
-  process.env.EXPO_PUBLIC_APP_REVIEWER_OTP = '654321'
-})
-
-const reviewerUser = {
-  id: 'apple-reviewer-user-id',
-  name: 'Apple Reviewer',
-  email: 'reviewer@example.test',
-  phone: null,
-  avatar: null,
-  email_verified: true,
-  phone_verified: false,
-  push_token: null,
-  is_active: true,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
-}
-
 const mocks = vi.hoisted(() => {
   const getItem = vi.fn()
   const setItem = vi.fn()
   const removeItem = vi.fn()
-  const usersSingle = vi.fn()
-  const usersInsertSingle = vi.fn()
   const from = vi.fn()
   const signInWithOtp = vi.fn()
   const signInWithOAuth = vi.fn()
-  const signInWithPassword = vi.fn()
   const verifyOtp = vi.fn()
   const getSession = vi.fn()
   const setSession = vi.fn()
@@ -45,12 +23,9 @@ const mocks = vi.hoisted(() => {
     getItem,
     setItem,
     removeItem,
-    usersSingle,
-    usersInsertSingle,
     from,
     signInWithOtp,
     signInWithOAuth,
-    signInWithPassword,
     verifyOtp,
     getSession,
     setSession,
@@ -82,7 +57,6 @@ vi.mock('@/lib/supabase', () => ({
     auth: {
       signInWithOtp: mocks.signInWithOtp,
       signInWithOAuth: mocks.signInWithOAuth,
-      signInWithPassword: mocks.signInWithPassword,
       verifyOtp: mocks.verifyOtp,
       getSession: mocks.getSession,
       setSession: mocks.setSession,
@@ -118,16 +92,6 @@ describe('otpService App Review account', () => {
     mocks.ensureAppReviewDemoData.mockResolvedValue(undefined)
     mocks.signInWithOtp.mockResolvedValue({ data: {}, error: null })
     mocks.signInWithOAuth.mockResolvedValue({ data: { url: 'https://accounts.google.com/oauth' }, error: null })
-    mocks.signInWithPassword.mockResolvedValue({
-      data: {
-        user: {
-          id: 'apple-reviewer-auth-id',
-          email: 'reviewer@example.test',
-          user_metadata: { name: 'Apple Reviewer' },
-        },
-      },
-      error: null,
-    })
     mocks.getSession.mockResolvedValue({ data: { session: null } })
     mocks.verifyOtp.mockResolvedValue({
       data: {
@@ -155,26 +119,6 @@ describe('otpService App Review account', () => {
       },
       created: false,
     })
-    mocks.usersSingle.mockResolvedValue({ data: reviewerUser, error: null })
-    mocks.usersInsertSingle.mockResolvedValue({ data: reviewerUser, error: null })
-    mocks.from.mockImplementation((table: string) => {
-      if (table === 'users') {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: mocks.usersSingle,
-            }),
-          }),
-          insert: () => ({
-            select: () => ({
-              single: mocks.usersInsertSingle,
-            }),
-          }),
-        }
-      }
-
-      return {}
-    })
   })
 
   it('sends the normal email code to test accounts without asking which emails are test accounts', async () => {
@@ -193,7 +137,6 @@ describe('otpService App Review account', () => {
     const result = await otpService.sendSignInCode({ email: 'reviewer@example.test' })
 
     expect(result).toEqual({ success: true })
-    expect(mocks.setItem).toHaveBeenCalledWith('pending_signin', JSON.stringify({ email: 'reviewer@example.test' }))
   })
 
   it('reports other email send failures', async () => {
@@ -369,12 +312,7 @@ describe('otpService App Review account', () => {
     expect(mocks.ensureAppReviewDemoData).not.toHaveBeenCalled()
   })
 
-  it('still sends Supabase Auth OTP when the legacy public profile is not found first', async () => {
-    mocks.usersSingle.mockResolvedValueOnce({
-      data: null,
-      error: { code: 'PGRST116', message: 'No rows' },
-    })
-
+  it('requests a sign-in code that may create the account and returns through the app redirect', async () => {
     const result = await otpService.sendSignInCode({
       email: 'legacy@example.com',
     })
@@ -401,11 +339,6 @@ describe('otpService App Review account', () => {
   })
 
   it('sends Supabase Auth OTP for a new email sign-up', async () => {
-    mocks.usersSingle.mockResolvedValueOnce({
-      data: null,
-      error: { code: 'PGRST116', message: 'No rows' },
-    })
-
     const result = await otpService.sendSignUpCode({
       name: 'New User',
       email: ' New@Example.com ',

@@ -52,7 +52,6 @@ async function runRefetch(refetch: SettlementDeleteRefetch): Promise<boolean> {
 export type SettlementDeleteDialogHandlerId = 'confirm' | 'dismiss' | 'reload' | 'refresh-close' | 'refresh-result';
 
 export type SettlementDeleteDialogAction = {
-  id: 'primary' | 'secondary';
   label: string;
   testID: string;
   destructive?: boolean;
@@ -78,7 +77,7 @@ export type SettlementDeleteDialogState =
 type UseSettlementDeleteFlowParams = {
   currentUserId: string;
   analytics?: AnalyticsService;
-  /** Group entry screen. Scopes exact detail/pair-total invalidation; prefixes cover the rest. */
+  /** Group entry screen, reported with the deletion analytics. */
   groupId?: string;
   queryClient: SettlementDeleteQueryClient;
   refetch: SettlementDeleteRefetch;
@@ -135,7 +134,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
       body: SETTLEMENT_ALREADY_DELETED_COPY.body,
       tone: 'already',
       primary: {
-        id: 'primary',
         label: 'Done',
         testID: `settlement-delete-result-primary-${operationId}`,
         handler: 'dismiss',
@@ -157,7 +155,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
         expectedBalance: details.expectedBalance,
         currentUserId,
         friendId: details.friendId,
-        ...(groupId ? { groupId } : {}),
         ...(reverse ? { reverse } : {}),
         queryClient,
       });
@@ -188,7 +185,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
           body: success.body,
           tone: 'success',
           primary: {
-            id: 'primary',
             label: 'Done',
             testID: `settlement-delete-result-primary-${operationId}`,
             handler: 'dismiss',
@@ -207,13 +203,11 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
         body: copy.body,
         tone: 'success',
         primary: {
-          id: 'primary',
           label: 'Refresh',
           testID: `settlement-delete-result-primary-${operationId}`,
           handler: 'refresh-result',
         },
         secondary: {
-          id: 'secondary',
           label: 'Later',
           testID: `settlement-delete-result-secondary-${operationId}`,
           handler: 'dismiss',
@@ -237,13 +231,11 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
           body: outcome.body,
           tone: 'stale',
           primary: {
-            id: 'primary',
             label: 'Refresh',
             testID: `settlement-delete-result-primary-${operationId}`,
             handler: 'refresh-close',
           },
           secondary: {
-            id: 'secondary',
             label: 'Cancel',
             testID: `settlement-delete-result-secondary-${operationId}`,
             handler: 'dismiss',
@@ -263,13 +255,11 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
           body: outcome.body,
           tone: 'error',
           primary: {
-            id: 'primary',
             label: 'Try again',
             testID: `settlement-delete-result-primary-${operationId}`,
             handler: 'reload',
           },
           secondary: {
-            id: 'secondary',
             label: 'Cancel',
             testID: `settlement-delete-result-secondary-${operationId}`,
             handler: 'dismiss',
@@ -285,7 +275,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
         body: outcome.body,
         tone: 'error',
         primary: {
-          id: 'primary',
           label: 'Close',
           testID: `settlement-delete-result-primary-${operationId}`,
           handler: 'dismiss',
@@ -329,13 +318,11 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
         body: SETTLEMENT_DELETE_LOAD_ERROR_COPY.body,
         tone: 'error',
         primary: {
-          id: 'primary',
           label: 'Try again',
           testID: `settlement-delete-result-primary-${operationId}`,
           handler: 'reload',
         },
         secondary: {
-          id: 'secondary',
           label: 'Cancel',
           testID: `settlement-delete-result-secondary-${operationId}`,
           handler: 'dismiss',
@@ -392,7 +379,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
         body: success.body,
         tone: 'success',
         primary: {
-          id: 'primary',
           label: 'Done',
           testID: `settlement-delete-result-primary-${current.operationId}`,
           handler: 'dismiss',
@@ -422,7 +408,6 @@ export function useSettlementDeleteFlow(params: UseSettlementDeleteFlowParams) {
     dialog,
     isDeletePending,
     isDeletedLocally,
-    pendingOperationId,
   };
 }
 

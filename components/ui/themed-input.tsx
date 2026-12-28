@@ -5,13 +5,12 @@ import { Platform, StyleSheet, TextInput, type TextInputInstance, TextInputProps
 
 interface ThemedInputProps extends TextInputProps {
   icon?: any;
-  iconSize?: number;
   trailing?: React.ReactNode;
   containerStyle?: ViewStyle;
 }
 
 export const ThemedInput = forwardRef<TextInputInstance, ThemedInputProps>(
-  ({ icon, iconSize = 20, trailing, containerStyle, style, ...props }, ref) => {
+  ({ icon, trailing, containerStyle, style, ...props }, ref) => {
     const { colors, isDark } = useThemeColors();
 
     return (
@@ -19,9 +18,9 @@ export const ThemedInput = forwardRef<TextInputInstance, ThemedInputProps>(
         style={[
           styles.container,
           {
-            backgroundColor: isDark ? (colors.inputBackground || '#0b1120') : '#ffffff',
+            backgroundColor: isDark ? colors.inputBackground : '#ffffff',
             borderWidth: 1,
-            borderColor: isDark ? (colors.inputBorder || '#2a3441') : '#dce2f7',
+            borderColor: isDark ? colors.inputBorder : '#dce2f7',
             shadowColor: isDark ? '#000000' : '#475569',
             shadowOffset: { width: 0, height: 3 },
             shadowOpacity: isDark ? 0.35 : 0.09,
@@ -33,7 +32,7 @@ export const ThemedInput = forwardRef<TextInputInstance, ThemedInputProps>(
         {icon && (
           <IconSymbol
             name={icon}
-            size={iconSize}
+            size={20}
             color={isDark ? '#10b981' : colors.tint}
           />
         )}

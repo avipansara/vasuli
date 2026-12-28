@@ -27,4 +27,4 @@ function runWithCleanup(cleanup, runSuite) {
   return failed ? 1 : beforeStatus || suiteStatus || afterStatus;
 }
 
-module.exports = { runWithCleanup };
+module.exports = { exitCode, runWithCleanup };

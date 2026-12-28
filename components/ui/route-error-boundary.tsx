@@ -10,14 +10,12 @@ import { webSafeAreaProps } from '@/utils/web-safe-area';
 
 type RouteErrorFallbackProps = FallbackProps & {
   homeHref: Href;
-  title: string;
 };
 
 function RouteErrorFallback({
   error,
   resetErrorBoundary,
   homeHref,
-  title,
 }: RouteErrorFallbackProps) {
   const router = useRouter();
   const insets = usePlatformSafeAreaInsets();
@@ -48,7 +46,7 @@ function RouteErrorFallback({
         },
       ]}>
       <ThemedText type="title" style={styles.heading}>
-        {title}
+        Something went wrong
       </ThemedText>
       <ThemedText style={styles.body}>
         {__DEV__ ? errorMessage : 'Please try again or return home.'}
@@ -86,18 +84,16 @@ function RouteErrorFallback({
 export type RouteErrorBoundaryProps = {
   children: ReactNode;
   homeHref: Href;
-  title?: string;
 };
 
 export function RouteErrorBoundary({
   children,
   homeHref,
-  title = 'Something went wrong',
 }: RouteErrorBoundaryProps) {
   return (
     <ErrorBoundary
       FallbackComponent={(props) => (
-        <RouteErrorFallback {...props} homeHref={homeHref} title={title} />
+        <RouteErrorFallback {...props} homeHref={homeHref} />
       )}
       onError={(err, info) => {
         if (__DEV__) {

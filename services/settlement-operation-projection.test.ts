@@ -63,7 +63,6 @@ describe('projectSettlementOperations', () => {
     expect(projection.fromUserId).toBe(friendId);
     expect(projection.toUserId).toBe(currentUserId);
     expect(projection.isZeroPayment).toBe(false);
-    expect(projection.cashUnknown).toBe(false);
     expect(projection.allocations.map(row => row.id)).toEqual(['s-1']);
     expect(projection.cancellations).toEqual([]);
     expect(projection.reversalSettlements).toEqual([]);
@@ -99,7 +98,6 @@ describe('projectSettlementOperations', () => {
     expect(result.operations).toHaveLength(1);
     const [projection] = result.operations;
     expect(projection.isZeroPayment).toBe(false);
-    expect(projection.cashUnknown).toBe(true);
     expect(projection.hasKnownPayment).toBe(true);
     expect(projection.authoritativeCashTotal).toBe(7);
     expect(projection.originalCashAmount).toBe(0);
@@ -117,7 +115,6 @@ describe('projectSettlementOperations', () => {
     expect(result.operations).toHaveLength(1);
     const [projection] = result.operations;
     expect(projection.isZeroPayment).toBe(false);
-    expect(projection.cashUnknown).toBe(true);
   });
 
   it('ignores settlement rows without an operation ID', () => {

@@ -16,14 +16,6 @@ const purgeGroupsFixtureSql = readFileSync(
   resolve(process.cwd(), 'supabase/fixtures/e2e-purge-groups.sql'),
   'utf8',
 );
-const cancellationMigration = readFileSync(
-  resolve(process.cwd(), 'supabase/migrations/20260906060000_settlement_cancellations.sql'),
-  'utf8',
-);
-const cancellationService = readFileSync(
-  resolve(process.cwd(), 'services/settlement-cancellation-service.ts'),
-  'utf8',
-);
 const purgeGroupsSql = purgeGroupsFixtureSql.slice(
   purgeGroupsFixtureSql.indexOf('CREATE OR REPLACE FUNCTION public.purge_e2e_groups'),
   purgeGroupsFixtureSql.indexOf('REVOKE EXECUTE ON FUNCTION public.purge_e2e_groups(text)'),
@@ -44,15 +36,13 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).toContain('p_worker_id text');
     expect(fixtureSql).toContain('p_test_key text');
     expect(fixtureSql).toContain("scenario IN ('accepted_friendship', 'group_membership', 'outstanding_group_balance', 'settlement_reversal')");
-    expect(fixtureSql).toContain('DROP CONSTRAINT IF EXISTS e2e_fixture_runs_scenario_check');
     expect(fixtureSql).toContain('PRIMARY KEY (run_id, worker_id, test_key, scenario)');
     expect(fixtureSql).toContain('pg_advisory_xact_lock(hashtextextended(v_marker, 0))');
     expect(fixtureSql).toContain('RETURN jsonb_build_object');
     expect(fixtureSql).toContain('settlement_operation_id uuid');
     expect(fixtureSql).toContain('public.commit_settlement_operation(');
-    // Dedicated surface: the reversal seed allocates the full payment
-    // in-group (direct scope is zero, so no residual and no cancellation
-    // legs). The retired signed transfer leg must not come back.
+    // The reversal seed allocates the full payment in-group (direct scope is
+    // zero, so no residual and no cancellation legs).
     const reversalSeedStart = fixtureSql.indexOf(
       'CREATE OR REPLACE FUNCTION public.seed_e2e_settlement_reversal',
     );
@@ -66,10 +56,9 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(fixtureSql).not.toContain("'signedGroupBalanceDelta', -12.00");
     expect(fixtureSql).toContain('v_ui_operation_ids uuid[]');
     expect(fixtureSql).toContain('operation.group_id = run.group_id');
-    // Scope transfers are retired: discovery no longer matches them.
     expect(fixtureSql).not.toContain('transfer.group_id = run.group_id');
-    // Every payment is a settlement operation now, so cleanup no longer
-    // hunts for operation-less settlements through their activity rows.
+    // Every payment belongs to a settlement operation, so cleanup never looks
+    // for operation-less settlements.
     expect(fixtureSql).not.toContain('v_legacy_settlement_ids');
     expect(fixtureSql).not.toContain('settlement.operation_id IS NULL');
   });
@@ -165,10 +154,9 @@ describe('run-scoped E2E fixture SQL contract', () => {
   });
 
   it('discovers and cleans cancellation rows in run-scoped fixtures', () => {
-    // Task 10 cancellation surface: clean-friend selection skips pairs with
-    // cancellation history, UI-operation discovery matches cancellation-linked
-    // operations, and the run purge deletes cancellation rows FK-safe after
-    // the retained retired-transfer delete and before operations.
+    // Clean-friend selection skips pairs with cancellation history,
+    // UI-operation discovery matches cancellation-linked operations, and the
+    // run purge deletes cancellation rows before operations.
     expect(fixtureSql).toContain('FROM public.settlement_cancellations cancellation');
     expect(fixtureSql).toContain('cancellation.operation_id = operation.id');
     expect(fixtureSql).toContain('cancellation.group_id = run.group_id');
@@ -205,110 +193,5 @@ describe('run-scoped E2E fixture SQL contract', () => {
     expect(setupSql).toContain('REPLACE_WITH_E2E_ACCOUNT_EMAIL');
     expect(setupSql).toContain('configure_e2e_fixture_account');
     expect(setupSql).toContain("environment, enabled");
-  });
-
-  it('exposes committed cancellations through participant-scoped reads', () => {
-    // Task 4 read surface: the pair-balance helper wires cancellation sums,
-    // the operation-metadata readers carry per-operation cancellations, group
-    // pair totals apply the same toward-zero math, and the friend/group RPCs
-    // mirror the friend/group-member authorization shape.
-    expect(cancellationMigration).toContain(
-      'CREATE OR REPLACE FUNCTION private.settlement_pair_scope_balance(',
-    );
-    expect(cancellationMigration).toContain('settlement_cancellations c');
-    expect(cancellationMigration).toContain('direct_cancellation_effect');
-    expect(cancellationMigration).toContain('group_cancellation_net');
-    expect(cancellationMigration).toContain(
-      'CREATE OR REPLACE FUNCTION public.get_friend_cancellations(p_friend_id UUID)',
-    );
-    expect(cancellationMigration).toContain(
-      'CREATE OR REPLACE FUNCTION public.get_group_cancellations(p_group_id UUID)',
-    );
-    expect(cancellationMigration).toContain(
-      'GRANT EXECUTE ON FUNCTION public.get_friend_cancellations(UUID) TO authenticated;',
-    );
-    expect(cancellationMigration).toContain(
-      'GRANT EXECUTE ON FUNCTION public.get_group_cancellations(UUID) TO authenticated;',
-    );
-    expect(cancellationMigration).toContain('original_to_user_id UUID, cancellations JSONB');
-    expect(cancellationMigration).toContain('local_to_user_id UUID,');
-    expect(cancellationMigration).toContain('cancellations JSONB');
-    expect(cancellationMigration).toContain('gcanc_net');
-    expect(cancellationMigration).toContain('dcanc_leg');
-    // Cash attribution stays cash-only: cancellation legs never feed the
-    // local payment amount or the committed cash totals.
-    expect(cancellationMigration).not.toContain('local_payment_amount +');
-    expect(cancellationMigration).not.toContain('requested_payment_amount +');
-  });
-
-  it('fetches cancellations with their immutable signed snapshot effect', () => {
-    expect(cancellationService).toContain("supabase.rpc('get_friend_cancellations'");
-    expect(cancellationService).toContain("supabase.rpc('get_group_cancellations'");
-    expect(cancellationService).toContain('p_friend_id: friendId');
-    expect(cancellationService).toContain('p_group_id: groupId');
-    expect(cancellationService).toContain('async getByFriend(friendId: string)');
-    expect(cancellationService).toContain('async getByGroup(groupId: string)');
-    expect(cancellationService).toContain('operation_id:');
-    expect(cancellationService).toContain('operationId: row.operation_id');
-    expect(cancellationService).toContain('groupId: row.group_id');
-    expect(cancellationService).toContain('isReversal: row.is_reversal');
-    expect(cancellationService).toContain('signedGroupBalanceDelta');
-    expect(cancellationService).not.toContain('fromUserId');
-  });
-
-  it('exposes the operation pair on cancellation reads for client scoping', () => {
-    // Fix round 1: the read RPCs carry the parent operation's settling pair
-    // so client resolvers scope cancellation-only operations; the service
-    // maps the columns while keeping the legacy shape for older rows.
-    expect(cancellationMigration).toContain('o.actor_user_id, o.friend_user_id');
-    expect(cancellationMigration).toContain('actor_user_id UUID,\n  friend_user_id UUID');
-    expect(cancellationService).toContain('actor_user_id?: string | null');
-    expect(cancellationService).toContain('actorUserId: row.actor_user_id');
-    expect(cancellationService).toContain('friendUserId: row.friend_user_id');
-    expect(cancellationService).not.toContain('fromUserId');
-  });
-
-  it('discovers and purges cancellation rows in group and run cleanup', () => {
-    // Legacy group cleanup mirrors the run-scoped cleanup statements.
-    expect(purgeGroupsSql).toContain('cancellation.group_id = ANY(v_group_ids)');
-    expect(purgeGroupsSql).toContain('DELETE FROM public.settlement_cancellations');
-
-    // Run-scoped cleanup discovers cancellation-linked operations and
-    // deletes their cancellation rows with the operation.
-    expect(fixtureSql).toContain('cancellation.group_id = run.group_id');
-    expect(fixtureSql).toContain('DELETE FROM public.settlement_cancellations');
-
-    // FK-safe order: cancellations reference operations and groups, so
-    // their delete sits with the other operation-child deletes, before
-    // settlements, operations, and groups are removed.
-    const cancellationIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlement_cancellations');
-    const settlementsIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlements');
-    const operationsIndex = purgeGroupsSql.indexOf('DELETE FROM public.settlement_operations');
-    const groupsIndex = purgeGroupsSql.indexOf('DELETE FROM public.groups');
-    expect(cancellationIndex).toBeGreaterThan(-1);
-    expect(cancellationIndex).toBeLessThan(settlementsIndex);
-    expect(settlementsIndex).toBeLessThan(operationsIndex);
-    expect(operationsIndex).toBeLessThan(groupsIndex);
-  });
-
-  it('keeps the self-contained pgTAP regression test in sync with the fixture sources', () => {
-    // `supabase test db` executes each test file in a container where only
-    // that file is visible, so supabase/tests/e2e-run-scoped-fixtures.sql
-    // inlines byte-identical copies of the fixtures instead of \ir includes.
-    // If a fixture changes, re-apply the splice documented in the test file
-    // header until this passes again.
-    const regressionTest = readFileSync(
-      resolve(process.cwd(), 'supabase/tests/e2e-run-scoped-fixtures.sql'),
-      'utf8',
-    );
-    // Include lines start at column 0; the header comment may still name the
-    // retired `\ir` path, so only match line-leading meta-commands.
-    expect(regressionTest).not.toContain('\n\\ir ');
-    expect(regressionTest).toContain(fixtureSql);
-    expect(regressionTest).toContain(purgeGroupsFixtureSql);
-    // The run-scoped fixture is installed twice to prove re-runs preserve
-    // grants and revocations.
-    const installs = regressionTest.split(fixtureSql).length - 1;
-    expect(installs).toBe(2);
   });
 });

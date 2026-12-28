@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import vitestConfig from '@/vitest.config';
 
 /**
- * Repository rules that used to live as prose in AGENTS.md. Each failure
+ * Repository rules enforced as tests. Each failure
  * message says what to do, so the rule needs no separate documentation.
  */
 const root = path.resolve(__dirname, '..');

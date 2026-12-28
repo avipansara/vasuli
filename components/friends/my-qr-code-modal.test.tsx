@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   shareMock: vi.fn(),
-  inviteLink: { url: null as string | null, isLoading: false, hasCode: true },
+  inviteLink: { url: null as string | null, isLoading: false },
 }));
 
 vi.mock('@/hooks/use-my-invite-link', () => ({
@@ -13,11 +13,6 @@ vi.mock('@/hooks/use-my-invite-link', () => ({
     ...mocks.inviteLink,
     url: userId ? `https://split-space.com/invite/${userId}?code=secret-code` : null,
   }),
-}));
-
-vi.mock('@/contexts/theme-context', () => ({
-  useTheme: () => ({ isDark: false, theme: 'light', toggleTheme: vi.fn() }),
-  ThemeProvider: ({ children }: any) => children,
 }));
 
 vi.mock('@/hooks/use-theme-colors', () => ({
@@ -28,17 +23,8 @@ vi.mock('@/hooks/use-theme-colors', () => ({
   }),
 }));
 
-vi.mock('@/hooks/use-theme-color', () => ({
-  useThemeColor: () => '#000000',
-}));
-
 vi.mock('@/components/ui/icon-symbol', () => ({
   IconSymbol: () => null,
-}));
-
-vi.mock('expo-linking', () => ({
-  parse: vi.fn(),
-  createURL: vi.fn(),
 }));
 
 vi.mock('react-native', async () => {

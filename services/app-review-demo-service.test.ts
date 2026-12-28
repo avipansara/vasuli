@@ -14,7 +14,6 @@ const demoUsersByEmail: Record<string, any> = {
 
 const mocks = vi.hoisted(() => ({
   getByEmail: vi.fn(),
-  createUser: vi.fn(),
   areFriends: vi.fn(),
   getUserGroups: vi.fn(),
   createGroup: vi.fn(),
@@ -31,7 +30,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/user-service', () => ({
   userService: {
     getByEmail: mocks.getByEmail,
-    create: mocks.createUser,
   },
 }))
 
@@ -72,7 +70,6 @@ describe('ensureAppReviewDemoData', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getByEmail.mockImplementation((email: string) => Promise.resolve(demoUsersByEmail[email] ?? null))
-    mocks.createUser.mockImplementation((user: { email: string }) => Promise.resolve(demoUsersByEmail[user.email]))
     mocks.areFriends.mockResolvedValue(true)
     mocks.getUserGroups.mockResolvedValue([])
     mocks.createGroup.mockImplementation((group: { name: string; description?: string }) =>
@@ -117,7 +114,6 @@ describe('ensureAppReviewDemoData', () => {
 
     expect(mocks.getByEmail).toHaveBeenCalledTimes(3)
     expect(mocks.areFriends).toHaveBeenCalledTimes(3)
-    expect(mocks.createUser).not.toHaveBeenCalled()
     expect(mocks.createGroup).toHaveBeenCalledTimes(2)
     expect(mocks.addMember).toHaveBeenCalledTimes(7)
     expect(mocks.createExpense).toHaveBeenCalledTimes(6)

@@ -32,11 +32,6 @@ export async function consumeAccountCreated(expectedUserId: string): Promise<boo
       await AsyncStorage.removeItem(STORAGE_KEY);
       return true;
     }
-    if (value === 'true') {
-      // Legacy global marker with no identity: unattributable, drop it rather
-      // than emitting `account created` for whoever signs in next.
-      await AsyncStorage.removeItem(STORAGE_KEY);
-    }
     // A different user's pending marker survives so they still emit exactly
     // once when they sign back in on this device.
     return false;

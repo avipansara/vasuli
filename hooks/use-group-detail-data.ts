@@ -4,8 +4,9 @@ import { useCurrency } from '@/contexts/currency-context';
 import { useDebouncedQueryInvalidation } from '@/hooks/use-debounced-query-invalidation';
 import { useRealtime } from '@/hooks/use-realtime';
 import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
+import { trackGroupViewed } from '@/lib/analytics/track';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { createGroupDetailTraceId, logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
+import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import type { FriendshipStatus, GroupExpenseView } from '@/services/group-detail-read-model';
 import { groupDetailService } from '@/services/group-detail-service';
 import { groupPairTotalsService, toGroupScopedLine, type GroupPairTotal } from '@/services/group-pair-totals-service';
@@ -18,7 +19,7 @@ import { withMonthHeaders } from '@/utils/activity-row-view';
 import { getMemberGroupBalances } from '@/utils/group-member-balance';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 const EMPTY_EXPENSES: GroupExpenseView[] = [];
 const EMPTY_SETTLEMENTS: Settlement[] = [];
@@ -31,15 +32,11 @@ const EMPTY_FRIENDSHIPS = new Map<string, FriendshipStatus>();
  * balances derived from them, the activity timeline, and the realtime and
  * focus refreshes that keep both queries current.
  */
-export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch }: {
+export function useGroupDetailData({ id, sectionTab, expenseSearch }: {
   id: string;
-  /** Trace id passed by the screen that navigated here, if any. */
-  traceIdParam?: string;
   sectionTab: GroupSectionTab;
   expenseSearch: string;
 }) {
-  const [fallbackTraceId] = useState(createGroupDetailTraceId);
-  const traceId = traceIdParam || fallbackTraceId;
   const { user } = useAuth();
   const { currency: preferredCurrency } = useCurrency();
   const { service: analytics } = useAnalytics();
@@ -62,7 +59,7 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
     queryKey: groupDetailQueryKey,
     enabled,
     staleTime: 0,
-    queryFn: () => groupDetailService.getDetail(currentUserId, id, traceId),
+    queryFn: () => groupDetailService.getDetail(currentUserId, id),
   });
   const group = groupDetail?.group ?? null;
   const expenses = groupDetail?.expenses ?? EMPTY_EXPENSES;
@@ -74,8 +71,8 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
   const availableUsers = groupDetail?.availableUsers ?? [];
   const friendshipStatus = groupDetail?.friendshipStatus ?? EMPTY_FRIENDSHIPS;
 
-  // Combined (direct + group) pair totals: the full bilateral truth per pair,
-  // including settled-with-flows pairs.
+  // What each pair in the group owes each other, including pairs that have
+  // settled. Balances on this page use only the group part of each total.
   const {
     data: pairTotalsData,
     refetch: refetchPairTotals,
@@ -100,7 +97,7 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
   const linesForMember = useCallback((memberUserId: string) => pairTotals
     .filter(total => total.fromUserId === memberUserId || total.toUserId === memberUserId)
     // Group scope only: member rows must show the group component, never
-    // the combined net that folds direct-ledger debt into the group.
+    // the combined net that also counts debt outside the group.
     .map(total => ({ ...toGroupScopedLine(total) }))
     .sort((x, y) =>
       x.fromUserId.localeCompare(y.fromUserId)
@@ -144,21 +141,13 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
   useFocusEffect(
     useCallback(() => {
       if (typeof id !== 'string' || !id) return;
-      const memberCount = memberCountRef.current;
-      void import('@/lib/analytics/track').then(({ trackGroupViewed }) => {
-        trackGroupViewed(analytics, { groupId: id, memberCount });
-      });
+      trackGroupViewed(analytics, { groupId: id, memberCount: memberCountRef.current });
     }, [analytics, id]),
   );
 
   useEffect(() => {
-    logGroupDetailDiagnostic('route', {
-      traceId,
-      groupId: id,
-      currentUserId,
-      hasNavigationTrace: !!traceIdParam,
-    });
-  }, [currentUserId, traceIdParam, id, traceId]);
+    logGroupDetailDiagnostic('route', { groupId: id, currentUserId });
+  }, [currentUserId, id]);
 
   useRefetchOnFocus({ enabled, isFetching, isStale, refetch });
   useRefetchOnFocus({
@@ -168,18 +157,18 @@ export function useGroupDetailData({ id, traceIdParam, sectionTab, expenseSearch
     refetch: refetchPairTotals,
   });
 
-  // Balances come from the pair totals, so ledger changes refresh both.
+  // Balances come from the pair totals, so anything that moves money refreshes both.
   const invalidateGroupDetail = useDebouncedQueryInvalidation(groupDetailQueryKey, 500);
   const invalidatePairTotals = useDebouncedQueryInvalidation(pairTotalsQueryKey, 500);
-  const invalidateGroupLedger = useCallback(() => {
+  const invalidateGroupBalances = useCallback(() => {
     invalidateGroupDetail();
     invalidatePairTotals();
   }, [invalidateGroupDetail, invalidatePairTotals]);
   const groupFilter = id ? `group_id=eq.${id}` : undefined;
   useRealtime({ table: 'groups', filter: id ? `id=eq.${id}` : undefined, onChange: invalidateGroupDetail, enabled: !!id });
-  useRealtime({ table: 'group_members', filter: groupFilter, onChange: invalidateGroupLedger, enabled: !!id });
-  useRealtime({ table: 'expenses', filter: groupFilter, onChange: invalidateGroupLedger, enabled: !!id });
-  useRealtime({ table: 'settlements', filter: groupFilter, onChange: invalidateGroupLedger, enabled: !!id });
+  useRealtime({ table: 'group_members', filter: groupFilter, onChange: invalidateGroupBalances, enabled: !!id });
+  useRealtime({ table: 'expenses', filter: groupFilter, onChange: invalidateGroupBalances, enabled: !!id });
+  useRealtime({ table: 'settlements', filter: groupFilter, onChange: invalidateGroupBalances, enabled: !!id });
   useRealtime({ table: 'settlement_cancellations', filter: groupFilter, onChange: invalidateGroupDetail, enabled: !!id });
 
   const isRefreshingCachedMissingGroup = groupDetail === null && isFetching;

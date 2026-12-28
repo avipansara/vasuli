@@ -61,33 +61,6 @@ function mapLookupProfile(row: LookupProfileRow): User {
 }
 
 export const userService = {
-  async create(user: Omit<User, 'id' | 'createdAt'> & { id?: string }): Promise<User> {
-    const createdAt = new Date().toISOString();
-
-    const insertData: any = {
-      name: user.name,
-      email: user.email ? normalizeEmail(user.email) ?? null : null,
-      phone: user.phone || null,
-      avatar: user.avatar || null,
-      created_at: createdAt,
-      is_active: true,
-    };
-
-    if (user.id) {
-      insertData.id = user.id;
-    }
-
-    const { data, error } = await supabase
-      .from('users')
-      .insert(insertData)
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return mapUserRow(data);
-  },
-
   async getById(id: string): Promise<User | null> {
     const { data, error } = await supabase
       .from('users')
@@ -142,17 +115,6 @@ export const userService = {
     return row ? mapLookupProfile(row) : null;
   },
 
-  async getAll(): Promise<User[]> {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .order('name');
-
-    if (error) throw error;
-
-    return (data || []).map(mapUserRow);
-  },
-
   async getUserFriends(userId: string): Promise<User[]> {
     // Get friend IDs from friendships table
     const { data: friendships, error: friendshipsError } = await supabase
@@ -204,20 +166,12 @@ export const userService = {
   },
 
   async deleteAccount(): Promise<void> {
-    const { data, error, response } = await supabase.functions.invoke('delete-account', {
+    const { error, response } = await supabase.functions.invoke('delete-account', {
       body: {},
     });
 
     if (error) {
       throw new Error(await getDeleteAccountErrorMessage(error, response));
-    }
-    if (data && typeof data === 'object' && 'error' in data && data.error) {
-      if (data.error === OUTSTANDING_BALANCES_CODE) {
-        throw new Error('message' in data && typeof data.message === 'string' && data.message.trim()
-          ? data.message.trim()
-          : OUTSTANDING_BALANCES_MESSAGE);
-      }
-      throw new Error(DELETE_ACCOUNT_FALLBACK_MESSAGE);
     }
   },
 

@@ -1,6 +1,6 @@
 import { activityService } from '@/services/activity-service';
 import { getExpenseImpactKeys } from '@/services/expense-impact-invalidation';
-import { submitExpense, type ExpenseSplitInput, type SubmitExpenseInput } from '@/services/expense-intake';
+import { submitExpense, type SubmitExpenseInput } from '@/services/expense-intake';
 import { expenseService } from '@/services/expense-service';
 import { updateExpense, type EditableSplit, type ExpenseChanges } from '@/services/expense-update';
 import { createExpenseUpdatedNotification, notificationService } from '@/services/notification-service';
@@ -50,7 +50,7 @@ export function useExpenseMutations(currentUser: User | null) {
             : [],
         },
         invalidationKeys: getExpenseImpactKeys(currentUserId, { groupIds: [groupId] }),
-        save: (expense, splits: ExpenseSplitInput[]) => expenseService.create(expense, splits),
+        save: (expense, splits) => expenseService.create(expense, splits),
         logActivity: async ({ expense, userName: name, groupName }) => {
           await activityService.logExpenseCreated({
             expenseId: expense.id,

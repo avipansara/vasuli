@@ -4,14 +4,10 @@ import { useThemeColors } from '@/hooks/use-theme-colors';
 import type { GroupMember, User } from '@/types/database';
 import type { MemberGroupBalance } from '@/utils/group-member-balance';
 import { useState, type ComponentProps } from 'react';
-import { LayoutAnimation, Platform, StyleSheet, UIManager, View } from 'react-native';
+import { LayoutAnimation, StyleSheet, View } from 'react-native';
 import { GroupMemberBalanceCard } from './group-member-balance-card';
 import { groupSectionStyles } from './group-section-styles';
 import { MemberBilateralLines } from './member-bilateral-lines';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 type BilateralLinesProps = ComponentProps<typeof MemberBilateralLines>;
 

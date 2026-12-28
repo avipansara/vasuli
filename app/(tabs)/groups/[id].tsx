@@ -33,10 +33,10 @@ const formatShortDate = (timestamp: number) => formatDate(timestamp, 'monthDay')
 
 export default function GroupDetailScreen() {
   const { colors, surface, activityCard } = useThemeColors();
-  const { id, groupDetailTraceId } = useLocalSearchParams<{ id: string; groupDetailTraceId?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const [sectionTab, setSectionTab] = useState<GroupSectionTab>('all');
   const [expenseSearch, setExpenseSearch] = useState('');
-  const data = useGroupDetailData({ id, traceIdParam: groupDetailTraceId, sectionTab, expenseSearch });
+  const data = useGroupDetailData({ id, sectionTab, expenseSearch });
   const actions = useGroupDetailActions(data);
   const { group, members, memberBalances, currentUserId, preferredCurrency } = data;
 

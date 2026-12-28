@@ -395,7 +395,6 @@ describe('settlementModule.commit', () => {
           createdAt: '2026-08-18T03:00:00.000Z',
         }],
         affectedGroupIds: ['group-1'],
-        transfers: [],
       },
       error: null,
     });
@@ -451,7 +450,6 @@ describe('settlementModule.commit', () => {
           createdAt: '2026-08-18T03:00:00.000Z',
         }],
         affectedGroupIds: ['group-1'],
-        transfers: [],
       },
       error: null,
     });

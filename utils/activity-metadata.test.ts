@@ -4,15 +4,14 @@ import { getExpenseActivityChanges, parseActivityMetadata } from '@/utils/activi
 describe('parseActivityMetadata', () => {
   it('reads metadata stored as a jsonb object', () => {
     expect(parseActivityMetadata('{"participantIds":["a","b"],"recurring":{"ruleId":"r"}}')).toEqual({
-      participantIds: ['a', 'b'],
       recurring: { ruleId: 'r' },
       changes: undefined,
     });
   });
 
   it('reads older metadata that was stored as a JSON-encoded string', () => {
-    const legacy = JSON.stringify(JSON.stringify({ participantIds: ['a'] }));
-    expect(parseActivityMetadata(legacy).participantIds).toEqual(['a']);
+    const legacy = JSON.stringify(JSON.stringify({ recurring: { ruleId: 'r' } }));
+    expect(parseActivityMetadata(legacy).recurring).toEqual({ ruleId: 'r' });
   });
 
   it('keeps only well-formed change entries', () => {

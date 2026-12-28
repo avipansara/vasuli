@@ -11,7 +11,6 @@ const { execSync } = require('node:child_process');
 // Usage: SUPABASE_PROD_PROJECT_ID=<id> SUPABASE_ACCESS_TOKEN=<token> node scripts/promote-migrations.cjs
 // Requires: SUPABASE_ACCESS_TOKEN and SUPABASE_PROD_PROJECT_ID
 
-const PROD_PROJECT_ID = process.env.SUPABASE_PROD_PROJECT_ID;
 const PENDING_DIR = path.resolve(__dirname, '../supabase/pending_migrations');
 const MIGRATIONS_DIR = path.resolve(__dirname, '../supabase/migrations');
 const TYPES_FILE = path.resolve(__dirname, '../types/supabase.ts');
@@ -57,15 +56,10 @@ async function getAppliedVersions(token, projectId) {
 }
 
 function regenerateTypes(token, projectId) {
-  const targetProject = projectId || process.env.SUPABASE_PROD_PROJECT_ID;
-  if (!targetProject) {
-    console.warn('Warning: Cannot regenerate types because SUPABASE_PROD_PROJECT_ID is not set.');
-    return;
-  }
-  console.log(`Regenerating types/supabase.ts from Prod (${targetProject})...`);
+  console.log(`Regenerating types/supabase.ts from Prod (${projectId})...`);
   try {
     const output = execSync(
-      `npx supabase gen types typescript --project-id ${targetProject}`,
+      `npx supabase gen types typescript --project-id ${projectId}`,
       {
         env: { ...process.env, SUPABASE_ACCESS_TOKEN: token },
         encoding: 'utf8',
@@ -143,10 +137,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = {
-  getPendingMigrationFiles,
-  extractVersion,
-  PROD_PROJECT_ID,
-  PENDING_DIR,
-  MIGRATIONS_DIR,
-};
+module.exports = { extractVersion };

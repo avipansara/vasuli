@@ -7,7 +7,6 @@ interface QRCodeProps {
   size?: number;
   color?: string;
   backgroundColor?: string;
-  testID?: string;
 }
 
 export function QRCode({
@@ -15,7 +14,6 @@ export function QRCode({
   size = 220,
   color = '#000000',
   backgroundColor = '#ffffff',
-  testID = 'qr-code-view',
 }: QRCodeProps) {
   const { moduleSize, runs } = useMemo(() => {
     if (!value) return { moduleSize: 0, runs: [] };
@@ -64,7 +62,7 @@ export function QRCode({
 
   return (
     <View
-      testID={testID}
+      testID="qr-code-view"
       style={[
         styles.container,
         {

@@ -3,7 +3,6 @@ import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useRealtime } from '@/hooks/use-realtime';
 import { friendDetailModule } from '@/services/friend-detail-module';
 import { queryKeys } from '@/services/query-keys';
-import type { FriendDetailData, FriendRelationshipProjection } from '@/services/friend-detail-service';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
@@ -103,19 +102,5 @@ export function useFriendDetailController({
     friendDetailQueryKey,
     friendsHomeQueryKey,
     queryClient,
-    invalidateFriendDetail,
-  } satisfies {
-    data: FriendDetailData | null | undefined;
-    friend: FriendDetailData['friend'] | null;
-    expenses: FriendDetailData['expenses'];
-    activity: FriendDetailData['activity'];
-    groupBalances: NonNullable<FriendDetailData['groupBalances']>;
-    cancellations: NonNullable<FriendDetailData['cancellations']>;
-    settlementOperations: NonNullable<FriendDetailData['settlementOperations']>;
-    relationship: FriendRelationshipProjection | null;
-    friendDetailQueryKey: typeof friendDetailQueryKey;
-    friendsHomeQueryKey: typeof friendsHomeQueryKey;
-    queryClient: typeof queryClient;
-    invalidateFriendDetail: typeof invalidateFriendDetail;
   };
 }

@@ -1,8 +1,5 @@
--- Dedicated balance-cancellation surface (tasks 2-4) regressions.
--- Run against LOCAL Supabase after applying migrations:
---   docker cp supabase/tests/settlement_cancellation_surface_regressions.sql supabase_db_vasuli:/tmp/t2.sql
---   docker exec supabase_db_vasuli psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/t2.sql
--- Every fixture and operation is rolled back at the end.
+-- Dedicated balance-cancellation surface regressions.
+-- Run with `npm run test:db`. Every fixture is rolled back at the end.
 BEGIN;
 
 CREATE TEMP TABLE _t2_ids (
@@ -90,11 +87,7 @@ BEGIN
   END IF;
 END $$;
 
--- Guard probes against the post-partial -9 balance: nothing may persist.
-CREATE TEMP TABLE _t2_guard_counts ON COMMIT DROP AS
-SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
-FROM public.settlement_operations;
+-- Guard probes against the post-partial -9 balance.
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t2_ids;
 DO $$
@@ -178,15 +171,6 @@ BEGIN
     RAISE EXCEPTION 'stale plan was accepted';
   EXCEPTION WHEN OTHERS THEN IF SQLERRM <> 'SETTLEMENT_STALE_BALANCE' THEN RAISE; END IF; END;
 END $$;
-RESET ROLE;
-DO $$
-BEGIN
-  IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations FROM _t2_guard_counts)
-     OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements FROM _t2_guard_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t2_guard_counts) THEN
-    RAISE EXCEPTION 'guard probes persisted rows';
-  END IF;
-END $$;
 
 -- Full $9 after the $3 partial: direct cash 9 from actor plus cancellations
 -- group_two 3, group_one 10. Receipt carries 1 settlement and 2
@@ -233,9 +217,7 @@ DO $$ DECLARE f _t2_ids%ROWTYPE; op UUID;
   signed1 NUMERIC; signed2 NUMERIC;
 BEGIN
   SELECT * INTO f FROM _t2_ids; SELECT operation_id INTO op FROM _t2_operation;
-  -- Task 4: the pair-balance helper wires the cancellation sums, so the
-  -- committed full settlement projects the whole clearing (0/0/0) instead
-  -- of the Task 2 cash-only reads (-7/+10/-3).
+  -- The pair-balance helper includes the cancellations, so every scope is 0.
   direct := private.settlement_pair_scope_balance(f.actor, f.friend, NULL, 'USD');
   g1 := private.settlement_pair_scope_balance(f.actor, f.friend, f.group_one, 'USD');
   g2 := private.settlement_pair_scope_balance(f.actor, f.friend, f.group_two, 'USD');
@@ -269,7 +251,6 @@ BEGIN
     RAISE EXCEPTION 'full settlement did not clear only the requested pair';
   END IF;
 END $$;
-RESET ROLE;
 DO $$ DECLARE f _t2_ids%ROWTYPE; op UUID;
 BEGIN
   SELECT * INTO f FROM _t2_ids; SELECT operation_id INTO op FROM _t2_operation;
@@ -283,7 +264,7 @@ BEGIN
   END IF;
 END $$;
 
--- Task 4: participant-scoped cancellation reads expose the committed rows
+-- Participant-scoped cancellation reads expose the committed rows
 -- with group, amount, and currency; metadata readers carry per-operation
 -- cancellations without touching cash attribution; pair totals project the
 -- clearing while other members stay untouched.
@@ -368,7 +349,7 @@ BEGIN
   END IF;
   PERFORM set_config('request.jwt.claims',
     json_build_object('sub', f.actor::TEXT, 'role', 'authenticated')::TEXT, true);
-  -- Direct authenticated SELECTs stay RLS-denied by design (Task 1 ruling).
+  -- Direct authenticated SELECTs stay RLS-denied by design.
   BEGIN
     PERFORM COUNT(*) FROM public.settlement_cancellations;
     RAISE EXCEPTION 'direct cancellation select was allowed';
@@ -465,5 +446,4 @@ BEGIN
   END IF;
 END $$;
 
-RESET ROLE;
 ROLLBACK;

@@ -5,7 +5,6 @@ import { NavigationHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ThemedIconButton } from '@/components/ui/themed-icon-button';
 import { useAuth } from '@/contexts/auth-context-otp';
-import { useCurrency } from '@/contexts/currency-context';
 import { useRecurringExpenseRules } from '@/hooks/use-recurring-expense-queries';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
@@ -37,7 +36,6 @@ export default function RecurringExpensesListScreen() {
   const { colors, recurring } = useThemeColors();
   const { user } = useAuth();
   const currentUserId = user?.id || '';
-  useCurrency();
 
   const [refreshing, setRefreshing] = useState(false);
 

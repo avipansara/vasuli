@@ -162,10 +162,6 @@ export function classifySettlementDeleteError(error: unknown, staleAttempt = 0):
     if (error.code === 'conflict') {
       return { kind: 'conflict', ...SETTLEMENT_DELETE_CONFLICT_COPY, retryable: false };
     }
-    if (isOfflineError(error)) {
-      return { kind: 'offline', ...SETTLEMENT_DELETE_OFFLINE_COPY, retryable: true };
-    }
-    return { kind: 'unexpected', ...SETTLEMENT_DELETE_UNEXPECTED_COPY, retryable: true };
   }
 
   if (isOfflineError(error)) {
@@ -303,24 +299,17 @@ export async function loadSettlementDeleteConfirmationDetails(params: {
 export function buildSettlementDeleteInvalidationKeys(params: {
   currentUserId: string;
   friendId: string;
-  groupId?: string;
 }): readonly (readonly unknown[])[] {
   return [
     ...getFriendRelationshipInvalidationKeys(params.currentUserId, params.friendId),
     queryKeys.groups.list(params.currentUserId),
     queryKeys.activity.list(params.currentUserId),
-    ...(params.groupId
-      ? [
-        queryKeys.groups.detail(params.currentUserId, params.groupId),
-        queryKeys.groups.pairTotals(params.currentUserId, params.groupId),
-      ]
-      : []),
     // Prefix keys keep every Group detail and pair-total surface in agreement
     // after a whole-operation delete, including groups affected outside the
     // entry screen. Inactive queries are only marked stale and refetch on
     // next visit, alongside the existing realtime and focus refetch seams.
-    ['groups', 'detail', params.currentUserId],
-    ['groups', 'pair-totals', params.currentUserId],
+    queryKeys.groups.detailScope(params.currentUserId),
+    queryKeys.groups.pairTotalsScope(params.currentUserId),
   ];
 }
 
@@ -348,7 +337,6 @@ export async function executeSettlementDelete(params: {
   expectedBalance: number;
   currentUserId: string;
   friendId: string;
-  groupId?: string;
   reverse?: SettlementDeleteReverse;
   queryClient: SettlementDeleteQueryClient;
 }): Promise<SettlementOperationReversal> {
@@ -365,7 +353,6 @@ export async function executeSettlementDelete(params: {
     const keys = buildSettlementDeleteInvalidationKeys({
       currentUserId: params.currentUserId,
       friendId: params.friendId,
-      ...(params.groupId ? { groupId: params.groupId } : {}),
     });
     await Promise.all(keys.map(queryKey => params.queryClient.invalidateQueries({ queryKey })));
   } catch (error) {

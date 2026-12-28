@@ -3,7 +3,6 @@ import { markAccountCreated } from '@/lib/analytics/account-created-flag';
 import { ensureAppReviewDemoData } from '@/services/app-review-demo-service';
 import { linkAuthUserToProfile } from '@/services/auth-profile-service';
 import { normalizeEmail } from '@/utils/validation';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Set to true for development/testing without real Supabase
 const USE_MOCK_DATA = process.env.EXPO_PUBLIC_USE_MOCK_DATA === 'true';
@@ -38,9 +37,6 @@ export interface User {
   updatedAt: number;
 }
 
-/**
- * Create and send OTP code for sign up
- */
 export async function sendSignUpCode(params: {
   name?: string;
   email?: string;
@@ -55,8 +51,6 @@ export async function sendSignUpCode(params: {
 
     // Mock mode for development
     if (USE_MOCK_DATA) {
-      // Store pending signup info for verification
-      await AsyncStorage.setItem('pending_signup', JSON.stringify({ name, email }));
       return { success: true };
     }
 
@@ -74,7 +68,6 @@ export async function sendSignUpCode(params: {
       return { success: false, error: authError.message || 'Failed to send verification code' };
     }
 
-    await AsyncStorage.setItem('pending_signup', JSON.stringify({ name, email }));
     return { success: true };
   } catch (error: any) {
     console.error('Error in sendSignUpCode:', error);
@@ -82,9 +75,6 @@ export async function sendSignUpCode(params: {
   }
 }
 
-/**
- * Create and send OTP code for sign in
- */
 export async function sendSignInCode(params: {
   email?: string;
 }): Promise<{ success: boolean; error?: string }> {
@@ -97,8 +87,6 @@ export async function sendSignInCode(params: {
 
     // Mock mode for development
     if (USE_MOCK_DATA) {
-      // Store pending signin info for verification
-      await AsyncStorage.setItem('pending_signin', JSON.stringify({ email }));
       return { success: true };
     }
 
@@ -116,7 +104,6 @@ export async function sendSignInCode(params: {
     // A code sent moments ago is still valid, and test accounts use a fixed
     // code, so a send rate limit should not block the code step.
     if (authError && isEmailRateLimitError(authError)) {
-      await AsyncStorage.setItem('pending_signin', JSON.stringify({ email }));
       return { success: true };
     }
 
@@ -125,7 +112,6 @@ export async function sendSignInCode(params: {
       return { success: false, error: authError.message || 'Failed to send verification code' };
     }
 
-    await AsyncStorage.setItem('pending_signin', JSON.stringify({ email }));
     return { success: true };
   } catch (error: any) {
     console.error('Error in sendSignInCode:', error);
@@ -133,9 +119,6 @@ export async function sendSignInCode(params: {
   }
 }
 
-/**
- * Verify OTP code for sign up and create user account
- */
 export async function verifySignUpCode(params: {
   name?: string;
   email?: string;
@@ -170,7 +153,6 @@ export async function verifySignUpCode(params: {
       };
 
       const user = createAppUser(mockUser);
-      await AsyncStorage.removeItem('pending_signup');
 
       return { success: true, user };
     }
@@ -192,7 +174,6 @@ export async function verifySignUpCode(params: {
     });
     if (created) await markAccountCreated(profile.id);
     const user = createAppUserFromProfile(profile);
-    await AsyncStorage.removeItem('pending_signup');
 
     return { success: true, user };
   } catch (error: any) {
@@ -201,9 +182,6 @@ export async function verifySignUpCode(params: {
   }
 }
 
-/**
- * Verify OTP code for sign in
- */
 export async function verifySignInCode(params: {
   email?: string;
   code: string;
@@ -236,7 +214,6 @@ export async function verifySignInCode(params: {
       };
 
       const user = createAppUser(mockUser);
-      await AsyncStorage.removeItem('pending_signin');
 
       return { success: true, user };
     }
@@ -302,7 +279,6 @@ export async function verifySignInCode(params: {
     });
     if (created) await markAccountCreated(profile.id);
     const user = createAppUserFromProfile(profile);
-    await AsyncStorage.removeItem('pending_signin');
 
     return { success: true, user };
   } catch (error: any) {
@@ -315,9 +291,8 @@ export async function verifySignInCode(params: {
  * Sign in with Google through Supabase's browser OAuth flow.
  *
  * Supabase redirects back to the app's custom scheme with either an implicit
- * session (tokens in the URL fragment) or a PKCE authorization code. Supporting
- * both keeps this flow compatible with the project's current Supabase client
- * configuration and future flow changes.
+ * session (tokens in the URL fragment) or a PKCE authorization code. Both are
+ * handled.
  */
 export async function signInWithGoogle(): Promise<{ success: boolean; error?: string }> {
   try {
@@ -415,11 +390,9 @@ export async function signInWithGoogle(): Promise<{ success: boolean; error?: st
 }
 
 /**
- * Reconcile the app profile with the persisted Supabase Auth session.
- *
- * This is important for users who verified OTP before the RLS bridge migration
- * was applied: the Supabase session may exist, but public.users.auth_user_id may
- * still be empty until we link it here.
+ * Returns the app profile for the persisted Supabase Auth session, linking the
+ * two (and creating the profile) when needed. Signs out if the session belongs
+ * to a different email than expected.
  */
 export async function syncSupabaseAuthSessionToAppProfile(expectedEmail?: string): Promise<User | null> {
   const { data: { session } } = await supabase.auth.getSession();
@@ -476,9 +449,6 @@ function createAppUserFromProfile(user: any): User {
   };
 }
 
-/**
- * Sign out
- */
 export async function signOut(): Promise<void> {
   await supabase.auth.signOut();
 }

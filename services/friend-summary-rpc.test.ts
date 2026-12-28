@@ -152,7 +152,7 @@ describe('Friends home read model', () => {
           push_token: null,
           is_active: true,
           created_at: '2026-01-01T00:00:00.000Z',
-          // The fixture mirrors the architecture review: a $1,449.12 direct
+          // A $1,449.12 direct
           // balance offset by a -$467.50 Group balance leaves $981.62 owed.
           balance: 981.62,
           relationship,

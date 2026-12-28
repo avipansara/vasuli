@@ -9,12 +9,11 @@ import { userService } from '@/services/user-service';
 import { getPersonNameErrorMessage, normalizePersonName } from '@/utils/validation';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import {
     Alert,
     Animated,
     Keyboard,
-    Platform,
     StyleSheet,
     View
 } from 'react-native';
@@ -28,9 +27,6 @@ export default function EditProfileScreen() {
   // Animations
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(30));
-
-  // Input refs
-  const nameInputRef = useRef<any>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Auth profile data is copied into an editable form field.
@@ -114,7 +110,6 @@ export default function EditProfileScreen() {
                 Name *
               </ThemedText>
               <ThemedInput
-                ref={nameInputRef}
                 icon="person.fill"
                 value={name}
                 onChangeText={setName}
@@ -144,38 +139,6 @@ export default function EditProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 16,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  headerButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-    minWidth: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -208,20 +171,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     opacity: 0.8,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-    fontFamily: 'Manrope_400Regular',
   },
   infoCard: {
     flexDirection: 'row',

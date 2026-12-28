@@ -14,9 +14,6 @@ import { buildDistinctIdInput, buildGroupKeyInput } from './domains';
  * development clients, test builds, or Expo Go with missing native dependencies.
  */
 
-/** Domain-separated inputs live in `./domains` (pure, unit-tested). */
-export { buildDistinctIdInput, buildGroupKeyInput } from './domains';
-
 /**
  * RFC 6234 standard SHA-256 implementation in pure JavaScript.
  * Produces identical hex output to crypto.subtle and expo-crypto without native dependencies.

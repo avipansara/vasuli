@@ -42,7 +42,7 @@ test('a seeded group member can add and edit a group expense', async ({ app, scr
     await expect(screen.getByTestId('expense-detail-edit-button')).toBeVisible();
     await screen.getByTestId('expense-detail-edit-button').tap();
     await expect(screen.getByTestId('edit-expense-amount-input')).toBeVisible();
-    await replaceText(screen.getByTestId('edit-expense-amount-input'), 5, '24.50');
+    await replaceText(screen.getByTestId('edit-expense-amount-input'), '24.50');
     await device.dismissKeyboard();
     // The split summary is part of the split button's accessibility label.
     await expect(screen.getByLabel(/1 person · \$24\.50 each/)).toBeVisible();

@@ -16,7 +16,6 @@ export type MemberBilateralLinesProps = {
   memberUserId?: string;
   members?: { userId: string; user?: { name?: string } }[];
   onSettle: (line: BilateralLine) => void;
-  onRemindAll?: () => void;
 };
 
 /**
@@ -31,12 +30,10 @@ export function MemberBilateralLines({
   memberUserId,
   members,
   onSettle,
-  onRemindAll,
 }: MemberBilateralLinesProps) {
   const { colors, isDark } = useThemeColors();
   const targetUserId = memberUserId || currentUserId;
 
-  // Expanding entrance animation
   const [animOpacity] = useState(() => new Animated.Value(0));
   const [animTranslateY] = useState(() => new Animated.Value(-10));
 
@@ -93,26 +90,12 @@ export function MemberBilateralLines({
           transform: [{ translateY: animTranslateY }],
         },
       ]}>
-      {/* PENDING SECTION */}
       {hasPending && (
         <View testID="bilateral-pending-section" style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <ThemedText style={[styles.sectionHeading, { color: isDark ? '#94A3B8' : '#64748B' }]}>
               {`PENDING (${pendingLines.length})`}
             </ThemedText>
-            {/* Shown only with a real sender: never confirm reminders that were not sent. */}
-            {targetUserId === currentUserId && onRemindAll && (
-              <TouchableOpacity
-                testID="bilateral-remind-all"
-                accessibilityRole="button"
-                accessibilityLabel="Remind all pending members"
-                onPress={onRemindAll}
-                hitSlop={8}>
-                <ThemedText style={[styles.remindAllText, { color: isDark ? '#10B981' : '#047857' }]}>
-                  Remind all
-                </ThemedText>
-              </TouchableOpacity>
-            )}
           </View>
 
           <View style={[styles.divider, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9' }]} />
@@ -142,7 +125,6 @@ export function MemberBilateralLines({
                 <View
                   testID={`bilateral-line-${key}`}
                   style={styles.pendingRow}>
-                  {/* Avatar */}
                   <View
                     style={[
                       styles.avatarCircle,
@@ -153,7 +135,6 @@ export function MemberBilateralLines({
                     </Text>
                   </View>
 
-                  {/* Member Name + Balance Info */}
                   <View style={styles.memberInfoCol}>
                     <View style={styles.nameRow}>
                       <ThemedText style={[styles.memberName, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
@@ -168,7 +149,6 @@ export function MemberBilateralLines({
                     </ThemedText>
                   </View>
 
-                  {/* Record Button */}
                   {isViewerParty && (
                     <TouchableOpacity
                       testID={`bilateral-settle-${key}`}
@@ -199,7 +179,6 @@ export function MemberBilateralLines({
         </View>
       )}
 
-      {/* SETTLED SECTION */}
       {hasSettled && (
         <View
           testID="bilateral-settled-section"
@@ -263,10 +242,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.6,
-  },
-  remindAllText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   divider: {
     height: 1,

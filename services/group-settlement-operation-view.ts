@@ -12,7 +12,7 @@ export type GroupOperationDisplayKind = 'payment' | 'clearing';
 
 export type GroupSettlementOperationViewInput = {
   settlements: Settlement[];
-  /** Committed balance cancellations affecting this group (dedicated surface, Task 8). */
+  /** Committed balance cancellations affecting this group. */
   cancellations?: SettlementCancellation[];
   operations?: SettlementOperationStatusRecord[];
   groupId: string;
@@ -35,14 +35,6 @@ export function getGroupOperationDisplayKind(
   groupId: string,
 ): GroupOperationDisplayKind {
   return getGroupLocalCashAmount(projection, groupId) > 0 ? 'payment' : 'clearing';
-}
-
-/** Group-local cash recorded in this group (original rows only). */
-export function getGroupOperationCashAmount(
-  projection: SettlementOperationProjection,
-  groupId: string,
-): number {
-  return getGroupLocalCashAmount(projection, groupId);
 }
 
 /**

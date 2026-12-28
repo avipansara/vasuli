@@ -107,7 +107,7 @@ export function useNotifications(enabled = true) {
 
   useEffect(() => {
     // Listen for notifications received while app is in foreground
-    notificationListener.current = notificationService.addNotificationReceivedListener(
+    notificationListener.current = Notifications.addNotificationReceivedListener(
       () => {
         invalidateNotificationCaches();
       }
@@ -124,7 +124,7 @@ export function useNotifications(enabled = true) {
       handleNotificationNavigation(data);
     };
 
-    responseListener.current = notificationService.addNotificationResponseReceivedListener(
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(
       handleNotificationResponse
     );
 
@@ -142,18 +142,8 @@ export function useNotifications(enabled = true) {
       .catch(error => console.warn('Could not read initial notification response:', error));
 
     return () => {
-      if (notificationListener.current) {
-        notificationService.removeNotificationSubscription(notificationListener.current);
-      }
-      if (responseListener.current) {
-        notificationService.removeNotificationSubscription(responseListener.current);
-      }
+      notificationListener.current?.remove();
+      responseListener.current?.remove();
     };
   }, [handleNotificationNavigation, invalidateNotificationCaches]);
-
-  return {
-    clearBadge: notificationService.clearBadge,
-    setBadgeCount: notificationService.setBadgeCount,
-    getBadgeCount: notificationService.getBadgeCount,
-  };
 }

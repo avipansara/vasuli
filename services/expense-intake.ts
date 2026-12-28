@@ -4,20 +4,10 @@ import {
   removeExpenseFromGroupReadModel,
   type GroupDetailReadModel,
 } from './group-detail-read-model';
+import type { EditableSplit } from './expense-update';
 import type { QueryCacheAdapter, QueryCacheKey } from './query-cache-adapter';
 import type { Expense, User } from '@/types/database';
 import { normalizeBalance } from '@/utils/currency';
-
-export type ExpenseSplitInput = {
-  userId: string;
-  amount: number;
-  splitType: 'equal' | 'exact' | 'percentage';
-  percentage?: number;
-};
-
-export type ExpenseIntakeCacheKey = QueryCacheKey;
-
-export type ExpenseIntakeCache = QueryCacheAdapter;
 
 type ExpenseTarget =
   | { kind: 'group'; groupId: string; memberIds: string[] }
@@ -32,18 +22,18 @@ export type SubmitExpenseInput = {
   payerId: string;
   currentUserId: string;
   currentUser: User;
-  splits: ExpenseSplitInput[];
+  splits: EditableSplit[];
   group?: { id: string; name: string };
-  cache: ExpenseIntakeCache;
+  cache: QueryCacheAdapter;
   /** Cached read models updated optimistically while the expense saves. */
   keys: {
-    home: ExpenseIntakeCacheKey;
-    groupDetail?: ExpenseIntakeCacheKey;
-    friendDetails?: ExpenseIntakeCacheKey[];
+    home: QueryCacheKey;
+    groupDetail?: QueryCacheKey;
+    friendDetails?: QueryCacheKey[];
   };
   /** Everything refreshed once the expense is saved (see `getExpenseImpactKeys`). */
-  invalidationKeys: readonly ExpenseIntakeCacheKey[];
-  save(input: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>, splits: ExpenseSplitInput[]): Promise<Expense>;
+  invalidationKeys: readonly QueryCacheKey[];
+  save(input: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>, splits: EditableSplit[]): Promise<Expense>;
   navigateBack(): void;
   logActivity(input: { expense: Expense; userName: string; groupName?: string }): Promise<void>;
   warn(error: unknown): void;
@@ -52,7 +42,7 @@ export type SubmitExpenseInput = {
 
 type HomeFriend = { id: string; balance: number; recentExpenses?: Expense[] };
 
-function buildCachedSplits(expenseId: string, splits: ExpenseSplitInput[]) {
+function buildCachedSplits(expenseId: string, splits: EditableSplit[]) {
   return splits.map((split, index) => ({
     id: `optimistic-split:${expenseId}:${index}`,
     expenseId,
@@ -65,7 +55,7 @@ function buildCachedSplits(expenseId: string, splits: ExpenseSplitInput[]) {
 function updateHomeFriends(
   current: HomeFriend[] | undefined,
   expense: Expense,
-  splits: ExpenseSplitInput[],
+  splits: EditableSplit[],
   currentUserId: string,
 ): HomeFriend[] | undefined {
   if (!current) return current;
@@ -92,7 +82,7 @@ function updateHomeFriends(
 function updateGroupDetail(
   current: GroupDetailReadModel | null | undefined,
   expense: Expense,
-  splits: ExpenseSplitInput[],
+  splits: EditableSplit[],
 ): GroupDetailReadModel | null | undefined {
   if (current === undefined) return undefined;
   if (current === null) return null;
@@ -103,7 +93,7 @@ function updateGroupDetail(
 function updateFriendDetail(
   current: FriendDetailData | null | undefined,
   expense: Expense,
-  splits: ExpenseSplitInput[],
+  splits: EditableSplit[],
   currentUserId: string,
 ): FriendDetailData | null | undefined {
   if (current === undefined) return undefined;

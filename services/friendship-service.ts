@@ -25,6 +25,31 @@ export interface SentFriendshipRequest extends Friendship {
 /** `accepted`: now friends. `requested`: a friend request was sent to the inviter. */
 export type InviteAcceptOutcome = 'accepted' | 'requested';
 
+/** Pairs each request with the other person's name and email, skipping (and logging) profiles that cannot be loaded. */
+async function attachOtherProfiles(
+  requests: Friendship[],
+  otherIdField: 'userId' | 'friendId',
+  direction: 'sent' | 'pending',
+): Promise<{ request: Friendship; name: string; email?: string }[]> {
+  const profiles = await userService.getByIds(requests.map((request) => request[otherIdField]));
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const loadable = requests.flatMap((request) => {
+    const profile = profilesById.get(request[otherIdField]);
+    if (!profile) return [];
+    return [{
+      request,
+      name: profile.name?.trim() || profile.email?.split('@')[0] || profile.phone || 'Someone',
+      email: profile.email?.trim() || undefined,
+    }];
+  });
+
+  const missingCount = requests.length - loadable.length;
+  if (missingCount > 0) {
+    console.error(`Skipping ${missingCount} ${direction} friend request(s) with unloadable profiles.`);
+  }
+  return loadable;
+}
+
 export const friendshipService = {
   /**
    * Create a friendship request
@@ -196,33 +221,12 @@ export const friendshipService = {
       .filter((request) => !acceptedFriendIds.has(request.friendId));
     if (visibleRequests.length === 0) return [];
 
-    const recipients = await userService.getByIds(visibleRequests.map((request) => request.friendId));
-    const recipientNames = new Map(
-      recipients.map((recipient) => [
-        recipient.id,
-        recipient.name?.trim() || recipient.email?.split('@')[0] || recipient.phone || 'Someone',
-      ])
-    );
-    const recipientEmails = new Map(
-      recipients.map((recipient) => [recipient.id, recipient.email?.trim() || undefined])
-    );
-    const missingRecipientIds = visibleRequests
-      .map((request) => request.friendId)
-      .filter((recipientId) => !recipientNames.has(recipientId));
-
-    if (missingRecipientIds.length > 0) {
-      console.error(
-        `Skipping ${missingRecipientIds.length} sent friend request(s) with unloadable profiles.`,
-      );
-    }
-
-    return visibleRequests
-      .filter((request) => recipientNames.has(request.friendId))
-      .map((request) => ({
-        ...request,
-        recipientName: recipientNames.get(request.friendId)!,
-        recipientEmail: recipientEmails.get(request.friendId),
-      }));
+    const withProfiles = await attachOtherProfiles(visibleRequests, 'friendId', 'sent');
+    return withProfiles.map(({ request, name, email }) => ({
+      ...request,
+      recipientName: name,
+      recipientEmail: email,
+    }));
   },
 
   /**
@@ -241,33 +245,12 @@ export const friendshipService = {
     const visibleRequests = requests.filter((request) => !acceptedFriendIds.has(request.userId));
     if (visibleRequests.length === 0) return [];
 
-    const requesters = await userService.getByIds(visibleRequests.map((request) => request.userId));
-    const requesterNames = new Map(
-      requesters.map((requester) => [
-        requester.id,
-        requester.name?.trim() || requester.email?.split('@')[0] || requester.phone || 'Someone',
-      ])
-    );
-    const requesterEmails = new Map(
-      requesters.map((requester) => [requester.id, requester.email?.trim() || undefined])
-    );
-    const missingRequesterIds = visibleRequests
-      .map((request) => request.userId)
-      .filter((requesterId) => !requesterNames.has(requesterId));
-
-    if (missingRequesterIds.length > 0) {
-      console.error(
-        `Skipping ${missingRequesterIds.length} pending friend request(s) with unloadable profiles.`,
-      );
-    }
-
-    return visibleRequests
-      .filter((request) => requesterNames.has(request.userId))
-      .map((request) => ({
-        ...request,
-        requesterName: requesterNames.get(request.userId)!,
-        requesterEmail: requesterEmails.get(request.userId),
-      }));
+    const withProfiles = await attachOtherProfiles(visibleRequests, 'userId', 'pending');
+    return withProfiles.map(({ request, name, email }) => ({
+      ...request,
+      requesterName: name,
+      requesterEmail: email,
+    }));
   },
 
   /**

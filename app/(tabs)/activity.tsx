@@ -13,7 +13,6 @@ import { activityService } from '@/services/activity-service';
 import { friendSummaryService } from '@/services/friend-summary-service';
 import { queryKeys } from '@/services/query-keys';
 import type { Activity } from '@/types/database';
-import { useCurrency } from '@/contexts/currency-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Keyboard, Platform, RefreshControl, SectionList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
@@ -24,7 +23,6 @@ import { resolvePersonLabels } from '@/utils/person-labels';
 
 export default function ActivityScreen() {
   const { colors, friendDetail: friendDetailTheme, isDark, recurring } = useThemeColors();
-  useCurrency();
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activitySearch, setActivitySearch] = useState('');
@@ -167,13 +165,13 @@ export default function ActivityScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
-          <ThemedText type="header" style={[styles.headerTitle, { color: isDark ? '#f8fafc' : colors.text }]}>Activity</ThemedText>
+          <ThemedText type="header" style={{ color: isDark ? '#f8fafc' : colors.text }}>Activity</ThemedText>
           <TouchableOpacity
             testID="activity-recurring-action"
             accessibilityRole="button"
             accessibilityLabel="Recurring expenses"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={() => router.push('/recurring-expenses' as never)}
+            onPress={() => router.push('/recurring-expenses')}
             style={[styles.recurringButton, { backgroundColor: recurring.buttonBackground, borderColor: recurring.buttonBorder }]}
           >
             <IconSymbol name="arrow.trianglehead.2.clockwise" size={14} color={colors.tint} />
@@ -289,8 +287,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     gap: 4,
   },
-  headerTitle: {
-  },
   headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -343,28 +339,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  emptyIconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    textAlign: 'center',
-    fontSize: 15,
-    lineHeight: 22,
   },
 });

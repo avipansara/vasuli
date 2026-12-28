@@ -2,7 +2,6 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { getInstalledAppVersion } from '@/lib/app-version';
 import type { AnalyticsPlatform } from './events';
-export { RELEASE_CONTEXT_KEYS } from './events';
 
 /**
  * Release context attached to every event so regressions can be tied to
@@ -32,12 +31,8 @@ export function getReleaseContext(): ReleaseContext {
   const platform = currentPlatform();
   if (platform) context.platform = platform;
 
-  try {
-    const appVersion = getInstalledAppVersion();
-    if (appVersion) context.app_version = appVersion;
-  } catch {
-    // App version is best-effort context.
-  }
+  const appVersion = getInstalledAppVersion();
+  if (appVersion) context.app_version = appVersion;
 
   const extra = Constants.expoConfig?.extra as Record<string, unknown> | undefined;
   const eas = (extra?.eas ?? {}) as Record<string, unknown>;
@@ -60,10 +55,7 @@ export function getReleaseContext(): ReleaseContext {
     // Updates unavailable (e.g. web / Expo Go without updates).
   }
 
-  const account =
-    (extra?.easAccount as string | undefined) ??
-    (Constants.expoConfig?.owner as string | undefined) ??
-    (process.env.EXPO_PUBLIC_EAS_ACCOUNT as string | undefined);
+  const account = Constants.expoConfig?.owner;
   if (account) context.eas_account = account;
 
   return context;

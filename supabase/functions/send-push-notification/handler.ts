@@ -6,7 +6,7 @@ import {
   serviceRpc,
   type SupabaseServerConfig,
 } from '../_shared/supabase-rest.ts';
-import { buildExpoMessages, parsePushRequest, readPushTickets, tokenBatches } from './push.ts';
+import { buildExpoMessages, parsePushRequest, readPushTickets } from './push.ts';
 import { authorizedRecipientIds, pushTokensForUsers } from './recipients.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -44,7 +44,7 @@ export function createSendPushHandler(config: SendPushConfig) {
       let rejected = 0;
       let trackingFailures = 0;
 
-      for (const batch of tokenBatches(tokens)) {
+      if (tokens.length > 0) {
         const headers: Record<string, string> = {
           Accept: 'application/json',
           'Accept-encoding': 'gzip, deflate',
@@ -54,7 +54,7 @@ export function createSendPushHandler(config: SendPushConfig) {
         const res = await fetcher(EXPO_PUSH_URL, {
           method: 'POST',
           headers,
-          body: JSON.stringify(buildExpoMessages(batch, notification)),
+          body: JSON.stringify(buildExpoMessages(tokens, notification)),
         });
 
         const text = await res.text();
@@ -70,7 +70,7 @@ export function createSendPushHandler(config: SendPushConfig) {
           return jsonResponse(502, { error: 'Expo push API request failed' });
         }
 
-        const tickets = readPushTickets(body, batch.length);
+        const tickets = readPushTickets(body, tokens.length);
         if (!tickets) {
           console.error('Expo returned an invalid push ticket response');
           return jsonResponse(502, { error: 'Invalid Expo push ticket response' });
@@ -80,10 +80,10 @@ export function createSendPushHandler(config: SendPushConfig) {
         for (const [index, ticket] of tickets.entries()) {
           if (ticket.status === 'ok') {
             sent += 1;
-            acceptedTickets.push({ receipt_id: ticket.id, token: batch[index] });
+            acceptedTickets.push({ receipt_id: ticket.id, token: tokens[index] });
           } else {
             rejected += 1;
-            if (ticket.code === 'DeviceNotRegistered') unregisteredTokens.push(batch[index]);
+            if (ticket.code === 'DeviceNotRegistered') unregisteredTokens.push(tokens[index]);
             console.warn('Expo push ticket rejected', { type: notification.type, code: ticket.code });
           }
         }

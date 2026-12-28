@@ -1,4 +1,4 @@
-import { getExpenseImpactKeys, uniqueQueryKeys, type QueryKey } from '@/services/expense-impact-invalidation';
+import { getExpenseImpactKeys, type QueryKey } from '@/services/expense-impact-invalidation';
 import { queryKeys } from '@/services/query-keys';
 
 type ExpenseDeletionInvalidationOptions = {
@@ -15,11 +15,11 @@ export function getExpenseDeletionInvalidationKeys(
   currentUserId: string,
   { expenseId, recurringRuleId, groupId }: ExpenseDeletionInvalidationOptions,
 ): readonly QueryKey[] {
-  return uniqueQueryKeys([
+  return [
     ...getExpenseImpactKeys(currentUserId, { expenseId, recurringRuleId, groupIds: [groupId] }),
     queryKeys.expenses.detailScope(),
     ...(groupId
       ? [queryKeys.groups.detailScope(currentUserId), queryKeys.groups.pairTotalsScope(currentUserId)]
       : []),
-  ]);
+  ];
 }

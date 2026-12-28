@@ -98,33 +98,12 @@ describe('FriendSettlementConfirmation', () => {
 
     fireEvent.click(screen.getByLabelText('Settle the full balance'));
     expect(screen.getByTestId('friend-settlement-cleared-scopes').textContent).toContain('Also clearsTrip, Direct');
-    expect(screen.getByTestId('friend-settlement-preview').textContent).toContain('No extra payment. All balances will be cleared.');
-    view.unmount();
-  });
-
-  it('shows the screenshot case as one payment with simple cleared-scope names', () => {
-    render(
-      <FriendSettlementConfirmation
-        {...base}
-        friendName="Vay04"
-        netAmount={15}
-        directBalance={-5}
-        groupBalances={[{
-          groupId: 'temp-test-group',
-          groupName: 'Temp Test Group',
-          currency: 'USD',
-          amount: 20,
-          direction: 'you_are_owed',
-        }]}
-        onCommit={vi.fn()}
-      />,
-    );
-
     const preview = screen.getByTestId('friend-settlement-preview').textContent ?? '';
-    expect(preview).toContain('Temp Test Group$15.00 payment');
-    expect(preview).toContain('Also clearsTemp Test Group, Direct');
-    expect(preview.match(/\$15\.00/g)).toHaveLength(1);
-    expect(preview).not.toContain('$5.00');
+    expect(preview).toContain('No extra payment. All balances will be cleared.');
+    expect(preview).toContain('Trip$12.00 payment');
+    expect(preview.match(/\$12\.00/g)).toHaveLength(1);
+    expect(preview).not.toContain('$10.00');
+    view.unmount();
   });
 
   it('validates zero, fractional, and over-maximum amounts', () => {
@@ -136,6 +115,12 @@ describe('FriendSettlementConfirmation', () => {
     expect(screen.getByTestId('friend-settlement-validation').textContent).toContain('two decimal places');
     fireEvent.change(input, { target: { value: '13' } });
     expect(screen.getByTestId('friend-settlement-validation').textContent).toContain('$12.00');
+  });
+
+  it('accepts a comma as the decimal point', () => {
+    render(<FriendSettlementConfirmation {...base} netAmount={-12} onCommit={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('friend-settlement-amount-input'), { target: { value: '3,50' } });
+    expect(screen.getByTestId('friend-settlement-breakdown').textContent).toContain('Remaining overall: $8.50');
   });
 
   it('offers half and full balance shortcuts', () => {

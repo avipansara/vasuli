@@ -34,8 +34,6 @@ export function getNotificationHref(data: NotificationLinkData): string | null {
       return groupId ? `/groups/${groupId}` : friendId ? `/friends/${friendId}` : null;
     case 'recurring_rule_created':
     case 'recurring_rule_updated':
-    case 'recurring_rule_paused':
-    case 'recurring_rule_resumed':
       return ruleId ? `/recurring-expenses/${ruleId}` : '/recurring-expenses';
     default:
       return null;

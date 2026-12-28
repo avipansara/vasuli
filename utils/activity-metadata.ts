@@ -1,7 +1,6 @@
 import type { ExpenseActivityChange } from '@/types/database';
 
 export type ActivityMetadata = {
-  participantIds?: string[];
   recurring?: unknown;
   changes?: ExpenseActivityChange[];
 };
@@ -23,9 +22,6 @@ export function parseActivityMetadata(raw: unknown): ActivityMetadata {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const record = value as Record<string, unknown>;
   return {
-    participantIds: Array.isArray(record.participantIds)
-      ? record.participantIds.filter((id): id is string => typeof id === 'string')
-      : undefined,
     recurring: record.recurring,
     changes: parseActivityChanges(record.changes),
   };

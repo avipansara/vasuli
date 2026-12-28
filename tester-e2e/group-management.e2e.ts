@@ -32,7 +32,7 @@ test('a group can be created, renamed from the list, and deleted from its detail
 
   const renamed = `${groupName} Updated`;
   await expect(screen.getByTestId('edit-group-name-input')).toBeVisible();
-  await replaceText(screen.getByTestId('edit-group-name-input'), groupName.length, renamed);
+  await replaceText(screen.getByTestId('edit-group-name-input'), renamed);
   await screen.getByTestId('edit-group-save-button').tap();
   await expect(groupCard(screen, renamed)).toBeVisible({ timeout: 15_000 });
   // The list also appears before the edit-screen transition accepts taps.

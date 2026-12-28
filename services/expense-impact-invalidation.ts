@@ -11,16 +11,6 @@ export type ExpenseImpact = {
   groupIds?: readonly (string | null | undefined)[];
 };
 
-export function uniqueQueryKeys(keys: readonly QueryKey[]): QueryKey[] {
-  const seen = new Set<string>();
-  return keys.filter(key => {
-    const serialized = JSON.stringify(key);
-    if (seen.has(serialized)) return false;
-    seen.add(serialized);
-    return true;
-  });
-}
-
 /**
  * Every cached surface that shows an expense or a balance it changes:
  * creating, editing, and deleting an expense all refresh these. The friend
@@ -32,7 +22,7 @@ export function getExpenseImpactKeys(
   { expenseId, recurringRuleId, groupIds = [] }: ExpenseImpact,
 ): QueryKey[] {
   const groups = [...new Set(groupIds.filter((groupId): groupId is string => !!groupId))];
-  return uniqueQueryKeys([
+  return [
     ...(expenseId
       ? [queryKeys.expenses.detail(expenseId), queryKeys.expenses.editForm(currentUserId, expenseId)]
       : []),
@@ -51,5 +41,5 @@ export function getExpenseImpactKeys(
       queryKeys.groups.detail(currentUserId, groupId),
       queryKeys.groups.pairTotals(currentUserId, groupId),
     ]),
-  ]);
+  ];
 }

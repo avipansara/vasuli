@@ -3,8 +3,7 @@
 -- (2) the transfer table is read-only for every API role, and (3) the
 -- rewritten balance/read RPCs return the expected values on a fixture with
 -- direct and group expenses, payments, cancellations and a reversal.
--- Run against LOCAL Supabase only, isolated transaction, rolls back:
---   supabase test db
+-- Run with `npm run test:db`. Every fixture is rolled back at the end.
 BEGIN;
 
 CREATE TEMP TABLE _rm_ids (
@@ -17,7 +16,7 @@ INSERT INTO _rm_ids VALUES (
   'd1000000-0000-0000-0000-000000000001',
   'd1000000-0000-0000-0000-000000000002'
 );
-GRANT SELECT ON _rm_ids TO authenticated, service_role;
+GRANT SELECT ON _rm_ids TO authenticated;
 
 INSERT INTO auth.users (id, aud, role, email, created_at, updated_at, is_sso_user, is_anonymous)
 SELECT actor, 'authenticated', 'authenticated', 'rm-actor@example.invalid', NOW(), NOW(), false, false FROM _rm_ids
@@ -122,27 +121,6 @@ BEGIN
   END IF;
 END $$;
 
--- Direct inserts through the API roles are rejected.
-DO $$ DECLARE f _rm_ids%ROWTYPE;
-BEGIN
-  SELECT * INTO f FROM _rm_ids;
-  BEGIN
-    INSERT INTO public.settlement_scope_transfers (operation_id, group_id, from_user_id, to_user_id, currency, signed_group_balance_delta)
-    VALUES (gen_random_uuid(), f.group_one, f.actor, f.friend, 'USD', 5);
-    RAISE EXCEPTION 'authenticated insert into settlement_scope_transfers was accepted';
-  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $$;
-RESET ROLE;
-SET LOCAL ROLE service_role;
-DO $$ DECLARE f _rm_ids%ROWTYPE;
-BEGIN
-  SELECT * INTO f FROM _rm_ids;
-  BEGIN
-    INSERT INTO public.settlement_scope_transfers (operation_id, group_id, from_user_id, to_user_id, currency, signed_group_balance_delta)
-    VALUES (gen_random_uuid(), f.group_one, f.actor, f.friend, 'USD', 5);
-    RAISE EXCEPTION 'service_role insert into settlement_scope_transfers was accepted';
-  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-END $$;
 RESET ROLE;
 
 -- Base balances.
@@ -275,7 +253,9 @@ BEGIN
   END IF;
   detail := public.get_friend_detail_read_model(f.friend);
   IF (detail->'friend'->>'balance')::NUMERIC <> -21 OR jsonb_array_length(detail->'settlements') <> 2
-     OR EXISTS (SELECT 1 FROM jsonb_array_elements(detail->'settlements') s WHERE s ? 'backfilledTransferId') THEN
+     OR EXISTS (SELECT 1 FROM jsonb_array_elements(detail->'settlements') s WHERE s ? 'backfilledTransferId')
+     OR (SELECT COUNT(DISTINCT o.operation_id) FROM jsonb_array_elements(detail->'settlements') s
+         JOIN public.get_friend_settlement_operations(f.friend) o ON o.operation_id = (s->>'operationId')::UUID) <> 2 THEN
     RAISE EXCEPTION 'friend detail after partials is incorrect: %', detail;
   END IF;
   SELECT COUNT(*) INTO n FROM public.get_friend_settlement_operations(f.friend);

@@ -22,13 +22,9 @@ describe('getNotificationHref', () => {
       .toBe('/recurring-expenses/rule-1');
     expect(getNotificationHref({ type: 'recurring_rule_updated', ruleId: 'rule-1' }))
       .toBe('/recurring-expenses/rule-1');
-    expect(getNotificationHref({ type: 'recurring_rule_paused', ruleId: 'rule-1' }))
-      .toBe('/recurring-expenses/rule-1');
-    expect(getNotificationHref({ type: 'recurring_rule_resumed', ruleId: 'rule-1' }))
-      .toBe('/recurring-expenses/rule-1');
     expect(getNotificationHref({ type: 'expense_added', ruleId: 'rule-1' })).toBeNull();
-    expect(getNotificationHref({ type: 'recurring_rule_paused' })).toBe('/recurring-expenses');
-    expect(getNotificationHref({ type: 'recurring_rule_resumed', ruleId: 42 }))
+    expect(getNotificationHref({ type: 'recurring_rule_created' })).toBe('/recurring-expenses');
+    expect(getNotificationHref({ type: 'recurring_rule_updated', ruleId: 42 }))
       .toBe('/recurring-expenses');
     expect(getNotificationHref({ type: 'recurring_rule_updated', ruleId: '' }))
       .toBe('/recurring-expenses');

@@ -33,8 +33,6 @@ export type ParsedPushRequest =
   | { ok: true; recipientUserIds: string[]; notification: PushNotificationPayload }
   | { ok: false; error: string };
 
-const EXPO_BATCH_SIZE = 100;
-
 export type PushTicket =
   | { status: 'ok'; id: string }
   | { status: 'error'; code: string };
@@ -120,16 +118,4 @@ export function buildExpoMessages(
     priority: 'high',
     channelId: 'default',
   }));
-}
-
-export function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    out.push(arr.slice(i, i + size));
-  }
-  return out;
-}
-
-export function tokenBatches(tokens: string[]): string[][] {
-  return chunk(tokens, EXPO_BATCH_SIZE);
 }

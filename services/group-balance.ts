@@ -5,7 +5,7 @@ export const SETTLED_BALANCE_THRESHOLD = 0.01;
 /**
  * Settling pair carried on the cancellation row itself (mapped from the
  * `actor_user_id` / `friend_user_id` columns of the cancellation read RPCs).
- * Returns `undefined` when the row predates the columns.
+ * Returns `undefined` when the row carries no pair.
  */
 export function cancellationPairFromRow(
   cancellation: SettlementCancellation,

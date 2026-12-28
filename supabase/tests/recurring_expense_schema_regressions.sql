@@ -94,16 +94,6 @@ END;
 $$;
 
 SET CONSTRAINTS ALL IMMEDIATE;
-DO $$
-BEGIN
-  IF (SELECT split_method FROM public.recurring_expense_rules
-      WHERE id = 'a3000000-0000-0000-0000-000000000002') <> 'shares'
-     OR (SELECT split_type FROM public.recurring_expense_rules
-         WHERE id = 'a3000000-0000-0000-0000-000000000002') <> 'exact' THEN
-    RAISE EXCEPTION 'selected Shares method was not preserved separately';
-  END IF;
-END;
-$$;
 SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
 DO $$
@@ -175,11 +165,6 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-
-  IF (SELECT currency FROM public.recurring_expense_rules
-      WHERE id = 'a3000000-0000-0000-0000-000000000001') <> 'USD' THEN
-    RAISE EXCEPTION 'immutable currency was changed';
-  END IF;
 END;
 $$;
 

@@ -70,9 +70,6 @@ const UUID_SHAPED_INFRASTRUCTURE_KEYS = new Set(['eas_project_id', 'eas_update_i
 
 function isForbiddenKey(key: string): boolean {
   const lower = key.toLowerCase();
-  if (lower === 'group_key' || lower === 'currency_code' || lower === 'failure_category') {
-    return false;
-  }
   return FORBIDDEN_KEY_FRAGMENTS.some(fragment => lower.includes(fragment));
 }
 

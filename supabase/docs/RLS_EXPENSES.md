@@ -21,7 +21,7 @@ Migration `013_allow_email_matched_auth_bridge.sql` keeps strict JWT-backed
 access but allows legacy public user rows with the same normalized email as the
 Supabase Auth user.
 
-Pending migration `20261213100000_identity_and_privilege_hardening.sql`
+Migration `20261213100000_identity_and_privilege_hardening.sql`
 narrows that bridge. It compares against the verified JWT email only, never the
 editable `public.users.email`, and only for rows no auth user has claimed. End
 users cannot change their profile email to anything but their sign-in email or
@@ -38,10 +38,10 @@ current `expenses` SELECT policy.
 | Table | Authenticated access |
 | --- | --- |
 | `expenses` | Visible to the creator, payer, split participants, or members of the expense group. The creator inserts; the creator or payer can update or delete, subject to the policy checks. |
-| `expense_splits` | Visible when the parent expense is visible. The expense creator or payer can write splits, and only for the payer, the creator, their accepted friends, or members of the expense's group (`private.can_split_with`). |
+| `expense_splits` | Visible to the payer, split participants, or members of the expense group; a creator who is none of these cannot see them. The expense creator or payer can write splits, and only for the payer, the creator, their accepted friends, or members of the expense's group (`private.can_split_with`). |
 | `settlements` | Visible to participants and group members. Not writable by clients: every payment goes through the settlement RPCs. |
-| `groups` | Readable to authenticated app users so group creation can return the inserted row; updates/deletes require group admin. |
-| `group_members` | Visible to group members. Inserts require group admin, except the first self-membership when a group is created. |
+| `groups` | Readable by members, and by the creator (`created_by`, set by a trigger) until the group has its first member, so group creation can return the inserted row. Updates/deletes require group admin. |
+| `group_members` | Visible to group members. Admins add only their accepted friends; the creator adds themselves to a group with no members. Only `role` can be updated. |
 | `users` | Visible to yourself and to people you share a friendship (any status), group, expense, settlement, or invitation with (`private.can_view_user`). Exact-email lookup goes through `find_user_by_email`, and invite previews through `get_invite_profile`; both return display fields only. |
 | `friendships` | Clients insert only `pending` requests. Only the recipient can accept or decline; the requester can reopen a declined request. Invite links and QR codes are accepted through `accept_friend_invite`, which requires the inviter's private code (`get_my_friend_invite_code`), an email invitation to the caller, or the inviter's own pending request; otherwise it sends a request. |
 
@@ -59,7 +59,7 @@ explicitly.
 
 ## Expense writes
 
-Pending migration `20261214100000_atomic_expense_writes.sql` adds
+Migration `20261214100000_atomic_expense_writes.sql` adds
 `create_expense(p_expense, p_splits)` and
 `update_expense(p_expense_id, p_changes, p_splits)`. Each writes the expense
 and its splits in one transaction and requires the splits to add up to the

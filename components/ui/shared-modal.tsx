@@ -26,8 +26,6 @@ interface SharedModalProps {
   title: string;
   subtitle: string;
   icon: IconSymbolName;
-  iconBackgroundColor?: string;
-  iconColor?: string;
   children?: React.ReactNode;
   bodyContent?: React.ReactNode;
   footerContent?: React.ReactNode;
@@ -47,8 +45,6 @@ export function SharedModal({
   title,
   subtitle,
   icon,
-  iconBackgroundColor,
-  iconColor,
   children,
   bodyContent,
   footerContent,
@@ -66,19 +62,17 @@ export function SharedModal({
   // Android draws the modal under the status bar, so clear it by its real height.
   const androidTopInset = Platform.OS === 'android' ? { paddingTop: insets.top + 12 } : undefined;
 
-  const defaultIconBg = isDark ? BG_ICON_DARK : BG_ICON_LIGHT;
-  const defaultIconColor = isDark ? ACCENT_TEAL : colors.tint;
   const headerContent = (
     <View style={styles.headerContent}>
       <View
         style={[
           styles.iconContainer,
-          { backgroundColor: iconBackgroundColor || defaultIconBg },
+          { backgroundColor: isDark ? BG_ICON_DARK : BG_ICON_LIGHT },
         ]}>
         <IconSymbol
           size={40}
           name={icon}
-          color={iconColor || defaultIconColor}
+          color={isDark ? ACCENT_TEAL : colors.tint}
         />
       </View>
       <View>
@@ -97,6 +91,16 @@ export function SharedModal({
       </View>
     </View>
   );
+  const closeButton = (
+    <ThemedIconButton
+      name="xmark"
+      onPress={onClose}
+      size={20}
+      variant="ghost"
+      shape="circle"
+      accessibilityLabel="Close modal"
+    />
+  );
 
   return (
     <Modal
@@ -110,14 +114,7 @@ export function SharedModal({
           style={styles.keyboard}>
           {headerStyle === 'centered' ? (
             <View style={[styles.centeredHeader, androidTopInset, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)' }]}>
-              <ThemedIconButton
-                name="xmark"
-                onPress={onClose}
-                size={20}
-                variant="ghost"
-                shape="circle"
-                accessibilityLabel="Close modal"
-              />
+              {closeButton}
               <ThemedText style={[styles.centeredTitle, { color: colors.text }]}>
                 {title}
               </ThemedText>
@@ -125,14 +122,7 @@ export function SharedModal({
             </View>
           ) : (
             <View style={[styles.header, androidTopInset]}>
-              <ThemedIconButton
-                name="xmark"
-                onPress={onClose}
-                size={20}
-                variant="ghost"
-                shape="circle"
-                accessibilityLabel="Close modal"
-              />
+              {closeButton}
             </View>
           )}
 
@@ -177,41 +167,6 @@ export function SharedModal({
   );
 }
 
-// Shared form components for use inside modals
-interface FormGroupProps {
-  label: string;
-  children: React.ReactNode;
-}
-
-export function FormGroup({ label, children }: FormGroupProps) {
-  const { colors } = useThemeColors();
-
-  return (
-    <View style={styles.formGroup}>
-      <ThemedText
-        style={[styles.label, { color: colors.textSecondary }]}>
-        {label}
-      </ThemedText>
-      {children}
-    </View>
-  );
-}
-
-interface PrivacyNoteProps {
-  children: string;
-}
-
-export function PrivacyNote({ children }: PrivacyNoteProps) {
-  const { colors } = useThemeColors();
-
-  return (
-    <ThemedText
-      style={[styles.privacyNote, { color: colors.textSecondary }]}>
-      {children}
-    </ThemedText>
-  );
-}
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -226,14 +181,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 8,
-  },
-  closeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   scrollContent: {
     paddingHorizontal: 24,
@@ -265,43 +212,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
   },
-  formGroup: {
-    marginBottom: 20,
-  },
   bodyContent: {
     flex: 1,
     paddingHorizontal: 24,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  privacyNote: {
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 18,
   },
   footer: {
     padding: 20,
     paddingBottom: 36,
     borderTopWidth: 1,
-  },
-  submitButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    borderRadius: 16,
-    gap: 8,
-  },
-  submitButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  disabledButton: {
-    opacity: 0.6,
   },
   centeredHeader: {
     flexDirection: 'row',
@@ -312,27 +230,8 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  centeredCloseButton: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   centeredTitle: {
     fontSize: 20,
-    fontWeight: '700',
-  },
-  submitBadgeContainer: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    marginLeft: 6,
-  },
-  submitBadgeText: {
-    fontSize: 12,
     fontWeight: '700',
   },
 });

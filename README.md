@@ -89,7 +89,7 @@ xcrun simctl list devices available
 npx expo run:ios --device generic --no-bundler
 ```
 
-Also keep the bundle identifier aligned between [`app.json`](./app.json) and the native iOS project. A mismatch can make Expo look for a different installed dev client than the one Xcode built.
+Also keep the bundle identifier aligned between [`app.config.ts`](./app.config.ts) and the native iOS project. A mismatch can make Expo look for a different installed dev client than the one Xcode built.
 
 In the dev server output, you'll find options to open the app in:
 
@@ -150,14 +150,6 @@ project; an account whose password is unset cannot sign in:
 Each password is the Supabase Auth password of that user and should differ from
 the code.
 
-### AI agent expense drafts
-
-Connected AI agents (Codex, Claude, and others) can draft expenses through the
-`mcp-expenses` Edge Function; the user reviews and saves each draft in the app
-under **Profile → Settings → Connected AI agents**. Setup, OAuth, environment variables,
-and the login bridge (`scripts/serve-mcp-login.mjs`) are documented in
-[`docs/mcp-expense-drafts.md`](./docs/mcp-expense-drafts.md).
-
 ### Tests
 
 [Vitest](https://vitest.dev/) runs in Node and covers:
@@ -176,7 +168,8 @@ npm run test:watch
 ### E2E testing with TesterArmy
 
 TesterArmy runs the native user-flow tests in [`tester-e2e/`](./tester-e2e/).
-CI and the commands below use the configured **iPhone 17 Pro** iOS simulator;
+It runs locally; no CI workflow runs it. The iOS commands below use the
+simulator set in `E2E_IOS_DEVICE`, if any;
 `npm run e2e:build:android` and `npm run e2e:android` run the same suite on an
 Android emulator. The scenarios cover sign-in and static routes, Friends,
 direct friend expenses, Groups (create, rename, delete, native links), group
@@ -220,11 +213,11 @@ value for older setups where both were the same). Do not use production credenti
 
 #### Prepare the development database
 
-Before the settlement scenarios, open
-[`supabase/fixtures/e2e-development-friend.sql`](./supabase/fixtures/e2e-development-friend.sql),
-replace its two placeholders with the development reviewer and E2E-friend
-emails, and run the resulting SQL in the **development** Supabase SQL Editor.
-Keep the populated SQL out of Git. The fixture creates an accepted friendship
+Before the settlement scenarios, copy
+[`supabase/fixtures/e2e-development-friend.sql`](./supabase/fixtures/e2e-development-friend.sql)
+to a `.local.sql` file, which Git ignores. In the copy, replace the two
+placeholders with the development reviewer and E2E-friend emails, then run it
+in the **development** Supabase SQL Editor. The fixture creates an accepted friendship
 and is safe to rerun.
 
 Run
@@ -355,29 +348,10 @@ npx eas-cli@latest build --platform ios --profile production
 
 Production builds use the `production` update channel. EAS Build may increment Android and iOS build numbers using the remote version source. Building does not submit the binaries to Google Play or the App Store; use EAS Submit or the production workflow for store submission.
 
-The Android build requires the local [`google-services.json`](./google-services.json) referenced by [`app.json`](./app.json). Keep this file out of Git because it contains project-specific configuration, but make sure it is available locally when starting an Android build.
+The Android build requires the local [`google-services.json`](./google-services.json) referenced by [`app.config.ts`](./app.config.ts). Keep this file out of Git because it contains project-specific configuration, but make sure it is available locally when starting an Android build.
 
 Clearing Metro is only needed for a stale local development server. `npx expo start --clear` is not required before every EAS build.
 
 ### Production Deployments
 
 Tag releases ship through GitHub Actions (`.github/workflows/production-build.yml` on `v*` tags): the tag sets `expo.version` in `app.json`, then production binaries build and auto-submit. `npm run deploy` remains as a manual-only EAS fallback that builds or reuses matching production binaries and publishes production updates. Follow the [Prerequisites](https://docs.expo.dev/eas/workflows/examples/deploy-to-production/#prerequisites) to submit to the Apple and Google stores.
-
-## Hosting
-
-Expo offers hosting for websites and API functions via EAS Hosting. See the [Getting Started](https://docs.expo.dev/eas/hosting/get-started/) guide to learn more.
-
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.

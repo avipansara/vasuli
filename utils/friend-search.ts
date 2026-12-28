@@ -3,23 +3,16 @@ import { getVisibleEmail } from '@/utils/validation';
 
 type SearchableFriend = Pick<User, 'email' | 'name'>;
 
+/** Whether the text contains every word of the query; an empty query matches. */
+export function matchesTerms(text: string, query: string): boolean {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const haystack = text.toLowerCase();
+  return terms.every(term => haystack.includes(term));
+}
+
 export function filterFriendsForExpenseSearch<T extends SearchableFriend>(
   friends: T[],
   query: string
 ): T[] {
-  const terms = query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
-
-  if (terms.length === 0) {
-    return friends;
-  }
-
-  return friends.filter(friend => {
-    const visibleEmail = getVisibleEmail(friend.email) ?? '';
-    const searchableText = `${friend.name} ${visibleEmail}`.toLowerCase();
-    return terms.every(term => searchableText.includes(term));
-  });
+  return friends.filter(friend => matchesTerms(`${friend.name} ${getVisibleEmail(friend.email) ?? ''}`, query));
 }

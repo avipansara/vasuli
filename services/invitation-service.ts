@@ -33,7 +33,7 @@ export const INVITATION_RATE_LIMIT_MESSAGE = "You've sent a lot of invitations r
  * id is passed.
  */
 async function assertSendInvitationEmail(invitationId: string): Promise<void> {
-  const { data, error } = await supabase.functions.invoke('send-invitation', {
+  const { error } = await supabase.functions.invoke('send-invitation', {
     body: { invitationId },
   });
 
@@ -41,9 +41,6 @@ async function assertSendInvitationEmail(invitationId: string): Promise<void> {
     const status = (error as { context?: { status?: number } }).context?.status;
     if (status === 429) throw new Error(INVITATION_RATE_LIMIT_MESSAGE);
     throw new Error(error.message || 'Failed to send invitation email');
-  }
-  if (data && typeof data === 'object' && 'error' in data && data.error) {
-    throw new Error(String((data as { error: string }).error));
   }
 }
 
@@ -195,21 +192,6 @@ export const invitationService = {
       .map(mapInvitationRow);
   },
 
-  async getByEmail(email: string): Promise<Invitation[]> {
-    const normalized = normalizeEmail(email);
-    if (!normalized) return [];
-
-    const { data, error } = await supabase
-      .from('invitations')
-      .select('*')
-      .eq('invitee_email', normalized)
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-
-    return data.map(mapInvitationRow);
-  },
-
   async updateStatus(id: string, status: 'accepted' | 'declined'): Promise<void> {
     const { error } = await supabase
       .from('invitations')
@@ -226,33 +208,6 @@ export const invitationService = {
       .eq('id', id);
 
     if (error) throw error;
-  },
-
-  async resend(id: string): Promise<void> {
-    // Get the invitation details
-    const { data: inv, error: fetchError } = await supabase
-      .from('invitations')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (fetchError || !inv) throw fetchError || new Error('Invitation not found');
-
-    // Update expires_at to extend the invitation
-    const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const { error: updateError } = await supabase
-      .from('invitations')
-      .update({ expires_at: newExpiresAt })
-      .eq('id', id);
-
-    if (updateError) throw updateError;
-
-    const inviteeEmail = normalizeEmail(String(inv.invitee_email)) ?? '';
-    if (!isDeliverableEmail(inviteeEmail)) {
-      throw new Error('This invitation has no deliverable email address.');
-    }
-
-    await assertSendInvitationEmail(id);
   },
 
   /**

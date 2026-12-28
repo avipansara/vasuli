@@ -26,16 +26,15 @@ export interface ThemedIconButtonProps {
   color?: string;
   onPress: (event: GestureResponderEvent) => void;
   size?: number;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'secondary' | 'ghost' | 'danger';
   shape?: 'circle' | 'square';
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
   accessibilityLabel: string;
   accessibilityHint?: string;
-  hitSlop?: Insets;
   testID?: string;
-  badge?: number | boolean;
+  badge?: number;
   badgeColor?: string;
 }
 
@@ -51,7 +50,6 @@ export function ThemedIconButton({
   style,
   accessibilityLabel,
   accessibilityHint,
-  hitSlop = MIN_TOUCH_HIT_SLOP,
   testID,
   badge,
   badgeColor,
@@ -66,9 +64,6 @@ export function ThemedIconButton({
 
   if (color) {
     iconColor = color;
-  } else if (variant === 'primary') {
-    backgroundColor = isDark ? '#0D9488' : '#0F4C3A';
-    iconColor = '#ffffff';
   } else if (variant === 'secondary') {
     backgroundColor = isDark ? BG_ICON_DARK : BG_ICON_LIGHT;
     borderColor = isDark ? BORDER_ACCENT_DARK : BORDER_ACCENT_LIGHT;
@@ -80,16 +75,11 @@ export function ThemedIconButton({
     borderWidth = 1;
     iconColor = isDark ? '#F87171' : '#DC2626';
   } else if (variant === 'ghost') {
-    backgroundColor = 'transparent';
-    borderColor = 'transparent';
-    borderWidth = 0;
     iconColor = isDark ? '#94A3B8' : colors.textSecondary;
   }
 
   const borderRadius = shape === 'circle' ? 20 : 12;
-  const hasNumericBadge = typeof badge === 'number' && badge > 0;
-  const hasDotBadge = typeof badge === 'boolean' && badge;
-  const showBadge = hasNumericBadge || hasDotBadge;
+  const showBadge = badge !== undefined && badge > 0;
   const defaultBadgeBg = isDark ? '#EF4444' : '#DC2626';
 
   return (
@@ -97,7 +87,7 @@ export function ThemedIconButton({
       onPress={onPress}
       disabled={isDisabled}
       activeOpacity={0.7}
-      hitSlop={hitSlop}
+      hitSlop={MIN_TOUCH_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
@@ -126,18 +116,16 @@ export function ThemedIconButton({
         <View
           style={[
             styles.badge,
-            hasNumericBadge ? styles.badgePill : styles.badgeDot,
+            styles.badgePill,
             {
               backgroundColor: badgeColor || defaultBadgeBg,
               borderColor: isDark ? '#05080e' : '#F5F5F5',
             },
           ]}
         >
-          {hasNumericBadge && (
-            <ThemedText style={styles.badgeText}>
-              {badge > 99 ? '99+' : badge}
-            </ThemedText>
-          )}
+          <ThemedText style={styles.badgeText}>
+            {badge > 99 ? '99+' : badge}
+          </ThemedText>
         </View>
       )}
     </TouchableOpacity>
@@ -159,13 +147,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
-  },
-  badgeDot: {
-    top: -2,
-    right: -2,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
   },
   badgePill: {
     top: -5,

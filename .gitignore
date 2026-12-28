@@ -34,7 +34,6 @@ yarn-error.*
 # local env files
 .env*.local
 .env
-.env.example
 google-services-key.json
 
 # typescript
@@ -44,7 +43,7 @@ app-example
 
 # Supabase CLI
 supabase/.temp/
-supabase/fixtures/e2e-development-friend.sql
+*.local.sql
 
 # generated native folders
 /ios

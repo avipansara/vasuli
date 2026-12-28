@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { applyCancellationToGroupReadModel, buildGroupDetailReadModel } from '@/services/group-detail-read-model';
-import {
-  getGroupLocalCancellations,
-  operationAffectsGroup,
-  projectSettlementOperations,
-} from '@/services/settlement-operation-projection';
 import type {
   Expense,
   ExpenseSplit,
@@ -15,10 +10,8 @@ import type {
   User,
 } from '@/types/database';
 
-// Task 7 parity: the decoy fixture (reviewer paid $31 + $10 with even splits,
-// one $36 group cash payment friend -> reviewer) plus one
-// `{group: decoy, amount: 15.5}` cancellation must read
-// 0/0 for both parties in every balance function. Reversal rows negate.
+// One settled decoy group ($31 + $10 split evenly, one $36 cash payment) plus
+// a cancellation row, used to check that the cached group picks it up once.
 
 const currentUserId = 'current-user';
 const friendId = 'friend-a';
@@ -71,32 +64,6 @@ const decoyMembers: GroupMember[] = [
   { id: 'member-current', groupId, userId: currentUserId, role: 'admin', joinedAt: 1 },
   { id: 'member-friend', groupId, userId: friendId, role: 'member', joinedAt: 1 },
 ];
-
-describe('cancellation operation projection', () => {
-  it('groups a cancellation-only operation and marks the group affected', () => {
-    const result = projectSettlementOperations({
-      settlements: [],
-      cancellations: [cancellation({ id: 'cancellation-1' })],
-      operations: [{
-        operationId: 'operation-cancellation',
-        status: 'committed',
-        createdAt: 5,
-        requestedPaymentAmount: 9,
-        currency: 'USD',
-      }],
-    });
-
-    expect(result.operations).toHaveLength(1);
-    const [projection] = result.operations;
-    expect(projection.cancellations.map(row => row.id)).toEqual(['cancellation-1']);
-    expect(projection.reversalCancellations).toEqual([]);
-    expect(getGroupLocalCancellations(projection, groupId).map(row => row.id)).toEqual(['cancellation-1']);
-    expect(getGroupLocalCancellations(projection, 'other-group')).toEqual([]);
-    expect(operationAffectsGroup(projection, groupId)).toBe(true);
-    expect(operationAffectsGroup(projection, 'other-group')).toBe(false);
-    expect(projection.currency).toBe('USD');
-  });
-});
 
 describe('cancellation group cache projection', () => {
   it('appends a receipt cancellation to the cached read model exactly once', () => {

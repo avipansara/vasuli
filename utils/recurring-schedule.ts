@@ -1,4 +1,5 @@
-export type RecurrenceCadence = 'weekly' | 'monthly';
+import type { RecurringExpenseCadence } from '@/types/database';
+
 export type LocalDate = string;
 export type InitialPostingState = 'future' | 'waiting' | 'due';
 
@@ -37,36 +38,32 @@ function addDays(date: Date, days: number): Date {
 }
 
 /** Returns the next scheduled local calendar date without converting it to an instant. */
-export function getNextRecurringDate(
+function getNextRecurringDate(
   currentDueDate: LocalDate,
-  cadence: RecurrenceCadence,
-  anchorDay?: number,
+  cadence: RecurringExpenseCadence,
+  anchorDay: number,
 ): LocalDate {
   const current = parseLocalDate(currentDueDate);
   if (cadence === 'weekly') {
     return formatLocalDate(addDays(current, 7));
   }
 
-  if (anchorDay === undefined) {
-    throw new Error('Monthly recurrence requires its original anchor day');
-  }
-  const requestedAnchorDay = anchorDay;
-  if (!Number.isInteger(requestedAnchorDay) || requestedAnchorDay < 1 || requestedAnchorDay > 31) {
-    throw new Error(`Invalid monthly anchor day: ${requestedAnchorDay}`);
+  if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) {
+    throw new Error(`Invalid monthly anchor day: ${anchorDay}`);
   }
   const year = current.getUTCFullYear();
   const month = current.getUTCMonth() + 1;
   const nextMonth = month === 12 ? 1 : month + 1;
   const nextYear = month === 12 ? year + 1 : year;
-  const day = Math.min(requestedAnchorDay, daysInMonth(nextYear, nextMonth - 1));
+  const day = Math.min(anchorDay, daysInMonth(nextYear, nextMonth - 1));
   return formatLocalDate(new Date(Date.UTC(nextYear, nextMonth - 1, day)));
 }
 
 export interface RecurringDueDatesInput {
   firstDueDate: LocalDate;
   throughDate: LocalDate;
-  cadence: RecurrenceCadence;
-  anchorDay?: number;
+  cadence: RecurringExpenseCadence;
+  anchorDay: number;
   lastDueDate?: LocalDate;
 }
 
@@ -83,13 +80,10 @@ export function getRecurringDueDates({
   if (lastDueDate) parseLocalDate(lastDueDate);
   const effectiveEnd = lastDueDate && lastDueDate < throughDate ? lastDueDate : throughDate;
   const dates: LocalDate[] = [];
-  const effectiveAnchorDay = cadence === 'monthly' ? anchorDay ?? parseLocalDate(firstDueDate).getUTCDate() : anchorDay;
   let current = firstDueDate;
   while (current <= effectiveEnd) {
     dates.push(current);
-    const next = getNextRecurringDate(current, cadence, effectiveAnchorDay);
-    if (next <= current) throw new Error('Recurring schedule did not advance');
-    current = next;
+    current = getNextRecurringDate(current, cadence, anchorDay);
   }
   return dates;
 }
@@ -105,7 +99,7 @@ interface LocalDateTimeParts {
   hour: number;
 }
 
-function getLocalDateTimeParts(value: Date, timeZone: string): LocalDateTimeParts {
+export function getLocalDateTimeParts(value: Date, timeZone: string): LocalDateTimeParts {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',

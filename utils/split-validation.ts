@@ -1,6 +1,5 @@
+import type { ExpenseSplitType, RecurringExpenseSplitMethod } from '@/types/database';
 import { toCents } from './currency';
-
-export type SplitMethod = 'equal' | 'unequal' | 'percentage' | 'shares';
 
 export interface SplitProgress {
   allocated: number;
@@ -12,13 +11,12 @@ export interface SplitProgress {
 export interface CalculatedSplit {
   userId: string;
   amount: number;
-  splitType: 'equal' | 'exact' | 'percentage';
+  splitType: ExpenseSplitType;
   percentage?: number;
 }
 
 export interface SplitCalculationResult {
   splits: CalculatedSplit[] | null;
-  error?: string;
 }
 
 interface ParsedSplitValue {
@@ -61,22 +59,12 @@ const allocateCentsByWeight = (totalAmount: number, weights: number[]): number[]
 export function getSplitProgress(
   userIds: string[],
   totalAmount: number,
-  method: SplitMethod,
+  method: Exclude<RecurringExpenseSplitMethod, 'equal'>,
   values: Record<string, string>
 ): SplitProgress {
   const total = Math.max(0, totalAmount);
   const rawValues = userIds.map(userId => ({ userId, ...parseSplitValue(values[userId]) }));
   const allValuesValid = rawValues.every(item => item.isValid);
-
-  if (method === 'equal') {
-    const amount = userIds.length > 0 ? total / userIds.length : 0;
-    return {
-      allocated: total,
-      remaining: 0,
-      isBalanced: userIds.length > 0,
-      people: userIds.map(userId => ({ userId, amount })),
-    };
-  }
 
   if (method === 'percentage') {
     const percentageTotal = rawValues.reduce((sum, item) => sum + item.value, 0);
@@ -115,17 +103,17 @@ export function getSplitProgress(
 export function calculateExpenseSplits(
   userIds: string[],
   totalAmount: number,
-  method: SplitMethod,
+  method: RecurringExpenseSplitMethod,
   values: Record<string, string>
 ): SplitCalculationResult {
   if (userIds.length === 0) {
-    return { splits: null, error: 'Please select at least one participant' };
+    return { splits: null };
   }
 
   const total = Math.max(0, totalAmount);
   const parsedValues = userIds.map(userId => ({ userId, ...parseSplitValue(values[userId]) }));
   if (parsedValues.some(item => !item.isValid)) {
-    return { splits: null, error: 'Split values must be zero or greater' };
+    return { splits: null };
   }
 
   if (method === 'equal') {
@@ -137,12 +125,8 @@ export function calculateExpenseSplits(
 
   if (method === 'unequal') {
     const allocatedCents = parsedValues.reduce((sum, item) => sum + toCents(item.value), 0);
-    const totalCents = toCents(total);
-    if (allocatedCents !== totalCents) {
-      return {
-        splits: null,
-        error: `Amounts must add up to $${total.toFixed(2)}. Current total: $${(allocatedCents / 100).toFixed(2)}`,
-      };
+    if (allocatedCents !== toCents(total)) {
+      return { splits: null };
     }
     return {
       splits: parsedValues.map(item => ({
@@ -156,10 +140,7 @@ export function calculateExpenseSplits(
   if (method === 'percentage') {
     const percentageTotal = parsedValues.reduce((sum, item) => sum + item.value, 0);
     if (Math.abs(percentageTotal - 100) > 0.01) {
-      return {
-        splits: null,
-        error: `Percentages must add up to 100%. Current total: ${percentageTotal.toFixed(1)}%`,
-      };
+      return { splits: null };
     }
     const amounts = allocateCentsByWeight(total, parsedValues.map(item => item.value));
     return {
@@ -174,7 +155,7 @@ export function calculateExpenseSplits(
 
   const totalShares = parsedValues.reduce((sum, item) => sum + item.value, 0);
   if (totalShares <= 0) {
-    return { splits: null, error: 'Please enter at least one share' };
+    return { splits: null };
   }
 
   const positiveValues = parsedValues.filter(item => item.value > 0);
@@ -189,7 +170,7 @@ export function calculateExpenseSplits(
   };
 }
 
-export function getEvenSplitValues(userIds: string[], method: SplitMethod, totalAmount = 0): Record<string, string> {
+export function getEvenSplitValues(userIds: string[], method: RecurringExpenseSplitMethod, totalAmount = 0): Record<string, string> {
   if (method === 'percentage') {
     if (userIds.length === 0) return {};
 
@@ -219,7 +200,7 @@ export interface ExpenseSplitValues {
 export function resolveExpenseSplits(
   userIds: string[],
   totalAmount: number,
-  method: SplitMethod,
+  method: RecurringExpenseSplitMethod,
   customValues: ExpenseSplitValues
 ): SplitCalculationResult {
   const values =

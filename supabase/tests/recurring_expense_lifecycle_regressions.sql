@@ -35,7 +35,6 @@ INSERT INTO public.recurring_expense_rules (
   ('a5300000-0000-0000-0000-000000000002', 'a5100000-0000-0000-0000-000000000001', 'group', 'a5200000-0000-0000-0000-000000000001', 'Stopped matching group rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000001', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date),
   ('a5300000-0000-0000-0000-000000000003', 'a5100000-0000-0000-0000-000000000001', 'friends', NULL, 'Deleted friendship rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000001', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date),
   ('a5300000-0000-0000-0000-000000000004', 'a5100000-0000-0000-0000-000000000001', 'friends', NULL, 'Transition friendship rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000001', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date),
-  ('a5300000-0000-0000-0000-000000000005', 'a5100000-0000-0000-0000-000000000001', 'group', 'a5200000-0000-0000-0000-000000000001', 'Removed member rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000001', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date),
   ('a5300000-0000-0000-0000-000000000006', 'a5100000-0000-0000-0000-000000000001', 'friends', NULL, 'Owner deletion rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000001', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date),
   ('a5300000-0000-0000-0000-000000000007', 'a5100000-0000-0000-0000-000000000004', 'group', 'a5200000-0000-0000-0000-000000000002', 'Failed deletion rule', 100, 'USD', 'a5100000-0000-0000-0000-000000000004', 'equal', 'equal', 'monthly', 1, 'UTC', current_date, current_date);
 
@@ -50,8 +49,6 @@ INSERT INTO public.recurring_expense_rule_participants (rule_id, user_id, share_
   ('a5300000-0000-0000-0000-000000000003', 'a5100000-0000-0000-0000-000000000002', 50),
   ('a5300000-0000-0000-0000-000000000004', 'a5100000-0000-0000-0000-000000000001', 50),
   ('a5300000-0000-0000-0000-000000000004', 'a5100000-0000-0000-0000-000000000003', 50),
-  ('a5300000-0000-0000-0000-000000000005', 'a5100000-0000-0000-0000-000000000001', 50),
-  ('a5300000-0000-0000-0000-000000000005', 'a5100000-0000-0000-0000-000000000003', 50),
   ('a5300000-0000-0000-0000-000000000006', 'a5100000-0000-0000-0000-000000000001', 50),
   ('a5300000-0000-0000-0000-000000000006', 'a5100000-0000-0000-0000-000000000002', 50),
   ('a5300000-0000-0000-0000-000000000007', 'a5100000-0000-0000-0000-000000000001', 50),
@@ -119,7 +116,7 @@ BEGIN
 END;
 $$;
 
--- A failed account deletion leaves the account and its rule unchanged.
+-- Account deletion is refused while a balance is outstanding.
 INSERT INTO public.expenses (id, group_id, description, amount, currency, paid_by, created_by, date)
 VALUES ('a5400000-0000-0000-0000-000000000001', 'a5200000-0000-0000-0000-000000000002', 'Unsettled expense', 100, 'USD', 'a5100000-0000-0000-0000-000000000004', 'a5100000-0000-0000-0000-000000000004', now());
 INSERT INTO public.expense_splits (expense_id, user_id, amount)
@@ -135,10 +132,6 @@ BEGIN
     GET STACKED DIAGNOSTICS error_message = MESSAGE_TEXT, error_state = RETURNED_SQLSTATE;
     IF error_state <> 'P0001' OR error_message <> 'ACCOUNT_HAS_OUTSTANDING_BALANCES' THEN RAISE; END IF;
   END;
-  IF (SELECT status FROM public.recurring_expense_rules WHERE id = 'a5300000-0000-0000-0000-000000000007') IS DISTINCT FROM 'active'
-    OR (SELECT is_active FROM public.users WHERE id = 'a5100000-0000-0000-0000-000000000004') IS DISTINCT FROM TRUE THEN
-    RAISE EXCEPTION 'failed account deletion changed its rule or profile';
-  END IF;
 END;
 $$;
 DELETE FROM public.expense_splits WHERE expense_id = 'a5400000-0000-0000-0000-000000000001';

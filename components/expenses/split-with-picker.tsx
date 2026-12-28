@@ -7,7 +7,6 @@ import {
   buildSplitPickerSections,
   isFriendInDraft,
   sameSplitTarget,
-  selectGroupInDraft,
   splitTargetKey,
   toggleFriendInDraft,
   type SplitTarget,
@@ -158,7 +157,7 @@ export function SplitWithPicker({
                   selected={draft?.kind === 'group' && draft.groupId === group.id}
                   leading={<GroupIcon />}
                   title={group.name}
-                  onPress={() => setDraft(selectGroupInDraft(group.id))}
+                  onPress={() => setDraft({ kind: 'group', groupId: group.id })}
                 />
               ))}
             </Section>

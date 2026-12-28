@@ -1,64 +1,45 @@
 import { supabase } from '@/lib/supabase';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useEffect, useRef } from 'react';
 
 let nextRealtimeChannelId = 0;
 
 type TableName = 'expenses' | 'expense_splits' | 'settlements' | 'settlement_cancellations' | 'groups' | 'group_members' | 'friendships' | 'invitations' | 'users' | 'recurring_expense_rules';
-type EventType = 'INSERT' | 'UPDATE' | 'DELETE' | '*';
 
 interface UseRealtimeOptions {
   table: TableName;
-  event?: EventType;
   filter?: string;
-  onInsert?: (payload: any) => void;
-  onUpdate?: (payload: any) => void;
-  onDelete?: (payload: any) => void;
   onChange?: (payload: any) => void;
   enabled?: boolean;
 }
 
 export function useRealtime({
   table,
-  event = '*',
   filter,
-  onInsert,
-  onUpdate,
-  onDelete,
   onChange,
   enabled = true,
 }: UseRealtimeOptions) {
-  const channelRef = useRef<RealtimeChannel | null>(null);
   const channelIdRef = useRef<number | null>(null);
   if (channelIdRef.current === null) {
     channelIdRef.current = ++nextRealtimeChannelId;
   }
 
-  // Use refs for callbacks to prevent re-subscriptions when callback references change
+  // Use a ref for the callback to prevent re-subscriptions when its reference changes
   const onChangeRef = useRef(onChange);
-  const onInsertRef = useRef(onInsert);
-  const onUpdateRef = useRef(onUpdate);
-  const onDeleteRef = useRef(onDelete);
-
-  // Keep refs updated with latest callbacks
   onChangeRef.current = onChange;
-  onInsertRef.current = onInsert;
-  onUpdateRef.current = onUpdate;
-  onDeleteRef.current = onDelete;
 
   useEffect(() => {
     if (!enabled) return;
 
-    // Use stable channel name based on table, event, and filter
+    // Use stable channel name based on table and filter
     // Multiple screens can subscribe to the same table/filter while tabs stay
     // mounted. Supabase rejects adding callbacks to an already-subscribed
     // channel, so each hook instance needs its own topic.
-    const channelName = `${table}-${event}-${filter || 'all'}-${channelIdRef.current}`;
+    const channelName = `${table}-${filter || 'all'}-${channelIdRef.current}`;
 
     let channel = supabase.channel(channelName);
 
     const config: any = {
-      event,
+      event: '*',
       schema: 'public',
       table,
     };
@@ -69,31 +50,14 @@ export function useRealtime({
 
     channel = channel.on('postgres_changes', config, (payload) => {
       onChangeRef.current?.(payload);
-
-      switch (payload.eventType) {
-        case 'INSERT':
-          onInsertRef.current?.(payload);
-          break;
-        case 'UPDATE':
-          onUpdateRef.current?.(payload);
-          break;
-        case 'DELETE':
-          onDeleteRef.current?.(payload);
-          break;
-      }
     });
 
     channel.subscribe();
 
-    channelRef.current = channel;
-
     return () => {
       void supabase.removeChannel(channel);
-      if (channelRef.current === channel) channelRef.current = null;
     };
-  }, [table, event, filter, enabled]);  // Removed callback dependencies - using refs instead
-
-  return channelRef.current;
+  }, [table, filter, enabled]);
 }
 
 export function useGroupsHomeRealtime(

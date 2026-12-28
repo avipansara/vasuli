@@ -1,36 +1,12 @@
 -- Identity, profile visibility, settlement, friendship, split and function
--- privilege hardening (pending migration
+-- privilege hardening (migration
 -- 20261213100000_identity_and_privilege_hardening.sql).
 --
 -- Each block reproduces an attack that worked before the migration.
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 BEGIN;
 
-CREATE FUNCTION pg_temp.act_as(auth_id uuid, email text) RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub', auth_id, 'role', 'authenticated', 'email', email)::text, true);
-END;
-$$;
-
--- Expect `stmt` to fail. When expected_message is not null, SQLERRM must contain it.
-CREATE FUNCTION pg_temp.expect_failure(stmt text, expected_message text DEFAULT NULL)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  BEGIN
-    EXECUTE stmt;
-  EXCEPTION WHEN OTHERS THEN
-    IF expected_message IS NOT NULL AND position(expected_message IN SQLERRM) = 0 THEN
-      RAISE EXCEPTION 'Expected failure containing %, got %: %', expected_message, SQLERRM, stmt;
-    END IF;
-    RETURN;
-  END;
-  RAISE EXCEPTION 'Expected failure but statement succeeded: %', stmt;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION pg_temp.act_as(uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION pg_temp.expect_failure(text, text) TO authenticated;
+-- @include supabase/tests/helpers/session.sql
 
 DO $$
 DECLARE
@@ -69,11 +45,11 @@ BEGIN
   -- 1. Changing your own profile email to someone else's is rejected.
   PERFORM pg_temp.act_as(attacker, 'iph-attacker@example.invalid');
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_failure(
+  PERFORM pg_temp.expect_error(
     format('UPDATE public.users SET email = %L WHERE id = %L', 'iph-victim@example.invalid', attacker),
     'USER_EMAIL_MUST_MATCH_SIGN_IN');
   -- ...and a second profile row with someone else's email cannot be inserted.
-  PERFORM pg_temp.expect_failure(
+  PERFORM pg_temp.expect_error(
     format('INSERT INTO public.users (name, email, auth_user_id) VALUES (%L, %L, %L)',
       'dup', 'iph-victim@example.invalid', attacker));
   RESET ROLE;
@@ -87,7 +63,7 @@ BEGIN
   IF n <> 0 THEN RAISE EXCEPTION 'Attacker with a planted email can read the victim''s expense'; END IF;
   SELECT count(*) INTO n FROM public.expense_splits WHERE expense_id = victim_expense;
   IF n <> 0 THEN RAISE EXCEPTION 'Attacker with a planted email can read the victim''s splits'; END IF;
-  PERFORM pg_temp.expect_failure(format(
+  PERFORM pg_temp.expect_error(format(
     'INSERT INTO public.expenses (description, amount, currency, paid_by, created_by, date) VALUES (%L, 1, %L, %L, %L, now())',
     'forged', 'USD', victim, victim));
   RESET ROLE;
@@ -126,7 +102,7 @@ BEGIN
   -- 4. Settlements cannot be written directly.
   PERFORM pg_temp.act_as(friend, 'iph-friend@example.invalid');
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_failure(format(
+  PERFORM pg_temp.expect_error(format(
     'INSERT INTO public.settlements (from_user_id, to_user_id, amount, currency, date) VALUES (%L, %L, 25, %L, now())',
     friend, victim, 'USD'));
   RESET ROLE;
@@ -134,11 +110,11 @@ BEGIN
   -- 5. Friendships: no self-accepted rows, only the recipient can accept.
   PERFORM pg_temp.act_as(stranger, 'iph-stranger@example.invalid');
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_failure(format(
+  PERFORM pg_temp.expect_error(format(
     'INSERT INTO public.friendships (user_id, friend_id, status) VALUES (%L, %L, %L)', stranger, victim, 'accepted'));
   INSERT INTO public.friendships (user_id, friend_id, status) VALUES (stranger, victim, 'pending')
   RETURNING id INTO friendship_id;
-  PERFORM pg_temp.expect_failure(
+  PERFORM pg_temp.expect_error(
     format('UPDATE public.friendships SET status = %L WHERE id = %L', 'accepted', friendship_id),
     'FRIENDSHIP_TRANSITION_NOT_ALLOWED');
   RESET ROLE;
@@ -208,7 +184,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   INSERT INTO public.expenses (description, amount, currency, paid_by, created_by, date)
   VALUES ('attacker expense', 40, 'USD', attacker, attacker, now()) RETURNING id INTO attacker_expense;
-  PERFORM pg_temp.expect_failure(format(
+  PERFORM pg_temp.expect_error(format(
     'INSERT INTO public.expense_splits (expense_id, user_id, amount, split_type) VALUES (%L, %L, 20, %L)',
     attacker_expense, victim, 'exact'));
   INSERT INTO public.expense_splits (expense_id, user_id, amount, split_type)

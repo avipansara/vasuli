@@ -1,6 +1,6 @@
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import React from 'react';
-import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { ThemedText } from '../themed-text';
 import { ThemedIconButton } from './themed-icon-button';
 
@@ -8,14 +8,13 @@ interface NavigationHeaderProps {
   title: string;
   onBack: () => void;
   rightAction?: React.ReactNode;
-  style?: ViewStyle;
 }
 
-export function NavigationHeader({ title, onBack, rightAction, style }: NavigationHeaderProps) {
+export function NavigationHeader({ title, onBack, rightAction }: NavigationHeaderProps) {
   const { colors, isDark } = useThemeColors();
 
   return (
-    <View style={[styles.navigationHeader, style]}>
+    <View style={styles.navigationHeader}>
       <ThemedIconButton
         name="chevron.left"
         onPress={onBack}

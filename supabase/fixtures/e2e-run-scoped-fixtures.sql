@@ -38,18 +38,6 @@ CREATE TABLE IF NOT EXISTS public.e2e_fixture_runs (
   CHECK (actor_user_id <> friend_user_id)
 );
 
--- Keep an already-installed Ticket 03 fixture compatible with the later
--- membership and settlement-reversal scenarios.
-ALTER TABLE public.e2e_fixture_runs
-  DROP CONSTRAINT IF EXISTS e2e_fixture_runs_scenario_check;
-ALTER TABLE public.e2e_fixture_runs
-  ADD CONSTRAINT e2e_fixture_runs_scenario_check
-  CHECK (scenario IN ('accepted_friendship', 'group_membership', 'outstanding_group_balance', 'settlement_reversal'));
-
-ALTER TABLE public.e2e_fixture_runs
-  ADD COLUMN IF NOT EXISTS settlement_operation_id uuid
-  REFERENCES public.settlement_operations(id) ON DELETE SET NULL;
-
 CREATE INDEX IF NOT EXISTS idx_e2e_fixture_runs_actor_run
   ON public.e2e_fixture_runs(actor_user_id, run_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_e2e_fixture_runs_created_at
@@ -582,7 +570,6 @@ DECLARE
   v_payment_intent_id uuid;
   v_receipt jsonb;
   v_operation_id uuid;
-  v_direct_expense_id uuid;
 BEGIN
   PERFORM public.e2e_fixture_require_development();
   v_actor_id := public.e2e_fixture_actor();
@@ -728,7 +715,6 @@ DECLARE
   v_payment_intent_ids uuid[];
   v_recurring_rule_ids uuid[];
   v_recurring_expense_ids uuid[];
-  v_deleted integer := 0;
   v_scenario_count integer := 0;
 BEGIN
   PERFORM public.e2e_fixture_require_development();
@@ -872,7 +858,6 @@ BEGIN
     AND run_id = ANY(v_run_ids)
     AND (p_worker_id IS NULL OR worker_id = p_worker_id)
     AND (p_test_key IS NULL OR test_key = p_test_key);
-  GET DIAGNOSTICS v_deleted = ROW_COUNT;
   RETURN v_scenario_count;
 END;
 $$;

@@ -52,7 +52,7 @@ describe('recurring expense service read boundary', () => {
   });
 
   it('surfaces an owner diagnostic read failure instead of returning a clean rule', async () => {
-    const { client } = makeClient([rule], { data: null, error: new TypeError('Failed to fetch') });
+    const { client } = makeClient([rule], { data: null, error: { message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' } });
 
     await expect(createRecurringExpenseService(client).list()).rejects.toMatchObject({
       name: 'RecurringExpenseError', kind: 'offline',
@@ -83,7 +83,6 @@ describe('recurring expense service read boundary', () => {
     const { client } = makeClient({ rule_id: 'rule-1', stale_expected_date: true, next_due_on: '2026-02-28' });
     await expect(createRecurringExpenseService(client).reviewMissedDate('owner-1', 'rule-1', '2026-01-31', 'skip')).resolves.toMatchObject({
       reviewOutcome: 'stale',
-      staleExpectedDate: true,
       nextDueOn: '2026-02-28',
     });
   });
@@ -95,7 +94,6 @@ describe('recurring expense service read boundary', () => {
     });
     const result = await createRecurringExpenseService(client).stop('owner-1', 'rule-1');
     expect(result).toMatchObject({
-      stoppedAfterDueOn: '2026-02-28',
       lastPostedDueOn: '2026-01-31',
     });
   });
@@ -109,7 +107,6 @@ describe('recurring expense service read boundary', () => {
     expect(result).toMatchObject({
       reviewOutcome: 'needs_repair',
       reason: 'A saved group participant is no longer a member.',
-      reviewed: null,
     });
   });
 });

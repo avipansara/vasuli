@@ -9,20 +9,14 @@ import { friendshipService } from '@/services/friendship-service';
 import { friendSummaryService } from '@/services/friend-summary-service';
 import type { PushNotificationData } from '@/services/notification-service';
 import type { SettlementCancellation } from '@/types/database';
-import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { settlementCancellationService } from './settlement-cancellation-service';
 import { settlementOperationMetadataService } from './settlement-operation-metadata-service';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import { formatCalendarDateString } from '@/utils/expense-date';
 
-/**
- * Pair detail lists without balances. `relationship` may carry only the
- * activity list; balances come from the server relationship adapter.
- */
-export type FriendDetailReadResult = Omit<FriendDetailData, 'relationship'> & {
-  relationship?: Pick<FriendRelationshipProjection, 'activity'>;
-};
+/** Pair detail lists without balances; those come from the server relationship adapter. */
+export type FriendDetailReadResult = Omit<FriendDetailData, 'relationship' | 'settlementOperations'>;
 
 export type FriendDetailReadAdapter = {
   getDetail(friendId: string): Promise<FriendDetailReadResult | null>;
@@ -83,7 +77,6 @@ export type FriendDetailModule = {
   /** Resolves to false when the friend has no device with notifications on. */
   remind(params: {
     friendId: string;
-    friendName: string;
     currentUserName: string;
     balance: number;
     currency?: string;
@@ -110,21 +103,6 @@ export function filterFriendActivity(
   return [...filtered].sort((a, b) => b.date - a.date);
 }
 
-/**
- * The adapter's lifecycle facts win per operation; read-model entries the
- * adapter does not cover are kept.
- */
-function mergeSettlementOperations(
-  readOperations: SettlementOperationStatusRecord[] | undefined,
-  adapterOperations: SettlementOperationStatusRecord[],
-): SettlementOperationStatusRecord[] | undefined {
-  if (adapterOperations.length === 0) return readOperations;
-  const merged = new Map<string, SettlementOperationStatusRecord>();
-  for (const record of readOperations ?? []) merged.set(record.operationId, record);
-  for (const record of adapterOperations) merged.set(record.operationId, record);
-  return [...merged.values()];
-}
-
 export function groupFriendActivityByMonth(activity: FriendTimelineItem[]): FriendActivityMonth[] {
   const groups = new Map<string, FriendActivityMonth>();
   const sorted = [...activity].sort((a, b) => b.date - a.date);
@@ -138,7 +116,7 @@ export function groupFriendActivityByMonth(activity: FriendTimelineItem[]): Frie
     let group = groups.get(monthKey);
     if (!group) {
       const monthYear = calendarDate
-        ? formatCalendarDateString(calendarDate, 'en-US', { month: 'long', year: 'numeric' })
+        ? formatCalendarDateString(calendarDate, { month: 'long', year: 'numeric' })
         : formatDate(date, 'monthYear');
       group = { monthYear, monthKey, items: [] };
       groups.set(monthKey, group);
@@ -172,16 +150,13 @@ export function createFriendDetailModule(
         relationshipRequest,
       ]);
       if (!detail || !authoritativeRelationship) return null;
-      const mergedOperations = mergeSettlementOperations(detail.settlementOperations, operationMetadata);
       const relationship = {
         ...authoritativeRelationship,
-        activity: detail.relationship && detail.relationship.activity.length > 0
-          ? detail.relationship.activity
-          : detail.activity,
+        activity: detail.activity,
       };
       return {
         ...detail,
-        ...(mergedOperations ? { settlementOperations: mergedOperations } : {}),
+        ...(operationMetadata.length > 0 ? { settlementOperations: operationMetadata } : {}),
         // Group rows come from the same server relationship as the total so
         // the summary card and group rows cannot drift.
         groupBalances: relationship.groupBalances,
@@ -212,7 +187,7 @@ export function createFriendDetailModule(
       }
     },
     removeFriend: (currentUserId, friendId) => friendshipAdapter.remove(currentUserId, friendId),
-    async remind({ friendId, friendName, currentUserName, balance, currency }) {
+    async remind({ friendId, currentUserName, balance, currency }) {
       if (balance === 0) {
         throw new Error('No outstanding balance to remind about');
       }
@@ -225,7 +200,6 @@ export function createFriendDetailModule(
       };
       const notificationAdapter = dependencies.notificationAdapter ?? (await import('@/services/notification-service')).notificationService;
       const sent = await notificationAdapter.sendPushNotification(friendId, notification);
-      void friendName;
       return sent > 0;
     },
   };
@@ -235,8 +209,8 @@ export const friendDetailModule = createFriendDetailModule({
   cancellationAdapter: settlementCancellationService,
   settlementOperationMetadataAdapter: settlementOperationMetadataService,
   // Settlement must use the same server relationship projection as
-  // Friends Home. The raw detail RPC intentionally excludes Group balances
-  // from the direct ledger, so projecting from that payload alone can produce
-  // an allocation direction that disagrees with the expected net balance.
+  // Friends Home. The detail RPC's direct lists leave out group balances, so
+  // working from them alone could give a payment direction that disagrees with
+  // the expected net balance.
   relationshipAdapter: friendSummaryService,
 });

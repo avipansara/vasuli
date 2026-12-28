@@ -20,11 +20,10 @@ describe('recurring expense cache boundary', () => {
     expect(invalidateQueries).toHaveBeenCalledTimes(expectedKeys.length);
   });
 
-  it('invalidates the recurring list after a command and its detail when an ID is known', () => {
-    expect(getRecurringRuleInvalidationKeys('user-1', 'rule-1')).toEqual([
+  it('invalidates the recurring list, every rule detail, and every occurrence list after a command', () => {
+    expect(getRecurringRuleInvalidationKeys('user-1')).toEqual([
       ['recurring-expenses', 'list', 'user-1'],
       ['recurring-expenses', 'detail', 'user-1'],
-      ['recurring-expenses', 'detail', 'user-1', 'rule-1'],
       ['recurring-expenses', 'occurrences', 'user-1'],
     ]);
   });

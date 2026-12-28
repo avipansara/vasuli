@@ -17,7 +17,6 @@ import {
   Alert,
   AppState,
   Linking,
-  Platform,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -107,7 +106,6 @@ export default function ScanQRScreen() {
                 text: 'Add Friend',
                 onPress: async () => {
                   try {
-                    if (!user?.id) throw new Error('Please sign in before adding a friend.');
                     const outcome = await friendshipService.acceptInvite(friendId, {
                       code: parsed?.code,
                     });
@@ -259,35 +257,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 20,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  headerTitleLight: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
-  },
-  headerRight: {
-    width: 44,
-  },
   scannerContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -302,7 +271,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 40,
     height: 40,
-    borderColor: '#2DD4BF',
   },
   cornerTL: {
     top: 0,
@@ -347,13 +315,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 24,
     marginTop: 18,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
   },
   showMyCodeText: {
     color: '#fff',

@@ -139,6 +139,5 @@ describe('database row mappers', () => {
       expires_at: date,
     }).inviteeName).toBe('X');
     expect(mapSettlementRow(settlement).groupId).toBeUndefined();
-    expect(mapSettlementRow(settlement, { preserveNullGroupId: true }).groupId).toBeNull();
   });
 });

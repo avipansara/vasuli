@@ -5,29 +5,19 @@ const mocks = vi.hoisted(() => {
   const getSession = vi.fn()
   const rpc = vi.fn()
   const from = vi.fn()
-  const expenseFetchSingle = vi.fn()
-  const expenseUpdate = vi.fn()
-  const expenseUpdateEq = vi.fn()
   const occurrenceFirstEq = vi.fn()
   const occurrenceSecondEq = vi.fn()
   const occurrenceMaybeSingle = vi.fn()
-  const splitSelect = vi.fn()
   const linkAuthUserToProfile = vi.fn()
-  const logExpenseDeleted = vi.fn()
 
   return {
     getSession,
     rpc,
     from,
-    expenseFetchSingle,
-    expenseUpdate,
-    expenseUpdateEq,
     occurrenceFirstEq,
     occurrenceSecondEq,
     occurrenceMaybeSingle,
-    splitSelect,
     linkAuthUserToProfile,
-    logExpenseDeleted,
   }
 })
 
@@ -43,12 +33,6 @@ vi.mock('@/lib/supabase', () => ({
 
 vi.mock('@/services/auth-profile-service', () => ({
   linkAuthUserToProfile: mocks.linkAuthUserToProfile,
-}))
-
-vi.mock('@/services/activity-service', () => ({
-  activityService: {
-    logExpenseDeleted: mocks.logExpenseDeleted,
-  },
 }))
 
 import { expenseService } from '@/services/expense-service'
@@ -206,50 +190,8 @@ describe('expenseService.create auth bridge', () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
-  it('soft-deletes an expense and records only positive-share participants', async () => {
-    mocks.expenseFetchSingle.mockResolvedValue({
-      data: {
-        id: 'expense-id',
-        group_id: 'group-id',
-        description: 'Dinner',
-        amount: 60,
-        paid_by: 'payer-id',
-        created_by: 'creator-id',
-        groups: { name: 'Alaska 2026' },
-      },
-      error: null,
-    })
-    mocks.splitSelect.mockResolvedValue({
-      data: [
-        { user_id: 'positive-share-user', amount: 30 },
-        { user_id: 'zero-share-user', amount: 0 },
-      ],
-      error: null,
-    })
+  it('deletes through the soft-delete RPC with the name of the person deleting', async () => {
     mocks.rpc.mockResolvedValue({ data: { id: 'expense-id' }, error: null })
-    mocks.logExpenseDeleted.mockResolvedValue({ id: 'activity-id' })
-    mocks.from.mockImplementation((table: string) => {
-      if (table === 'expenses') {
-        return {
-          select: () => ({
-            eq: () => ({ single: mocks.expenseFetchSingle }),
-          }),
-          update: mocks.expenseUpdate.mockImplementation(() => ({
-            eq: () => ({ is: mocks.expenseUpdateEq }),
-          })),
-        }
-      }
-
-      if (table === 'expense_splits') {
-        return {
-          select: () => ({
-            eq: mocks.splitSelect,
-          }),
-        }
-      }
-
-      return {}
-    })
 
     await expenseService.delete('expense-id', 'Payer')
 

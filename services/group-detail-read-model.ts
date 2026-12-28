@@ -26,8 +26,8 @@ export interface GroupDetailReadModel {
   friendshipStatus: Map<string, FriendshipStatus>;
   settlements: Settlement[];
   cancellations: SettlementCancellation[];
-  // Group-visible facts only, never a cross-scope cash total. Older read
-  // RPCs omit this; the view falls back to local reversal links.
+  // Group-visible facts only, never a cross-scope cash total. When absent,
+  // the view falls back to local reversal links.
   settlementOperations?: SettlementOperationStatusRecord[];
 }
 

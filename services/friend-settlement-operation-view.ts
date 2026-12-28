@@ -11,13 +11,11 @@ import {
 } from './settlement-operation-projection';
 import type { Settlement, SettlementCancellation } from '@/types/database';
 
-export type { FriendSettlementOperationItem };
-
 export type FriendOperationDisplayKind = 'payment' | 'clearing';
 
 export type FriendSettlementOperationViewInput = {
   activity: FriendActivityItem[];
-  /** Committed balance cancellations for these operations (dedicated surface, Task 8). */
+  /** Committed balance cancellations for these operations. */
   cancellations?: SettlementCancellation[];
   operations?: SettlementOperationStatusRecord[];
   currentUserId: string;
@@ -39,8 +37,6 @@ export type FriendSettlementOperationViewInput = {
  * cancellation-only operation without metadata is also a clearing: the Friend
  * detail read returns every pair-relevant settlement with no pagination, so
  * absent cash rows mean no payment was made rather than an off-page payment.
- * Paginated consumers must consult `cashUnknown` on the projection instead of
- * this helper.
  */
 export function getFriendOperationDisplayKind(projection: SettlementOperationProjection): FriendOperationDisplayKind {
   if (projection.isZeroPayment) return 'clearing';
@@ -54,7 +50,7 @@ export function getFriendOperationDisplayKind(projection: SettlementOperationPro
   return 'clearing';
 }
 
-/** Displayable cash total: visible allocations first, authoritative metadata when rows are off-page. Never $0 for payments. */
+/** Displayable cash total: operation metadata first, since visible rows can be partial, else the visible allocations. */
 export function getFriendOperationCashAmount(projection: SettlementOperationProjection): number {
   return projection.authoritativeCashTotal ?? projection.originalCashAmount;
 }

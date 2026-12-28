@@ -80,7 +80,6 @@ describe('group create-to-read-to-delete', () => {
     expect(projection.authoritativeCashTotal).toBeUndefined();
     expect(projection.hasKnownPayment).toBe(false);
     expect(projection.isZeroPayment).toBe(false);
-    expect(projection.cashUnknown).toBe(true);
     expect(canDeleteGroupOperation(projection, groupId, outsider)).toBe(false);
   });
 });

@@ -45,8 +45,8 @@ describe('UserAvatar', () => {
     expect(initials.textContent).toBe('U');
   });
 
-  it('renders image when uri prop is provided', () => {
-    render(<UserAvatar name="Alex" uri="https://example.com/alex.jpg" />);
+  it('renders image when avatarUrl is provided', () => {
+    render(<UserAvatar name="Alex" avatarUrl="https://example.com/alex.jpg" />);
     expect(screen.getByTestId('user-avatar-image')).toBeDefined();
   });
 

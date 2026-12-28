@@ -30,11 +30,12 @@ the Supabase Auth user.
 | --- | --- |
 | `SELECT` | Inviter or invitee email owner |
 | `INSERT` | Inviter only |
-| `UPDATE` | Inviter or invitee email owner |
+| `UPDATE` | Inviter or invitee email owner, `status` and `expires_at` only |
 | `DELETE` | Inviter or invitee email owner |
 
-`WITH CHECK` mirrors the same ownership rules so users cannot reassign
-invitation rows to another account.
+`WITH CHECK` only repeats the ownership rule. The column grant from
+`20261225120000_access_holes_and_group_payments.sql` is what stops either side
+from reassigning an invitation to another account.
 
 ## Operational requirements
 

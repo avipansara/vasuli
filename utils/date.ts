@@ -4,26 +4,17 @@ export type DateFormatPreset =
   | 'short'
   | 'monthDay'
   | 'monthYear'
-  | 'iso'
-  | 'isoUtc'
-  | 'time'
-  | 'dateTime';
+  | 'isoUtc';
 
-const PRESET_OPTIONS: Record<Exclude<DateFormatPreset, 'iso' | 'isoUtc' | 'dateTime'>, Intl.DateTimeFormatOptions> = {
+const PRESET_OPTIONS: Record<Exclude<DateFormatPreset, 'isoUtc'>, Intl.DateTimeFormatOptions> = {
   short: { month: 'short', day: 'numeric', year: 'numeric' },
   monthDay: { month: 'short', day: 'numeric' },
   monthYear: { month: 'long', year: 'numeric' },
-  time: { hour: 'numeric', minute: '2-digit' },
 };
 
-/**
- * Safely parses any DateInput into a valid Date instance.
- */
-export function toDate(value: DateInput): Date {
-  if (value instanceof Date) {
-    return value;
-  }
-  return new Date(value);
+/** Formats a date as YYYY-MM-DD in the device's time zone. */
+export function toLocalDateString(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -32,53 +23,37 @@ export function toDate(value: DateInput): Date {
  */
 export function formatDate(
   value: DateInput,
-  optionsOrPreset: DateFormatPreset | Intl.DateTimeFormatOptions = 'short',
-  locale: string = 'en-US'
+  optionsOrPreset: DateFormatPreset | Intl.DateTimeFormatOptions = 'short'
 ): string {
-  const date = toDate(value);
+  const date = new Date(value);
   if (isNaN(date.getTime())) {
     return '';
   }
 
   if (typeof optionsOrPreset === 'string') {
-    if (optionsOrPreset === 'iso' || optionsOrPreset === 'isoUtc') {
-      const isUtc = optionsOrPreset === 'isoUtc';
-      const year = isUtc ? date.getUTCFullYear() : date.getFullYear();
-      const month = String((isUtc ? date.getUTCMonth() : date.getMonth()) + 1).padStart(2, '0');
-      const day = String(isUtc ? date.getUTCDate() : date.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
+    if (optionsOrPreset === 'isoUtc') {
+      const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+      const day = String(date.getUTCDate()).padStart(2, '0');
+      return `${date.getUTCFullYear()}-${month}-${day}`;
     }
 
-    if (optionsOrPreset === 'dateTime') {
-      const datePart = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
-      const timePart = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-      return `${datePart} at ${timePart}`;
-    }
-
-    return date.toLocaleDateString(locale, PRESET_OPTIONS[optionsOrPreset]);
+    return date.toLocaleDateString('en-US', PRESET_OPTIONS[optionsOrPreset]);
   }
 
-  return date.toLocaleDateString(locale, optionsOrPreset);
+  return date.toLocaleDateString('en-US', optionsOrPreset);
 }
 
 /**
- * Formats a date range from an array of expenses or dates.
+ * Formats a date range from an array of expenses.
  * Returns e.g. "Aug 20 – Sep 5", or "Aug 20" for single-day range, or "No expenses yet".
  */
-export function formatDateRange(
-  items: (DateInput | { date: DateInput; effectiveDate?: string })[],
-  locale: string = 'en-US'
-): string {
+export function formatDateRange(items: { date: DateInput; effectiveDate?: string }[]): string {
   if (items.length === 0) return 'No expenses yet';
 
   const values = items.map(item => {
-    if (typeof item === 'object' && item !== null && 'date' in item) {
-      if (item.effectiveDate) return { key: item.effectiveDate, dateOnly: true };
-      const date = toDate(item.date as DateInput);
-      return isNaN(date.getTime()) ? null : { key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, dateOnly: false };
-    }
-    const date = toDate(item as DateInput);
-    return isNaN(date.getTime()) ? null : { key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, dateOnly: false };
+    if (item.effectiveDate) return { key: item.effectiveDate, dateOnly: true };
+    const date = new Date(item.date);
+    return isNaN(date.getTime()) ? null : { key: toLocalDateString(date), dateOnly: false };
   }).filter((value): value is { key: string; dateOnly: boolean } => value !== null).sort((a, b) => a.key.localeCompare(b.key));
 
   if (values.length === 0) return 'No expenses yet';
@@ -86,8 +61,8 @@ export function formatDateRange(
     const [year, month, day] = value.key.split('-').map(Number);
     const date = new Date(Date.UTC(year, month - 1, day, 12));
     return value.dateOnly
-      ? date.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-      : new Date(year, month - 1, day, 12).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+      ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      : new Date(year, month - 1, day, 12).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
   return values[0].key === values[values.length - 1].key
     ? format(values[0])

@@ -261,12 +261,9 @@ export function buildActivityCardView(activity: Activity, options: BuildOptions)
   if (rawAmount !== undefined && rawAmount !== null) {
     const currency = details?.currency;
     const total = formatCurrency(rawAmount, currency);
-    if (status === 'deleted') {
-      money = { amount: total, tone: 'muted', strikethrough: true };
-    } else if (kind === 'settlement') {
-      money = isMe(activity.userId)
-        ? { label: 'you paid', amount: total, tone: 'neutral', strikethrough: false }
-        : { label: 'received', amount: `+${total}`, tone: 'positive', strikethrough: false };
+    if (status === 'deleted' || kind === 'settlement') {
+      const role = isMe(activity.userId) ? 'payer' : 'payee';
+      money = settlementCashMoney(total, { isDeleted: status === 'deleted', role }, { tone: 'neutral' });
     } else if (details) {
       money = netExpenseMoney(
         details.viewerInvolved ? details.viewerNet : 0,

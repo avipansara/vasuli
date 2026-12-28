@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { linkAuthUserToProfile } from '@/services/auth-profile-service';
+import { mapExpenseRow } from '@/services/database-row-mappers';
 import type {
   Expense,
   RecurringExpenseRule,
@@ -121,17 +122,10 @@ function mapCommandResult(value: unknown): RecurringExpenseRuleCommandResult {
     ...(string(row.status) ? { status: row.status as RecurringExpenseRuleCommandResult['status'] } : {}),
     ...(string(row.next_due_on) ? { nextDueOn: row.next_due_on as string } : {}),
     ...(string(row.applies_from) ? { appliesFrom: row.applies_from as string } : {}),
-    ...(string(row.expense_id) ? { expenseId: row.expense_id as string } : {}),
-    ...(row.action === 'post' || row.action === 'skip' ? { action: row.action } : {}),
-    ...(typeof row.material_change === 'boolean' ? { materialChange: row.material_change } : {}),
     ...(typeof row.duplicate_warning === 'boolean' ? { duplicateWarning: row.duplicate_warning } : {}),
     ...(string(row.existing_rule_id) ? { existingRuleId: row.existing_rule_id as string } : {}),
-    ...(typeof row.already_reviewed === 'boolean' ? { alreadyReviewed: row.already_reviewed } : {}),
-    ...(typeof row.stale_expected_date === 'boolean' ? { staleExpectedDate: row.stale_expected_date } : {}),
     ...(string(row.last_posted_due_on) ? { lastPostedDueOn: row.last_posted_due_on as string } : {}),
-    ...(string(row.stopped_after_due_on) ? { stoppedAfterDueOn: row.stopped_after_due_on as string } : {}),
     ...(string(row.reason) ? { reason: row.reason as string } : {}),
-    ...(Object.hasOwn(row, 'reviewed') ? { reviewed: string(row.reviewed) ?? null } : {}),
     ...(string(row.reason) ? { reviewOutcome: 'needs_repair' } : {}),
     ...(row.already_reviewed === true ? { reviewOutcome: 'already_reviewed' } : {}),
     ...(row.stale_expected_date === true ? { reviewOutcome: 'stale' } : {}),
@@ -231,7 +225,7 @@ export function createRecurringExpenseService(client: RecurringRpcClient = supab
       const { data, error } = await client.from('recurring_expense_rules')
         .select('id,last_error,last_error_at')
         .in('id', ownerIds);
-      if (error) throw error;
+      if (error) throw mapRpcError(error);
       const diagnostics = new Map((data ?? []).map(row => [row.id, row]));
       if (ownerIds.some(id => !diagnostics.has(id))) {
         throw new RecurringExpenseError('stale_rule', 'Could not confirm the latest owner posting diagnostics. Refresh the rule.');
@@ -253,21 +247,14 @@ export function createRecurringExpenseService(client: RecurringRpcClient = supab
   return {
     async create(ownerId: string, rule: RecurringExpenseRuleInput, confirmDuplicate = false) {
       await ensureOwnerSession(client, ownerId);
-      const result = mapCommandResult(await rpc('create_recurring_expense_rule', {
+      return mapCommandResult(await rpc('create_recurring_expense_rule', {
         p_rule: rulePayload(rule), p_participants: participantPayload(rule), p_confirm_duplicate: confirmDuplicate,
       }));
-      return result;
     },
     async list(): Promise<RecurringExpenseRule[]> {
       const data = await rpc('list_recurring_expense_rules');
       if (!Array.isArray(data)) throw new RecurringExpenseError('unknown', 'The recurring expense list response was invalid.');
       return attachOwnerDiagnostics(data.map(mapRule));
-    },
-    async listOwned(ownerId: string): Promise<RecurringExpenseRule[]> {
-      return (await this.list()).filter(rule => rule.ownerId === ownerId);
-    },
-    async listShared(ownerId: string): Promise<RecurringExpenseRule[]> {
-      return (await this.list()).filter(rule => rule.ownerId !== ownerId);
     },
     async get(id: string): Promise<RecurringExpenseRule | null> {
       const data = await rpc('get_recurring_expense_rule', { p_rule_id: id });
@@ -282,7 +269,6 @@ export function createRecurringExpenseService(client: RecurringRpcClient = supab
         .order('scheduled_for', { ascending: false })
         .limit(limit);
       if (error) throw mapRpcError(error);
-      const { mapExpenseRow } = await import('@/services/database-row-mappers');
       return (data ?? []).map(mapExpenseRow);
     },
     async edit(ownerId: string, id: string, rule: RecurringExpenseRuleInput) {
@@ -305,10 +291,9 @@ export function createRecurringExpenseService(client: RecurringRpcClient = supab
     },
     async reviewMissedDate(ownerId: string, id: string, expectedDueOn: string, action: 'post' | 'skip') {
       await ensureOwnerSession(client, ownerId);
-      const result = mapCommandResult(await rpc('review_recurring_expense_date', {
+      return mapCommandResult(await rpc('review_recurring_expense_date', {
         p_rule_id: id, p_expected_due_on: expectedDueOn, p_action: action,
       }));
-      return result;
     },
   };
 }

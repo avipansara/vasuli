@@ -9,8 +9,6 @@ on:
 jobs:
   validate:
     name: Lint, Typecheck, and Test
-    # Skip tag version-sync commits pushed by sync-app-version-from-tag.yml.
-    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -42,7 +40,6 @@ jobs:
     name: Postgres Regression Tests
     # Balance, settlement and access rules live in Postgres; run their suites
     # against a disposable local Supabase before any migration reaches Dev.
-    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

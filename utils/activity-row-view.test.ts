@@ -286,13 +286,12 @@ describe('buildExpenseEventActivityView', () => {
   });
 
   it('strikes the amount of a deleted expense and says it was you', () => {
-    expect(buildExpenseEventActivityView({ ...event, description: 'Deleted: Dinner', isDeleted: true, actorIsYou: true, groupId: 'g', groupName: 'Trip' }))
+    expect(buildExpenseEventActivityView({ ...event, description: 'Deleted: Dinner', isDeleted: true, actorIsYou: true }))
       .toMatchObject({
         headline: { actor: 'You', verb: 'deleted', subject: 'Dinner' },
         meta: { kind: 'text', text: 'Removed from balances' },
         money: { strikethrough: true, tone: 'muted' },
-        context: { label: 'Trip', isGroup: true },
-        accessibilityLabel: 'You deleted Dinner, Removed from balances, in Trip, Dec 2, $48.00',
+        accessibilityLabel: 'You deleted Dinner, Removed from balances, Dec 2, $48.00',
       });
   });
 });

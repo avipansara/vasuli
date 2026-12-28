@@ -6,7 +6,7 @@ vi.mock('expo-linking', () => ({
   parse: (...args: unknown[]) => parseMock(...args),
 }))
 
-import { buildInvitePath, parseInviteFromUrl, PENDING_INVITE_PATH_KEY } from './invite-deeplink'
+import { buildInvitePath, parseInviteFromUrl } from './invite-deeplink'
 
 describe('parseInviteFromUrl', () => {
   beforeEach(() => {
@@ -92,11 +92,5 @@ describe('buildInvitePath', () => {
   it('adds the invite code, with or without an invitation', () => {
     expect(buildInvitePath('u1', undefined, 'c0de')).toBe('/invite/u1?code=c0de')
     expect(buildInvitePath('u1', 'inv', 'c0de')).toBe('/invite/u1?invitation=inv&code=c0de')
-  })
-})
-
-describe('PENDING_INVITE_PATH_KEY', () => {
-  it('is a stable storage key', () => {
-    expect(PENDING_INVITE_PATH_KEY).toBe('vasuli_pending_invite_path')
   })
 })
