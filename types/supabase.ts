@@ -466,6 +466,7 @@ export type Database = {
       groups: {
         Row: {
           created_at: string | null
+          created_by: string | null
           deleted_at: string | null
           deleted_by: string | null
           description: string | null
@@ -477,6 +478,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string | null
+          created_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           description?: string | null
@@ -487,6 +489,7 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
+          created_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           description?: string | null
@@ -496,6 +499,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "groups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "groups_deleted_by_fkey"
             columns: ["deleted_by"]
@@ -1937,6 +1947,7 @@ export type Database = {
       get_groups_home_summaries: {
         Args: Record<PropertyKey, never>
         Returns: {
+          balances: Json
           created_at: string
           description: string
           id: string
