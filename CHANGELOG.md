@@ -1,5 +1,23 @@
 ## [Unreleased]
 
+## [1.0.34] - 2026-12-27
+
+### Highlights
+
+- Settle up inside a group in the currency each balance is owed in, with one row per currency.
+- Groups shows a separate total for each currency and never adds them together.
+- Paying someone from a group works even when the two of you also have a balance elsewhere.
+- Typing a decimal comma, such as 12,50, gives the right amount.
+- Opening an invite link before signing in takes you to sign in or sign up, and you can delete your account once you're settled up.
+
+### Upgrade notes
+
+- Applied to production by the release: group payment and access rules, and account deletion and per-currency group balances migrations.
+- Apps on 1.0.33 keep working once these migrations are applied, and group payments that used to fail there start working.
+- Deploy `send-invitation`, `send-push-notification`, `process-recurring-expenses`, and `feedback-worker` to production.
+
+### Changes
+
 - 2026-12-27 · Record on a group's Balances tab now settles that balance in that group. Before, it could open a payment in another currency, or say you couldn't pay when the two of you were even overall.
 - 2026-12-25 · Settling up in a group now uses the currency each balance is owed in, and lists a person once per currency. Before, a balance in pounds couldn't be settled there if your own currency was dollars.
 - 2026-12-25 · Groups keeps each currency separate, in the total at the top and on every group. Before, dollars, pounds and rupees were added together and shown in your own currency.
@@ -10,6 +28,8 @@
 - 2026-12-25 · Paying someone from a group now works when the two of you also have a balance outside that group. Before, it always said the balance had changed.
 - 2026-12-25 · Only a group's members can see it, admins can add only their own friends, and an invitation can no longer be changed to look like it came from someone else.
 - 2026-12-25 · A recurring expense that fails to load its details while you're offline now says you're offline, and expenses created by a schedule say "Created automatically" on their page as well as in Activity.
+
+[Full changelog](https://github.com/avipansara/vasuli/compare/v1.0.33...v1.0.34)
 
 ## [1.0.33] - 2026-12-14
 
