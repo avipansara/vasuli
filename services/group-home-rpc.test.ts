@@ -26,6 +26,7 @@ describe('Groups home read model', () => {
           created_at: '2026-01-01T00:00:00.000Z',
           updated_at: '2026-01-02T00:00:00.000Z',
           your_balance: -42.5,
+          balances: [{ currency: 'GBP', amount: -42.5 }],
         },
       ],
       error: null,
@@ -42,7 +43,7 @@ describe('Groups home read model', () => {
         imageUrl: undefined,
         createdAt: new Date('2026-01-01T00:00:00.000Z').getTime(),
         updatedAt: new Date('2026-01-02T00:00:00.000Z').getTime(),
-        yourBalance: -42.5,
+        balances: [{ currency: 'GBP', amount: -42.5 }],
       },
     ]);
   });

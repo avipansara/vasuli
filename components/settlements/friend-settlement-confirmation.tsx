@@ -8,6 +8,7 @@ import { settlementModule, type CombinedSettlementPlan } from '@/services/settle
 import { formatCurrency, getCurrencySymbol } from '@/utils/currency';
 import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { normalizeDecimalInput } from '@/utils/validation';
 import { webSafeAreaPaddingBottom } from '@/utils/web-safe-area';
 
 type Phase = 'editing' | 'confirming' | 'committing' | 'success' | 'stale' | 'retry' | 'error';
@@ -151,7 +152,7 @@ export function FriendSettlementConfirmation({
               <TextInput
                 testID="friend-settlement-amount-input"
                 value={amountText}
-                onChangeText={setAmountText}
+                onChangeText={text => setAmountText(normalizeDecimalInput(text))}
                 keyboardType="decimal-pad"
                 accessibilityLabel={`Payment amount, maximum ${formatCurrency(maxAmount, currency)}`}
                 placeholder="0.00"

@@ -1,17 +1,17 @@
 import { ThemedText } from '@/components/themed-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { SwipeAction } from '@/components/ui/swipe-action';
 import { useAuth } from '@/contexts/auth-context-otp';
+import { useSurfacePalette } from '@/hooks/use-surface-palette';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { createGroupDetailTraceId, logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
+import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import { groupService } from '@/services/group-service';
 import { useCurrency } from '@/contexts/currency-context';
 import type { GroupWithMembers } from '@/types/database';
 import { router } from 'expo-router';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useRef } from 'react';
 import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import type { SharedValue } from 'react-native-reanimated';
-import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 
 interface GroupCardProps {
   group: GroupWithMembers;
@@ -28,35 +28,30 @@ function areGroupCardPropsEqual(prev: GroupCardProps, next: GroupCardProps): boo
     a.id === b.id &&
     a.name === b.name &&
     a.description === b.description &&
-    (a.yourBalance ?? 0) === (b.yourBalance ?? 0)
+    JSON.stringify(a.balances) === JSON.stringify(b.balances)
   );
 }
 
 function GroupCardInner({ group, onRefresh }: GroupCardProps) {
   const { colors, isDark } = useThemeColors();
+  const palette = useSurfacePalette();
   const { formatCurrency } = useCurrency();
   const { user } = useAuth();
   const swipeableRef = useRef<SwipeableMethods>(null);
-  const balance = group.yourBalance || 0;
-  const isPositive = balance > 0;
-  const isSettled = balance === 0;
+  const hasSeveralCurrencies = group.balances.length > 1;
+  const owesBothWays = group.balances.some(({ amount }) => amount > 0) && group.balances.some(({ amount }) => amount < 0);
+  const balanceText = group.balances
+    .map(({ currency, amount }) => `${amount > 0 ? 'you are owed' : 'you owe'} ${formatCurrency(Math.abs(amount), currency)}`)
+    .join(', ') || 'all settled up';
 
   function handleEditGroup() {
     swipeableRef.current?.close();
-    router.push(`/edit-group/${group.id}` as any);
+    router.push(`/edit-group/${group.id}`);
   }
 
   function handleOpenGroup() {
-    const traceId = createGroupDetailTraceId();
-    logGroupDetailDiagnostic('navigate', {
-      traceId,
-      groupId: group.id,
-      source: 'group-card',
-    });
-    router.push({
-      pathname: '/groups/[id]',
-      params: { id: group.id, groupDetailTraceId: traceId },
-    } as any);
+    logGroupDetailDiagnostic('navigate', { groupId: group.id, source: 'group-card' });
+    router.push({ pathname: '/groups/[id]', params: { id: group.id } });
   }
 
   async function handleDeleteGroup() {
@@ -86,46 +81,34 @@ function GroupCardInner({ group, onRefresh }: GroupCardProps) {
     );
   }
 
-  const cardStyle = useMemo(
-    () => (isDark ? {
-      backgroundColor: '#000000',
-      borderWidth: 0,
-      borderColor: 'rgba(255, 255, 255, 0.08)',
-      shadowColor: '#64748b',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 4,
-      elevation: 1,
-    } : {
-      backgroundColor: '#ffffff',
-      borderWidth: 0,
-      shadowColor: '#475569',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.09,
-      shadowRadius: 0,
-      elevation: 1,
-    }),
-    [isDark]
-  );
-
   return (
     <View style={styles.wrapper}>
       <ReanimatedSwipeable
         ref={swipeableRef}
         renderLeftActions={(_progress, translation) => (
-          <GroupSwipeAction
+          <SwipeAction
             translation={translation}
             side="left"
+            backgroundColor="#3b82f6"
+            iconColor="#fff"
+            icon="pencil"
+            label="Edit"
             onPress={handleEditGroup}
             accessibilityLabel={`Edit ${group.name}`}
+            marginBottom={10}
           />
         )}
         renderRightActions={(_progress, translation) => (
-          <GroupSwipeAction
+          <SwipeAction
             translation={translation}
             side="right"
+            backgroundColor="#ef4444"
+            iconColor="#fff"
+            icon="trash.fill"
+            label="Delete"
             onPress={handleDeleteGroup}
             accessibilityLabel={`Delete ${group.name}`}
+            marginBottom={10}
           />
         )}
         overshootLeft={false}
@@ -136,10 +119,10 @@ function GroupCardInner({ group, onRefresh }: GroupCardProps) {
         containerStyle={{ overflow: 'visible' }}>
         <TouchableOpacity
           activeOpacity={0.7}
-          style={[styles.card, cardStyle]}
+          style={[styles.card, palette.card]}
           onPress={handleOpenGroup}
           accessibilityRole="button"
-          accessibilityLabel={`${group.name}, ${isSettled ? 'all settled up' : `${isPositive ? 'you are owed' : 'you owe'} ${formatCurrency(Math.abs(balance))}`}`}
+          accessibilityLabel={`${group.name}, ${balanceText}`}
           accessibilityHint="Opens this group">
           <View style={styles.row}>
             <View
@@ -158,7 +141,9 @@ function GroupCardInner({ group, onRefresh }: GroupCardProps) {
               />
             </View>
             <View style={styles.info}>
-              <ThemedText style={[styles.name, { color: isDark ? '#f8fafc' : colors.text }]} numberOfLines={1}>
+              <ThemedText
+                style={[styles.name, { color: isDark ? '#f8fafc' : colors.text }]}
+                numberOfLines={hasSeveralCurrencies ? 2 : 1}>
                 {group.name}
               </ThemedText>
               {group.description && (
@@ -170,62 +155,35 @@ function GroupCardInner({ group, onRefresh }: GroupCardProps) {
               )}
             </View>
             <View style={styles.balanceContainer}>
-              {isSettled ? (
+              {group.balances.length === 0 ? (
                 <ThemedText style={[styles.settledText, { color: isDark ? '#10b981' : colors.textSecondary }]}>
                   settled up
                 </ThemedText>
-              ) : (
-                <>
-                  <ThemedText style={[styles.balanceLabel, { color: isDark ? '#64748b' : colors.textSecondary }]}>
-                    {isPositive ? "you're owed" : "you owe"}
-                  </ThemedText>
+              ) : group.balances.map(({ currency, amount }, index) => (
+                <View key={currency} style={owesBothWays ? styles.currencyRow : styles.balanceContainer}>
+                  {(owesBothWays || index === 0) && (
+                    <ThemedText style={[styles.balanceLabel, { color: isDark ? '#64748b' : colors.textSecondary }]}>
+                      {amount > 0 ? "you're owed" : 'you owe'}
+                    </ThemedText>
+                  )}
                   <ThemedText
                     type='title'
                     style={[
                       styles.balanceAmount,
                       {
-                        color: isDark ? (isPositive ? '#10b981' : '#ffb4ab') : (isPositive ? colors.success : colors.error),
+                        color: isDark ? (amount > 0 ? '#10b981' : '#ffb4ab') : (amount > 0 ? colors.success : colors.error),
                       },
                     ]}>
-                    {formatCurrency(Math.abs(balance))}
+                    {formatCurrency(Math.abs(amount), currency)}
                   </ThemedText>
-                </>
-              )}
+                </View>
+              ))}
             </View>
           </View>
         </TouchableOpacity>
 
       </ReanimatedSwipeable>
     </View>
-  );
-}
-
-function GroupSwipeAction({
-  translation,
-  side,
-  onPress,
-  accessibilityLabel,
-}: {
-  translation: SharedValue<number>;
-  side: 'left' | 'right';
-  onPress: () => void;
-  accessibilityLabel: string;
-}) {
-  const actionStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, (side === 'left' ? translation.get() : -translation.get()) / 80)),
-  }));
-
-  return (
-    <Reanimated.View style={[side === 'left' ? styles.swipeActionLeft : styles.swipeActionRight, actionStyle]}>
-      <TouchableOpacity
-        onPress={onPress}
-        style={styles.swipeActionButton}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}>
-        <IconSymbol name={side === 'left' ? 'pencil' : 'trash.fill'} size={20} color="#fff" />
-        <ThemedText style={styles.swipeActionText}>{side === 'left' ? 'Edit' : 'Delete'}</ThemedText>
-      </TouchableOpacity>
-    </Reanimated.View>
   );
 }
 
@@ -269,6 +227,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
   },
+  currencyRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
   balanceLabel: {
     fontSize: 12,
     fontWeight: '500',
@@ -281,33 +245,5 @@ const styles = StyleSheet.create({
   settledText: {
     fontSize: 13,
     fontWeight: '500',
-  },
-  swipeActionLeft: {
-    backgroundColor: '#3b82f6',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    width: 80,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  swipeActionRight: {
-    backgroundColor: '#ef4444',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-    width: 80,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  swipeActionButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 80,
-    height: '100%',
-    gap: 4,
-  },
-  swipeActionText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
   },
 });

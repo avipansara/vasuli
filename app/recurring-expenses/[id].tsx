@@ -4,7 +4,6 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NavigationHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context-otp';
-import { useCurrency } from '@/contexts/currency-context';
 import { useRecurringExpenseMutations } from '@/hooks/use-recurring-expense-mutations';
 import { useRecurringExpenseOccurrences, useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -41,7 +40,6 @@ export default function RecurringExpenseDetailScreen() {
   const { user } = useAuth();
   const currentUserId = user?.id || '';
   const { id } = useLocalSearchParams<{ id: string }>();
-  useCurrency();
 
   const [refreshing, setRefreshing] = useState(false);
   const [reviewingDate, setReviewingDate] = useState<string | null>(null);
@@ -63,7 +61,7 @@ export default function RecurringExpenseDetailScreen() {
   const occurrencesQuery = useRecurringExpenseOccurrences(currentUserId, id);
 
   const groupQuery = useQuery({
-    queryKey: queryKeys.groups.detail(currentUserId, rule?.groupId ?? ''),
+    queryKey: queryKeys.groups.record(currentUserId, rule?.groupId ?? ''),
     enabled: !!rule?.groupId,
     queryFn: () => (rule?.groupId ? groupService.getById(rule.groupId) : null),
   });
@@ -534,79 +532,60 @@ export default function RecurringExpenseDetailScreen() {
         {isOwner && (
           <View style={styles.actionsContainer}>
             {rule.status === 'active' && (
-              <>
-                <TouchableOpacity
-                  testID="pause-recurring-rule-button"
-                  accessibilityRole="button"
-                  accessibilityLabel="Pause recurring expense"
-                  disabled={commandBusy || recurringMutations.pause.isPending}
-                  onPress={handlePause}
-                  style={[styles.actionBtn, { backgroundColor: recurring.secondaryActionBackground }]}
-                >
-                  {commandBusy && recurringMutations.pause.isPending ? (
-                    <ActivityIndicator size="small" color={colors.text} />
-                  ) : (
-                    <ThemedText style={[styles.actionBtnText, { color: colors.text }]}>
-                      Pause recurring expense
-                    </ThemedText>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  testID="stop-recurring-rule-button"
-                  accessibilityRole="button"
-                  accessibilityLabel="Stop recurring expense"
-                  disabled={commandBusy || recurringMutations.stop.isPending}
-                  onPress={handleStop}
-                  style={[styles.actionBtn, { backgroundColor: recurring.dangerButtonBackground }]}
-                >
-                  {commandBusy && recurringMutations.stop.isPending ? (
-                    <ActivityIndicator size="small" color={recurring.dangerButtonText} />
-                  ) : (
-                    <ThemedText style={[styles.actionBtnText, { color: recurring.dangerButtonText }]}>
-                      Stop recurring expense
-                    </ThemedText>
-                  )}
-                </TouchableOpacity>
-              </>
+              <TouchableOpacity
+                testID="pause-recurring-rule-button"
+                accessibilityRole="button"
+                accessibilityLabel="Pause recurring expense"
+                disabled={commandBusy || recurringMutations.pause.isPending}
+                onPress={handlePause}
+                style={[styles.actionBtn, { backgroundColor: recurring.secondaryActionBackground }]}
+              >
+                {commandBusy && recurringMutations.pause.isPending ? (
+                  <ActivityIndicator size="small" color={colors.text} />
+                ) : (
+                  <ThemedText style={[styles.actionBtnText, { color: colors.text }]}>
+                    Pause recurring expense
+                  </ThemedText>
+                )}
+              </TouchableOpacity>
             )}
 
             {rule.status === 'paused' && (
-              <>
-                <TouchableOpacity
-                  testID="resume-recurring-rule-button"
-                  accessibilityRole="button"
-                  accessibilityLabel="Resume recurring expense"
-                  disabled={commandBusy || recurringMutations.resume.isPending}
-                  onPress={handleResume}
-                  style={[styles.actionBtn, { backgroundColor: colors.tint }]}
-                >
-                  {recurringMutations.resume.isPending ? (
-                    <ActivityIndicator size="small" color={settle.buttonText} />
-                  ) : (
-                    <ThemedText style={[styles.actionBtnText, { color: settle.buttonText }]}>
-                      Resume recurring expense
-                    </ThemedText>
-                  )}
-                </TouchableOpacity>
+              <TouchableOpacity
+                testID="resume-recurring-rule-button"
+                accessibilityRole="button"
+                accessibilityLabel="Resume recurring expense"
+                disabled={commandBusy || recurringMutations.resume.isPending}
+                onPress={handleResume}
+                style={[styles.actionBtn, { backgroundColor: colors.tint }]}
+              >
+                {recurringMutations.resume.isPending ? (
+                  <ActivityIndicator size="small" color={settle.buttonText} />
+                ) : (
+                  <ThemedText style={[styles.actionBtnText, { color: settle.buttonText }]}>
+                    Resume recurring expense
+                  </ThemedText>
+                )}
+              </TouchableOpacity>
+            )}
 
-                <TouchableOpacity
-                  testID="stop-recurring-rule-button"
-                  accessibilityRole="button"
-                  accessibilityLabel="Stop recurring expense"
-                  disabled={commandBusy || recurringMutations.stop.isPending}
-                  onPress={handleStop}
-                  style={[styles.actionBtn, { backgroundColor: recurring.dangerButtonBackground }]}
-                >
-                  {commandBusy && recurringMutations.stop.isPending ? (
-                    <ActivityIndicator size="small" color={recurring.dangerButtonText} />
-                  ) : (
-                    <ThemedText style={[styles.actionBtnText, { color: recurring.dangerButtonText }]}>
-                      Stop recurring expense
-                    </ThemedText>
-                  )}
-                </TouchableOpacity>
-              </>
+            {!isTerminal && (
+              <TouchableOpacity
+                testID="stop-recurring-rule-button"
+                accessibilityRole="button"
+                accessibilityLabel="Stop recurring expense"
+                disabled={commandBusy || recurringMutations.stop.isPending}
+                onPress={handleStop}
+                style={[styles.actionBtn, { backgroundColor: recurring.dangerButtonBackground }]}
+              >
+                {commandBusy && recurringMutations.stop.isPending ? (
+                  <ActivityIndicator size="small" color={recurring.dangerButtonText} />
+                ) : (
+                  <ThemedText style={[styles.actionBtnText, { color: recurring.dangerButtonText }]}>
+                    Stop recurring expense
+                  </ThemedText>
+                )}
+              </TouchableOpacity>
             )}
 
             {isTerminal && (

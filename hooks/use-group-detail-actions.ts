@@ -2,11 +2,14 @@ import type { GroupDetailData } from '@/hooks/use-group-detail-data';
 import { useSettlementDeleteFlow } from '@/hooks/use-settlement-delete-flow';
 import { trackExpenseDeleted } from '@/lib/analytics/track';
 import { getExpenseDeletionInvalidationKeys } from '@/services/expense-deletion-invalidation';
-import { groupDetailMutationController } from '@/services/group-detail-mutation-controller';
+import { groupDetailGroupMutation } from '@/services/group-detail-group-mutation';
+import { groupDetailMemberMutation } from '@/services/group-detail-member-mutation';
+import { groupDetailMutationModule } from '@/services/group-detail-mutation';
 import { getGroupSettlementDeleteRequest } from '@/services/group-settlement-operation-view';
 import { queryKeys } from '@/services/query-keys';
 import type { GroupMember, User } from '@/types/database';
 import { getDeleteGroupBlock, getRemoveMemberBlock, GROUP_NOT_SETTLED, type ActionBlock } from '@/utils/group-detail-view';
+import { areMemberGroupBalancesSettled } from '@/utils/group-member-balance';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -96,7 +99,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
     try {
       setIsAddingMember(true);
       if (!group || !user) throw new Error('Group context is unavailable');
-      await groupDetailMutationController.addMembers({
+      await groupDetailMemberMutation.addMembers({
         groupId: id,
         groupName: group.name,
         currentUser: { id: currentUserId, name: user.name },
@@ -117,7 +120,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
 
   async function addFriend(memberUserId: string) {
     try {
-      await groupDetailMutationController.sendFriendRequest({
+      await groupDetailMemberMutation.sendFriendRequest({
         currentUserId,
         friendId: memberUserId,
         groupDetailKey: groupDetailQueryKey,
@@ -155,7 +158,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
             try {
               setRemovingMemberId(member.userId);
               if (!group || !user) throw new Error('Group context is unavailable');
-              await groupDetailMutationController.removeMember({
+              await groupDetailMemberMutation.removeMember({
                 groupId: id,
                 groupName: group.name,
                 currentUser: { id: currentUserId, name: user.name },
@@ -179,7 +182,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
     if (isDeletingGroup || !group) return;
     const block = getDeleteGroupBlock({
       balancesLoaded,
-      canDelete: groupDetailMutationController.canDeleteGroup(memberBalances),
+      canDelete: areMemberGroupBalancesSettled(memberBalances),
     });
     if (block) {
       showBlock(block);
@@ -197,7 +200,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
             deletingGroupRef.current = true;
             try {
               setIsDeletingGroup(true);
-              const result = await groupDetailMutationController.deleteGroup({
+              const result = await groupDetailGroupMutation.deleteGroup({
                 groupId: id,
                 currentUserId,
                 memberBalances,
@@ -244,7 +247,7 @@ export function useGroupDetailActions(data: GroupDetailData) {
             try {
               setDeletingExpenseId(expenseId);
               expenseSwipeableRefs.current.get(expenseId)?.close();
-              await groupDetailMutationController.deleteExpense({
+              await groupDetailMutationModule.deleteExpense({
                 expenseId,
                 expense: expenseToDelete,
                 splits: expenseToDelete?.splits ?? [],
@@ -303,11 +306,10 @@ export function useGroupDetailActions(data: GroupDetailData) {
     } as any),
     openStats: () => router.push(`/groups/stats/${id}` as any),
     settleUp: () => router.push(`/groups/settle/${id}`),
-    // Combined lines span direct + group ledgers: settle on the friend page,
-    // which owns the combined flow (group settle only covers group scope).
-    settleLine: (line: { fromUserId: string; toUserId: string }) => {
+    // The lines show this group's balances only, so settle them in this group.
+    settleLine: (line: { fromUserId: string; toUserId: string; currency: string }) => {
       const otherId = line.fromUserId === currentUserId ? line.toUserId : line.fromUserId;
-      router.push(`/friend-settle/${otherId}` as any);
+      router.push({ pathname: '/groups/settle/[id]', params: { id, memberId: otherId, currency: line.currency } });
     },
   };
 }

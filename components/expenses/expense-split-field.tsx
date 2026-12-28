@@ -353,7 +353,6 @@ function ExpenseSplitEditor({
             onChangeCustomShare={changeShare}
             splitProgress={getSplitProgress(draft.participantIds, amount, draft.method, draft.values)}
             onSetEvenSplit={() => setDraft({ ...draft, values: getEvenSplitValues(draft.participantIds, draft.method, amount) })}
-            readyLabel="Ready to apply"
           />
         )}
         {!draft.participantIds.length && <ThemedText style={{ color: colors.error }}>Choose at least one person.</ThemedText>}

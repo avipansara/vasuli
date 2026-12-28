@@ -7,6 +7,8 @@ export const queryKeys = {
   groups: {
     list: (userId: string) => ['groups', 'list', userId] as const,
     detailScope: (userId: string) => ['groups', 'detail', userId] as const,
+    /** The bare group row. `detail` holds the whole group page, so the two can't share a key. */
+    record: (userId: string, groupId: string) => ['groups', 'record', userId, groupId] as const,
     pairTotalsScope: (userId: string) => ['groups', 'pair-totals', userId] as const,
     detail: (userId: string, groupId: string) => ['groups', 'detail', userId, groupId] as const,
     pairTotals: (userId: string, groupId: string) => ['groups', 'pair-totals', userId, groupId] as const,

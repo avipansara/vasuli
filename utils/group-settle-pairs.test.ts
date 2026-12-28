@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toGroupScopedLine } from '@/services/group-pair-totals-service';
-import { toSettleableBalance } from './group-settle-pairs';
+import { getGroupSettleRowKey, getGroupSettleRows } from './group-settle-pairs';
 import type { GroupPairTotal } from '@/services/group-pair-totals-service';
 
 const pair = (
@@ -9,56 +9,59 @@ const pair = (
   amount: number,
   currency = 'USD',
   groupAmount = amount,
-  directAmount = 0,
 ): GroupPairTotal => ({
   // groupAmount uses user_a perspective: positive means user_b owes user_a.
   userA: to,
   userB: from,
   currency,
   groupAmount,
-  directAmount,
   fromUserId: from,
   toUserId: to,
   amount,
 });
 
-describe('toSettleableBalance', () => {
+describe('getGroupSettleRows', () => {
+  const rows = (pairTotals: GroupPairTotal[], userIds = ['viewer', 'member']) => getGroupSettleRows({
+    members: userIds.map(userId => ({ userId })),
+    pairTotals,
+    viewerUserId: 'viewer',
+    preferredCurrency: 'USD',
+  }).map(({ key, currency, balance }) => ({ key, currency, balance }));
 
-  it('maps viewer-owes-member to a positive balance', () => {
-    expect(toSettleableBalance({
-      pairTotals: [pair('viewer', 'member', 100)],
-      memberUserId: 'member',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(100);
+  it('offers a balance in the currency it is owed in, not the preferred one', () => {
+    expect(rows([pair('member', 'viewer', 300, 'GBP'), pair('member', 'viewer', 0)])).toEqual([
+      { key: 'member:GBP', currency: 'GBP', balance: -300 },
+    ]);
   });
 
-  it('treats a pair with no flows as settled, never the member global net', () => {
-    expect(toSettleableBalance({
-      pairTotals: [],
-      memberUserId: 'stranger',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(0);
+  it('gives a member one row per open currency, preferred first, each with its own direction', () => {
+    expect(rows([
+      pair('member', 'viewer', 500, 'INR'),
+      pair('viewer', 'member', 10, 'GBP'),
+      pair('member', 'viewer', 20),
+    ])).toEqual([
+      { key: 'member:USD', currency: 'USD', balance: -20 },
+      { key: 'member:GBP', currency: 'GBP', balance: 10 },
+      { key: 'member:INR', currency: 'INR', balance: -500 },
+    ]);
   });
 
-  it('prefers the requested currency, then any outstanding entry', () => {
-    const totals = [pair('member', 'viewer', 10, 'EUR'), pair('member', 'viewer', 20, 'USD')];
-    expect(toSettleableBalance({
-      pairTotals: totals,
-      memberUserId: 'member',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(-20);
+  it('finds the exact balance a screen was opened for, never another currency', () => {
+    const open = rows([pair('member', 'viewer', 10, 'GBP'), pair('member', 'viewer', 10)]);
+    expect(open.find(row => row.key === getGroupSettleRowKey('member', 'GBP'))?.currency).toBe('GBP');
+    expect(open.find(row => row.key === getGroupSettleRowKey('member', 'INR'))).toBeUndefined();
   });
 
-  it('returns zero for settled-with-flows pairs', () => {
-    expect(toSettleableBalance({
-      pairTotals: [pair('member', 'viewer', 0)],
-      memberUserId: 'member',
-      viewerUserId: 'viewer',
-      preferredCurrency: 'USD',
-    })).toBe(0);
+  it('keeps a settled member as one zero row and ignores what they owe others', () => {
+    expect(rows([pair('member', 'other', 40, 'GBP'), pair('member', 'viewer', 0)])).toEqual([
+      { key: 'member:USD', currency: 'USD', balance: 0 },
+    ]);
+  });
+
+  it('uses the group part of a pair total, not the combined net', () => {
+    expect(rows([pair('member', 'viewer', 100, 'GBP', 25)])).toEqual([
+      { key: 'member:GBP', currency: 'GBP', balance: -25 },
+    ]);
   });
 });
 
@@ -70,7 +73,6 @@ describe('toGroupScopedLine', () => {
       userB: 'b',
       currency: 'USD',
       groupAmount: 0,
-      directAmount: 0,
       fromUserId: 'b',
       toUserId: 'a',
       amount: 0,

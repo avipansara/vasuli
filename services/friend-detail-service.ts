@@ -111,7 +111,6 @@ export type FriendRelationshipProjection = {
   activity: FriendActivityItem[];
   totalsByCurrency: FriendRelationshipTotal[];
   settleableTotal?: FriendRelationshipTotal;
-  zeroNetCurrency?: string;
 };
 
 export interface FriendDetailData {
@@ -121,9 +120,9 @@ export interface FriendDetailData {
   groupBalances?: FriendGroupBalanceSummary[];
   cancellations?: SettlementCancellation[];
   // Authoritative per-operation status for the settlement-operation
-  // projection. Absent until the read model exposes it; the Friend
-  // operation view falls back to explicit reversal links (see
-  // friend-settlement-operation-view.ts) and never to rendered text.
+  // projection. When absent, the Friend operation view falls back to explicit
+  // reversal links (see friend-settlement-operation-view.ts) and never to
+  // rendered text.
   settlementOperations?: SettlementOperationStatusRecord[];
   relationship: FriendRelationshipProjection;
 }

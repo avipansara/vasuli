@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Group, GroupMember, GroupWithMembers } from '@/types/database';
+import type { CurrencyNetTotal, Group, GroupMember, GroupWithMembers } from '@/types/database';
 import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import { mapGroupMemberRow, mapGroupRow } from './database-row-mappers';
 import { devLog } from '@/lib/dev-log';
@@ -11,11 +11,11 @@ type GroupHomeRow = {
   image_url: string | null;
   created_at: string;
   updated_at: string;
-  your_balance: number;
+  balances: CurrencyNetTotal[];
 };
 
 // Stable messages raised by the group balance guard triggers
-// (supabase/pending_migrations/20261209120000_group_balance_guards.sql).
+// (supabase/migrations/20261209120000_group_balance_guards.sql).
 const GROUP_OUTSTANDING_BALANCES_CODE = 'GROUP_HAS_OUTSTANDING_BALANCES';
 const MEMBER_OUTSTANDING_BALANCES_CODE = 'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES';
 
@@ -38,8 +38,17 @@ function mapGroupHomeRow(row: GroupHomeRow): GroupWithMembers {
     createdAt: new Date(row.created_at).getTime(),
     updatedAt: new Date(row.updated_at).getTime(),
     deletedAt: undefined,
-    yourBalance: row.your_balance,
+    balances: row.balances,
   };
+}
+
+async function getMemberGroupIds(userId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('group_members')
+    .select('group_id')
+    .eq('user_id', userId);
+  if (error) throw error;
+  return (data ?? []).map(member => member.group_id);
 }
 
 export const groupService = {
@@ -51,7 +60,7 @@ export const groupService = {
       devLog('[GroupsHome] loaded summaries', {
         project: (process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').replace(/^https:\/\//, '').replace(/\.supabase\.co\/?$/, ''),
         count: data?.length ?? 0,
-        balances: ((data ?? []) as GroupHomeRow[]).map(row => ({ groupId: row.id, balance: row.your_balance })),
+        balances: ((data ?? []) as GroupHomeRow[]).map(row => ({ groupId: row.id, balances: row.balances })),
       });
     }
     return ((data || []) as GroupHomeRow[]).map(mapGroupHomeRow);
@@ -60,17 +69,13 @@ export const groupService = {
   async create(group: Omit<Group, 'id' | 'createdAt' | 'updatedAt'>): Promise<Group> {
     const now = new Date().toISOString();
 
-    const insertData: any = {
+    const insertData = {
       name: group.name,
       description: group.description || null,
+      image_url: group.imageUrl || null,
       created_at: now,
       updated_at: now,
     };
-
-    // Only include image_url if provided (column may not exist yet)
-    if (group.imageUrl) {
-      insertData.image_url = group.imageUrl;
-    }
 
     const { data, error } = await supabase
       .from('groups')
@@ -83,7 +88,7 @@ export const groupService = {
     return mapGroupRow(data);
   },
 
-  async getById(id: string, traceId?: string): Promise<Group | null> {
+  async getById(id: string): Promise<Group | null> {
     const { data, error } = await supabase
       .from('groups')
       .select('*')
@@ -94,7 +99,6 @@ export const groupService = {
     if (error) {
       if (error.code === 'PGRST116') {
         logGroupDetailDiagnostic('supabase-no-row', {
-          traceId,
           groupId: id,
           errorCode: error.code,
           errorMessage: error.message,
@@ -104,7 +108,6 @@ export const groupService = {
         return null;
       }
       logGroupDetailDiagnostic('supabase-error', {
-        traceId,
         groupId: id,
         errorCode: error.code,
         errorMessage: error.message,
@@ -118,16 +121,8 @@ export const groupService = {
   },
 
   async getUserGroups(userId: string): Promise<Group[]> {
-    // Get groups where user is a member
-    const { data: memberData, error: memberError } = await supabase
-      .from('group_members')
-      .select('group_id')
-      .eq('user_id', userId);
-
-    if (memberError) throw memberError;
-    if (!memberData || memberData.length === 0) return [];
-
-    const groupIds = memberData.map(m => m.group_id);
+    const groupIds = await getMemberGroupIds(userId);
+    if (groupIds.length === 0) return [];
 
     // Fetch full group details
     const { data, error } = await supabase
@@ -143,12 +138,7 @@ export const groupService = {
   },
 
   async getDeletedGroups(userId: string): Promise<Group[]> {
-    const { data: memberData, error: memberError } = await supabase
-      .from('group_members')
-      .select('group_id')
-      .eq('user_id', userId);
-    if (memberError) throw memberError;
-    const groupIds = (memberData ?? []).map(member => member.group_id);
+    const groupIds = await getMemberGroupIds(userId);
     if (groupIds.length === 0) return [];
 
     const { data, error } = await supabase

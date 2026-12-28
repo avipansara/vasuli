@@ -26,12 +26,12 @@ import {
   isSettleableGroupBalance,
 } from '@/utils/group-settle-selection';
 import { formatCurrencyInput, normalizeCurrencyInput } from '@/utils/validation';
-import { formatCurrency } from '@/utils/currency';
+import { formatCurrency, getCurrencySymbol } from '@/utils/currency';
 import { webSafeAreaProps } from '@/utils/web-safe-area';
 import { useCurrency } from '@/contexts/currency-context';
-import { toSettleableBalance } from '@/utils/group-settle-pairs';
+import { getGroupSettleRowKey, getGroupSettleRows, type GroupSettleRow } from '@/utils/group-settle-pairs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -47,39 +47,39 @@ import {
   View,
 } from 'react-native';
 
-interface MemberWithBalance extends GroupMember {
-  user?: User;
-  balance: number;
-}
+type SettleRow = GroupSettleRow<GroupMember & { user?: User }>;
 
 interface SettleMemberRowProps {
-  item: MemberWithBalance;
+  item: SettleRow;
   isSelected: boolean;
-  onSelect: (item: MemberWithBalance) => void;
+  onSelect: (item: SettleRow) => void;
 }
 
 function areSettleMemberRowEqual(prev: SettleMemberRowProps, next: SettleMemberRowProps): boolean {
   return (
     prev.onSelect === next.onSelect &&
     prev.isSelected === next.isSelected &&
-    prev.item.userId === next.item.userId &&
+    prev.item.key === next.item.key &&
     prev.item.balance === next.item.balance &&
-    prev.item.user?.name === next.item.user?.name
+    prev.item.member.user?.name === next.item.member.user?.name
   );
 }
 
 const SettleMemberRow = memo(function SettleMemberRow({ item, isSelected, onSelect }: SettleMemberRowProps) {
   const { colors, settle } = useThemeColors();
-  const balance = item.balance;
+  const { balance, currency } = item;
+  const name = item.member.user?.name;
+  const amountText = formatCurrency(Math.abs(balance), currency);
   const owesYou = balance < 0;
-  const youOwe = balance > 0;
+  const directionText = owesYou ? `Owes you ${amountText}` : `You owe ${amountText}`;
   const isSettleable = isSettleableGroupBalance(balance);
 
   return (
     <TouchableOpacity
       accessible={true}
       accessibilityRole="radio"
-      accessibilityLabel={`Select ${item.user?.name || 'member'} to settle ${formatCurrency(Math.abs(item.balance))}`}
+      accessibilityLabel={`Select ${name || 'member'} to settle ${amountText}`}
+      accessibilityHint={isSettleable ? directionText : undefined}
       accessibilityState={{ selected: isSelected, disabled: !isSettleable }}
       onPress={() => onSelect(item)}
       disabled={!isSettleable}
@@ -103,30 +103,22 @@ const SettleMemberRow = memo(function SettleMemberRow({ item, isSelected, onSele
               },
             ]}>
             <Text style={[styles.avatarText, { color: isSelected ? settle.avatarText : colors.text }]}>
-              {item.user?.name?.charAt(0).toUpperCase() || 'U'}
+              {name?.charAt(0).toUpperCase() || 'U'}
             </Text>
           </View>
           <View style={styles.memberInfo}>
             <Text style={[styles.memberName, { color: isSelected ? settle.accentText : colors.text }]}>
-              {item.user?.name || 'Unknown'}
+              {name || 'Unknown'}
             </Text>
             {balance !== 0 && (
               <Text
                 style={[
                   styles.balanceText,
                   {
-                    color: owesYou
-                      ? settle.positiveText
-                      : youOwe
-                        ? settle.negativeText
-                        : colors.textSecondary,
+                    color: owesYou ? settle.positiveText : settle.negativeText,
                   },
                 ]}>
-                 {owesYou
-                  ? `Owes you ${formatCurrency(Math.abs(balance))}`
-                  : youOwe
-                    ? `You owe ${formatCurrency(Math.abs(balance))}`
-                    : 'Settled up'}
+                {directionText}
               </Text>
             )}
           </View>
@@ -145,7 +137,7 @@ const SettleMemberRow = memo(function SettleMemberRow({ item, isSelected, onSele
 }, areSettleMemberRowEqual);
 
 export default function GroupSettleScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, memberId, currency: requestedCurrency } = useLocalSearchParams<{ id: string; memberId?: string; currency?: string }>();
   const insets = usePlatformSafeAreaInsets();
   const { user } = useAuth();
   const { service: analytics } = useAnalytics();
@@ -153,13 +145,15 @@ export default function GroupSettleScreen() {
   const currentUserId = user?.id || '';
   const queryClient = useQueryClient();
 
-  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  // `null` until the user picks a member or edits the amount, so both follow
-  // the freshest balances (and the default member) until then.
+  const [selectedKey, setSelectedKey] = useState<string | null>(
+    memberId && requestedCurrency ? getGroupSettleRowKey(memberId, requestedCurrency) : null,
+  );
+  // `null` until the user picks a balance or edits the amount, so it follows
+  // the freshest balance of the selected row until then.
   const [amountInput, setAmountInput] = useState<string | null>(null);
   const [settling, setSettling] = useState(false);
   const [successReceipt, setSuccessReceipt] = useState<SettlementReceiptProps | null>(null);
-  const { currency: preferredCurrency, currencySymbol, formatCurrency } = useCurrency();
+  const { currency: preferredCurrency } = useCurrency();
   // One payment intent per submission chain so
   // retried taps return the original operation receipt (`reused: true`) instead
   // of recording a duplicate group payment. Cleared only after success.
@@ -186,28 +180,27 @@ export default function GroupSettleScreen() {
 
   // Row balances are bilateral with the viewer (what the pair owes each
   // other) from the server pair totals, never global group nets.
-  const members = useMemo<MemberWithBalance[]>(() => {
+  // One row per currency, so each balance is paid in the currency it is owed in.
+  const rows = useMemo<SettleRow[]>(() => {
     if (!groupDetail || !pairTotals) return [];
-    return groupDetail.members
-      .filter(member => member.userId !== currentUserId)
-      .map(member => ({
-        ...member,
-        balance: toSettleableBalance({
-          pairTotals,
-          memberUserId: member.userId,
-          viewerUserId: currentUserId,
-          preferredCurrency,
-        }),
-      }));
+    return getGroupSettleRows({
+      members: groupDetail.members,
+      pairTotals,
+      viewerUserId: currentUserId,
+      preferredCurrency,
+    });
   }, [currentUserId, groupDetail, pairTotals, preferredCurrency]);
 
-  const selectedMember = useMemo(
-    () => (selectedMemberId === null
-      ? getDefaultGroupSettleMember(members)
-      : members.find(member => member.userId === selectedMemberId) ?? null),
-    [members, selectedMemberId],
+  const selectedRow = useMemo(
+    () => (selectedKey === null
+      ? getDefaultGroupSettleMember(rows)
+      : rows.find(row => row.key === selectedKey) ?? null),
+    [rows, selectedKey],
   );
-  const amount = amountInput ?? (selectedMember ? getGroupSettleAmount(selectedMember.balance) : '');
+  const selectedName = selectedRow?.member.user?.name;
+  const currency = selectedRow?.currency ?? preferredCurrency;
+  const currencySymbol = getCurrencySymbol(currency);
+  const amount = amountInput ?? (selectedRow ? getGroupSettleAmount(selectedRow.balance) : '');
 
   const hasData = !!groupDetail && !!pairTotals;
   const loading = !hasData && (groupDetailQuery.isPending || pairTotalsQuery.isPending);
@@ -221,11 +214,17 @@ export default function GroupSettleScreen() {
         : null;
 
   const reload = useCallback(() => {
-    setSelectedMemberId(null);
+    setSelectedKey(null);
     setAmountInput(null);
     void groupDetailQuery.refetch();
     void pairTotalsQuery.refetch();
   }, [groupDetailQuery, pairTotalsQuery]);
+
+  const memberCount = groupDetail?.members.length ?? 0;
+  const analyticsContext = useMemo(
+    () => ({ groupId: id, memberCount }),
+    [id, memberCount],
+  );
 
   // One `settlement started` per form attempt (mount) once the actionable
   // form is available. No raw group ID leaves the device.
@@ -233,15 +232,12 @@ export default function GroupSettleScreen() {
   useEffect(() => {
     if (!hasData || settlementStartedRef.current) return;
     settlementStartedRef.current = true;
-    trackSettlementStarted(analytics, {
-      groupId: typeof id === 'string' ? id : undefined,
-      memberCount: members.length + 1 || undefined,
-    });
-  }, [analytics, id, hasData, members.length]);
+    trackSettlementStarted(analytics, analyticsContext);
+  }, [analytics, analyticsContext, hasData]);
 
-  const handleSelectMember = useCallback((member: MemberWithBalance) => {
-    setSelectedMemberId(member.userId);
-    setAmountInput(getGroupSettleAmount(member.balance));
+  const handleSelectRow = useCallback((row: SettleRow) => {
+    setSelectedKey(row.key);
+    setAmountInput(getGroupSettleAmount(row.balance));
   }, []);
 
   const handleAmountChange = useCallback((text: string) => {
@@ -253,15 +249,15 @@ export default function GroupSettleScreen() {
   }, [amount]);
 
   const handleQuickPercent = useCallback((percent: number) => {
-    if (!selectedMember) return;
-    setAmountInput((Math.abs(selectedMember.balance) * percent).toFixed(2));
-  }, [selectedMember]);
+    if (!selectedRow) return;
+    setAmountInput((Math.abs(selectedRow.balance) * percent).toFixed(2));
+  }, [selectedRow]);
 
   const handleSettle = async () => {
     // Pending double-taps share one submission: the button disables via
     // canSubmitGroupSettlement, and this ref guard covers the state-update gap.
     if (settlingRef.current) return;
-    if (!selectedMember) {
+    if (!selectedRow) {
       Alert.alert('Error', 'Please select a member to settle with');
       return;
     }
@@ -278,7 +274,7 @@ export default function GroupSettleScreen() {
     }
 
     const amountCents = Math.round(amountNum * 100);
-    const maxCents = Math.round(Math.abs(selectedMember.balance) * 100);
+    const maxCents = Math.round(Math.abs(selectedRow.balance) * 100);
     if (amountCents > maxCents) {
       Alert.alert('Error', 'Settlement amount cannot exceed the outstanding balance.');
       return;
@@ -288,10 +284,10 @@ export default function GroupSettleScreen() {
       return;
     }
 
-    const currency = preferredCurrency;
-    const isReceiving = selectedMember.balance < 0;
-    const fromUserId = isReceiving ? selectedMember.userId : currentUserId;
-    const toUserId = isReceiving ? currentUserId : selectedMember.userId;
+    const memberUserId = selectedRow.member.userId;
+    const isReceiving = selectedRow.balance < 0;
+    const fromUserId = isReceiving ? memberUserId : currentUserId;
+    const toUserId = isReceiving ? currentUserId : memberUserId;
 
     const paymentIntentId = paymentIntentIdRef.current ?? createPaymentIntentId();
     paymentIntentIdRef.current = paymentIntentId;
@@ -303,7 +299,7 @@ export default function GroupSettleScreen() {
       // The group-mode commit still validates the full relationship balance,
       // so load it through the authorized Friend read. Never guess it from a
       // group-local row or an unrelated balance.
-      const friendDetail = await friendDetailModule.getDetail(currentUserId, selectedMember.userId);
+      const friendDetail = await friendDetailModule.getDetail(currentUserId, memberUserId);
       const expectedBalance = friendDetail?.relationship.totalsByCurrency
         .find(total => total.currency === currency)?.amount;
       if (friendDetail === null || expectedBalance === undefined || !Number.isFinite(expectedBalance)) {
@@ -314,10 +310,9 @@ export default function GroupSettleScreen() {
         return;
       }
 
-      const friendUser = selectedMember.user;
       const receipt = await commitGroupSettlement({
         paymentIntentId,
-        friendId: selectedMember.userId,
+        friendId: memberUserId,
         groupId: id,
         amount: amountNum,
         currency,
@@ -327,8 +322,8 @@ export default function GroupSettleScreen() {
         toUserId,
         currentUserId,
         friend: {
-          id: selectedMember.userId,
-          name: friendUser?.name ?? 'Friend',
+          id: memberUserId,
+          name: selectedName ?? 'Friend',
           isActive: true,
           createdAt: Date.now(),
         },
@@ -338,30 +333,30 @@ export default function GroupSettleScreen() {
 
       paymentIntentIdRef.current = null;
       trackSettlementCreated(analytics, {
-        groupId: typeof id === 'string' ? id : undefined,
-        memberCount: members.length + 1 || undefined,
+        ...analyticsContext,
         currency,
       });
       if (!receipt.reused && (receipt.cancellations?.length ?? 0) > 0) {
         trackSettlementCancelled(analytics, {
-          groupId: typeof id === 'string' ? id : undefined,
-          memberCount: members.length + 1 || undefined,
+          ...analyticsContext,
           currency: receipt.currency ?? currency,
         });
       }
       setSuccessReceipt({
         amount: receipt.totalAmount,
         currency: receipt.currency,
-        friendName: selectedMember.user?.name ?? 'Friend',
-        paidByYou: selectedMember.balance > 0,
-        remainingAmount: Math.max(0, Math.abs(selectedMember.balance) - receipt.totalAmount),
+        friendName: selectedName ?? 'Friend',
+        paidByYou: selectedRow.balance > 0,
+        remainingAmount: Math.max(0, Math.abs(selectedRow.balance) - receipt.totalAmount),
         scopeName: group?.name,
+        otherOutstanding: rows
+          .filter(row => row.member.userId === memberUserId)
+          .map(row => ({ currency: row.currency, amount: -row.balance })),
         reused: receipt.reused,
       });
     } catch (error) {
       trackSettlementCreationFailed(analytics, {
-        groupId: typeof id === 'string' ? id : undefined,
-        memberCount: members.length + 1 || undefined,
+        ...analyticsContext,
         currency,
         error,
       });
@@ -393,22 +388,21 @@ export default function GroupSettleScreen() {
   };
 
   const renderMember = useCallback(
-    ({ item }: { item: MemberWithBalance }) => (
+    ({ item }: { item: SettleRow }) => (
       <SettleMemberRow
         item={item}
-        isSelected={selectedMember?.userId === item.userId}
-        onSelect={handleSelectMember}
+        isSelected={selectedRow?.key === item.key}
+        onSelect={handleSelectRow}
       />
     ),
-    [handleSelectMember, selectedMember?.userId]
+    [handleSelectRow, selectedRow?.key]
   );
 
-  const canSubmitSettlement = canSubmitGroupSettlement(selectedMember, amount, settling) && successReceipt === null;
+  const canSubmitSettlement = canSubmitGroupSettlement(selectedRow, amount, settling) && successReceipt === null;
 
   if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
         <View style={{ padding: 20 }}>
           <GenericSkeleton />
@@ -420,7 +414,6 @@ export default function GroupSettleScreen() {
   if (loadError) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
         <AsyncErrorState
           message={loadError}
@@ -434,7 +427,6 @@ export default function GroupSettleScreen() {
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <View style={[styles.container, { backgroundColor: settle.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader title="SETTLE UP" onBack={() => router.back()} />
 
         <KeyboardAwareScroll
@@ -456,9 +448,9 @@ export default function GroupSettleScreen() {
           <View style={styles.membersSection}>
             <ThemedText style={[styles.sectionLabel, { color: settle.textSecondary }]}>Choose someone to settle with</ThemedText>
             <FlatList
-              data={members}
+              data={rows}
               renderItem={renderMember}
-              keyExtractor={(item) => item.userId}
+              keyExtractor={(item) => item.key}
               contentContainerStyle={styles.membersList}
               showsVerticalScrollIndicator={false}
               scrollEnabled={false}
@@ -487,7 +479,7 @@ export default function GroupSettleScreen() {
                   returnKeyType="done"
                   selectTextOnFocus
                   accessibilityLabel={`Group settlement amount in ${currencySymbol}`}
-                  accessibilityHint={selectedMember ? `Enter up to ${formatCurrency(Math.abs(selectedMember.balance))}` : undefined}
+                  accessibilityHint={selectedRow ? `Enter up to ${formatCurrency(Math.abs(selectedRow.balance), currency)}` : undefined}
                   testID="group-settle-amount-input"
                   maxFontSizeMultiplier={1.4}
                   onSubmitEditing={() => Keyboard.dismiss()}
@@ -499,28 +491,28 @@ export default function GroupSettleScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Settle half the group balance"
-                disabled={!selectedMember}
+                disabled={!selectedRow}
                 onPress={() => handleQuickPercent(0.5)}
-                style={[styles.quickSelectButton, { backgroundColor: settle.pillBackground, opacity: selectedMember ? 1 : 0.45 }]}
+                style={[styles.quickSelectButton, { backgroundColor: settle.pillBackground, opacity: selectedRow ? 1 : 0.45 }]}
               >
                 <Text style={[styles.quickSelectText, { color: settle.textPrimary }]}>50%</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Settle the full group balance"
-                disabled={!selectedMember}
+                disabled={!selectedRow}
                 onPress={() => handleQuickPercent(1)}
-                style={[styles.quickSelectButton, { backgroundColor: settle.pillBackground, opacity: selectedMember ? 1 : 0.45 }]}
+                style={[styles.quickSelectButton, { backgroundColor: settle.pillBackground, opacity: selectedRow ? 1 : 0.45 }]}
               >
                 <Text style={[styles.quickSelectText, { color: settle.textPrimary }]}>Full Balance</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {selectedMember ? (
+          {selectedRow ? (
             <ThemedText style={[styles.helperText, { color: settle.textSecondary }]}>
-              This records that {selectedMember.balance < 0 ? `${selectedMember.user?.name ?? 'this member'} paid you` : `you paid ${selectedMember.user?.name ?? 'this member'}`}{' '}
-              <Text style={[styles.helperAmount, { color: settle.textPrimary }]}>{formatCurrency(Number.parseFloat(amount) || 0)}</Text> in {group?.name}.
+              This records that {selectedRow.balance < 0 ? `${selectedName ?? 'this member'} paid you` : `you paid ${selectedName ?? 'this member'}`}{' '}
+              <Text style={[styles.helperAmount, { color: settle.textPrimary }]}>{formatCurrency(Number.parseFloat(amount) || 0, currency)}</Text> in {group?.name}.
             </ThemedText>
           ) : null}
 

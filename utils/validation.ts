@@ -1,13 +1,3 @@
-/**
- * Email Validation Utility
- * Common validation functions for email addresses across the app
- */
-
-/**
- * Validates email address format
- * @param email - Email address to validate
- * @returns true if email is valid, false otherwise
- */
 export function isEmailValid(email: string): boolean {
   if (!email || typeof email !== 'string') {
     return false;
@@ -51,9 +41,7 @@ export function getDisplayName(name: string | undefined, email: string | undefin
   if (normalizedName && normalizedName.toLowerCase() !== 'user') return normalizedName;
   const normalizedEmail = normalizeEmail(email);
   if (isApplePrivateRelayEmail(normalizedEmail)) {
-    return normalizedName && normalizedName.toLowerCase() !== 'user'
-      ? normalizedName
-      : 'Vasuli user';
+    return 'Vasuli user';
   }
   return normalizedEmail?.split('@')[0] || normalizedName || 'Unknown friend';
 }
@@ -116,28 +104,26 @@ function hasDisallowedNameCharacters(name: string): boolean {
   return /\p{Cf}/u.test(name);
 }
 
+const GROUPED_WITH_COMMAS = /^\d{1,3}(,\d{3})+(\.\d*)?$/;
+const GROUPED_WITH_DOTS = /^\d{1,3}(\.\d{3})+,\d*$/;
+
+/**
+ * Digits with at most one "." from typed or pasted text. Number pads in many
+ * regions only offer a comma, so a comma is a decimal point unless the text
+ * clearly uses it for thousands (1,234 or 1,234.50).
+ */
+export function normalizeDecimalInput(value: string): string {
+  const text = value.replace(/[^\d.,]/g, '');
+  if (GROUPED_WITH_COMMAS.test(text)) return text.replace(/,/g, '');
+  if (GROUPED_WITH_DOTS.test(text)) return text.replace(/\./g, '').replace(',', '.');
+
+  const [whole, ...rest] = text.split(/[.,]/);
+  return rest.length > 0 ? `${whole}.${rest.join('')}` : whole;
+}
+
 export function normalizeCurrencyInput(value: string): string {
-  let normalized = '';
-  let hasDecimal = false;
-
-  for (const char of value) {
-    if (char >= '0' && char <= '9') {
-      normalized += char;
-      continue;
-    }
-
-    if (char === '.' && !hasDecimal) {
-      normalized += char;
-      hasDecimal = true;
-    }
-  }
-
-  const [whole, fractional] = normalized.split('.');
-  if (fractional == null) {
-    return whole;
-  }
-
-  return `${whole}.${fractional.slice(0, 2)}`;
+  const [whole, fractional] = normalizeDecimalInput(value).split('.');
+  return fractional == null ? whole : `${whole}.${fractional.slice(0, 2)}`;
 }
 
 /** Formats a completed currency entry while permissive typing stays in normalizeCurrencyInput. */

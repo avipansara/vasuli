@@ -20,17 +20,17 @@ import { trackExpenseDeleted } from '@/lib/analytics/track';
 import { invalidateFriendRelationshipSurfaces } from '@/services/friend-relationship-invalidation';
 import { queryKeys } from '@/services/query-keys';
 import { userService } from '@/services/user-service';
+import { parseActivityMetadata } from '@/utils/activity-metadata';
 import { formatCurrency } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
 import { formatExpenseDate } from '@/utils/expense-date';
 import { formatRecurringLocalDate } from '@/utils/recurring-management';
 import { useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Animated,
   ActivityIndicator,
   ScrollView,
   StyleSheet,
@@ -47,8 +47,6 @@ export default function ExpenseDetailScreen() {
 
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [fadeAnim] = useState(() => new Animated.Value(1));
-  const [slideAnim] = useState(() => new Animated.Value(0));
   const queryClient = useQueryClient();
   const expenseQueryKey = useMemo(() => queryKeys.expenses.detail(id), [id]);
   const {
@@ -135,22 +133,8 @@ export default function ExpenseDetailScreen() {
     if (!expenseQueryData) {
       Alert.alert('Error', 'Expense not found');
       router.back();
-      return;
     }
-
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 400,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [expenseQueryData, fadeAnim, slideAnim]);
+  }, [expenseQueryData]);
 
   const handleDelete = () => {
     if (isDeleting) return;
@@ -215,7 +199,6 @@ export default function ExpenseDetailScreen() {
   if (loadError) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader
           title="Expense Details"
           onBack={() => router.back()}
@@ -232,7 +215,6 @@ export default function ExpenseDetailScreen() {
   if (loading || !expense) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ headerShown: false }} />
         <NavigationHeader
           title="Expense"
           onBack={() => router.back()}
@@ -246,7 +228,7 @@ export default function ExpenseDetailScreen() {
     ? formatExpenseDate(expense)
     : formatDate(expense.date, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-  const isCreator = expense.createdBy === currentUserId || (!expense.createdBy && expense.paidBy === currentUserId);
+  const isCreator = expense.createdBy === currentUserId;
   const isPayer = expense.paidBy === currentUserId;
   const isDeleted = Boolean(expense.deletedAt);
   const canManageExpense = !isDeleted && (isCreator || isPayer);
@@ -265,8 +247,6 @@ export default function ExpenseDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#060b18' : colors.background }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <NavigationHeader
         title="Expense"
         onBack={() => router.back()}
@@ -309,7 +289,7 @@ export default function ExpenseDetailScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}>
 
-        <Animated.View style={[styles.mainContent, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+        <View style={styles.mainContent}>
           <View style={[styles.amountCard, cardStyle]}>
             <View style={styles.amountContent}>
               <View style={styles.amountHeader}>
@@ -586,13 +566,7 @@ export default function ExpenseDetailScreen() {
                   }
                 };
 
-                let isRecurring = false;
-                if (activity.metadata) {
-                  try {
-                    const parsed = typeof activity.metadata === 'string' ? JSON.parse(activity.metadata) : activity.metadata;
-                    isRecurring = Boolean(parsed?.recurring);
-                  } catch {}
-                }
+                const isRecurring = Boolean(parseActivityMetadata(activity.metadata).recurring);
 
                 return (
                   <View style={[styles.activityCard, cardStyle]} key={activity.id}>
@@ -638,7 +612,7 @@ export default function ExpenseDetailScreen() {
               })}
             </View>
           )}
-        </Animated.View>
+        </View>
       </ScrollView>
     </View>
   );
@@ -647,59 +621,6 @@ export default function ExpenseDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  ambientLayer: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-  },
-  ambientShape: {
-    position: 'absolute',
-    borderRadius: 999,
-  },
-  ambientTop: {
-    width: 360,
-    height: 360,
-    borderRadius: 180,
-    top: -94,
-    right: -150,
-  },
-  ambientMiddle: {
-    width: 320,
-    height: 320,
-    borderRadius: 160,
-    left: -168,
-    top: 292,
-  },
-  ambientBottom: {
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    right: -144,
-    top: 600,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
   },
   headerActions: {
     flexDirection: 'row',
@@ -710,13 +631,6 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 12,
     borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  editButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
