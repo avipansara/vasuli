@@ -4,6 +4,7 @@
 //
 // Balance, settlement and access rules live in Postgres, so these suites are
 // the tests for them. Each suite runs in its own transaction and rolls back.
+// A suite line `-- @include <path from the repo root>` is replaced by that file.
 //
 // Usage (on a fresh local stack; pending migrations are applied each run):
 //   npx supabase start           # or `npx supabase db reset` to start clean
@@ -63,6 +64,16 @@ function sqlFiles(dir) {
   return fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
 }
 
+/** Replaces each `-- @include <path>` line with that file; throws if it is missing. */
+function expandIncludes(sql) {
+  return sql.replace(/^-- @include[ \t]+(.+)$/gm, (_, file) => expandIncludes(fs.readFileSync(path.join(ROOT, file.trim()), 'utf8')));
+}
+
+/** pgTAP failures and plan mismatches. psql indents query output, so leading space is allowed. */
+function tapFailureLines(stdout) {
+  return stdout.split('\n').map(line => line.trim()).filter(line => /^(not ok\b|# Looks like you)/.test(line));
+}
+
 function main() {
   const url = localDatabaseUrl();
   assertLocal(url);
@@ -82,9 +93,9 @@ function main() {
 
   const failures = [];
   for (const file of sqlFiles(TESTS_DIR)) {
-    const sql = `SET search_path TO public, extensions;\n${fs.readFileSync(path.join(TESTS_DIR, file), 'utf8')}`;
+    const sql = `SET search_path TO public, extensions;\n${expandIncludes(fs.readFileSync(path.join(TESTS_DIR, file), 'utf8'))}`;
     const result = run(sql);
-    const tapFailures = (result.stdout || '').split('\n').filter(line => /^not ok\b/.test(line));
+    const tapFailures = tapFailureLines(result.stdout || '');
     if (result.status !== 0 || tapFailures.length > 0) {
       failures.push(file);
       console.error(`FAIL ${file}`);
@@ -103,4 +114,6 @@ function main() {
   console.log('\nAll SQL suites passed.');
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { expandIncludes, tapFailureLines };
