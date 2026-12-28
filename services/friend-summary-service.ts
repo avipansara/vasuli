@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { FriendRelationshipProjection } from '@/services/friend-detail-service';
 import type { Expense, User } from '@/types/database';
-import { normalizeBalance } from '@/utils/currency';
+import { mapUserRow } from './database-row-mappers';
 
 export interface FriendSummary extends User {
   balance: number;
@@ -67,35 +67,11 @@ function mapFriendHomeRow(row: FriendHomeRow): FriendHomeSummary {
     : row.balance;
 
   return {
-    id: row.id,
-    name: row.name,
-    email: row.email || undefined,
-    phone: row.phone || undefined,
-    avatar: row.avatar || undefined,
-    pushToken: row.push_token || undefined,
-    isActive: row.is_active,
-    createdAt: new Date(row.created_at).getTime(),
+    ...mapUserRow(row),
     balance: displayBalance,
     relationship: row.relationship,
     recentExpenses: (row.recent_expenses || []).map(mapFriendHomeExpense),
   };
-}
-
-export function calculateFriendSummaryTotals(
-  friends: Pick<FriendSummary, 'balance'>[]
-): { totalOwed: number; totalOwing: number } {
-  return friends.reduce(
-    (totals, friend) => {
-      if (friend.balance > 0.01) {
-        totals.totalOwed += friend.balance;
-      } else if (friend.balance < -0.01) {
-        totals.totalOwing += Math.abs(friend.balance);
-      }
-
-      return totals;
-    },
-    { totalOwed: 0, totalOwing: 0 }
-  );
 }
 
 export const friendSummaryService = {

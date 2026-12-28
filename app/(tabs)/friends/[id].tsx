@@ -163,25 +163,16 @@ export default function FriendDetailScreen() {
     }
   }, [error, friendDetail, handleBack, isFetching]);
 
-  const loadFriendData = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
-
   const settlementDeleteFlow = useSettlementDeleteFlow({ currentUserId, analytics, queryClient, refetch });
-
-  const handleActivityFilterChange = useCallback((nextFilter: ActivityFilter) => {
-    if (nextFilter === activityFilter) return;
-    setActivityFilter(nextFilter);
-  }, [activityFilter]);
 
   function handleEditExpense(expenseId: string) {
     swipeableRefs.current.get(expenseId)?.close();
-    router.push(`/edit-expense/${expenseId}` as any);
+    router.push(`/edit-expense/${expenseId}`);
   }
 
   function handleOpenExpense(expenseId: string) {
     swipeableRefs.current.get(expenseId)?.close();
-    router.push(`/expense-detail/${expenseId}` as any);
+    router.push(`/expense-detail/${expenseId}`);
   }
 
   async function handleDeleteExpense(expenseId: string) {
@@ -259,14 +250,12 @@ export default function FriendDetailScreen() {
                 friendId: id,
               });
               trackExpenseDeleted(analytics, {
-                groupId: expenseToDelete?.groupId,
                 currency: expenseToDelete?.currency,
               });
 
               for (const queryKey of getExpenseDeletionInvalidationKeys(currentUserId, {
                 expenseId,
                 recurringRuleId: expenseToDelete?.recurringRuleId,
-                groupId: expenseToDelete?.groupId,
               })) {
                 queryClient.invalidateQueries({ queryKey });
               }
@@ -336,7 +325,6 @@ export default function FriendDetailScreen() {
 
       const reminderSent = await friendDetailModule.remind({
         friendId: id,
-        friendName: friend.name,
         currentUserName: user?.name || 'Someone',
         balance,
         currency: relationship?.settleableTotal?.currency ?? relationship?.directCurrency ?? preferredCurrency,
@@ -355,23 +343,27 @@ export default function FriendDetailScreen() {
     }
   };
 
+  const backButton = (
+    <ThemedIconButton
+      name="chevron.left"
+      onPress={handleBack}
+      size={20}
+      shape="circle"
+      accessibilityLabel="Go back"
+      accessibilityHint="Returns to the previous screen"
+      style={{
+        backgroundColor: friendDetailTheme.actionSurface,
+        borderColor: friendDetailTheme.actionBorder,
+      }}
+    />
+  );
+
   if (loading) {
     return (
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
         <View style={styles.header}>
-          <ThemedIconButton
-            name="chevron.left"
-            onPress={handleBack}
-            size={20}
-            shape="circle"
-            accessibilityLabel="Go back"
-            accessibilityHint="Returns to the previous screen"
-            style={{
-              backgroundColor: friendDetailTheme.actionSurface,
-              borderColor: friendDetailTheme.actionBorder,
-            }}
-          />
+          {backButton}
         </View>
         <FriendDetailSkeleton />
       </View>
@@ -383,33 +375,18 @@ export default function FriendDetailScreen() {
       <View style={styles.container}>
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
         <View style={styles.header}>
-          <ThemedIconButton
-            name="chevron.left"
-            onPress={handleBack}
-            size={20}
-            shape="circle"
-            accessibilityLabel="Go back"
-            accessibilityHint="Returns to the previous screen"
-            style={{
-              backgroundColor: friendDetailTheme.actionSurface,
-              borderColor: friendDetailTheme.actionBorder,
-            }}
-          />
+          {backButton}
         </View>
         <AsyncErrorState
           message={loadError}
-          onRetry={loadFriendData}
+          onRetry={refetch}
           title="Couldn't load friend"
         />
       </View>
     );
   }
 
-  if (!friend) {
-    return null;
-  }
-
-  if (!relationship) {
+  if (!friend || !relationship) {
     return null;
   }
 
@@ -440,7 +417,6 @@ export default function FriendDetailScreen() {
     params: { id, currency },
   } as Href);
   const balance = combinedBalance;
-  const groupBalanceCount = groupBalances.filter(summary => summary.direction !== 'settled').length;
   const isOwed = balance > 0;
   const isOwing = balance < 0;
   const balanceColor = isOwed
@@ -473,18 +449,7 @@ export default function FriendDetailScreen() {
     <View style={[styles.container, { backgroundColor: isDark ? '#050914' : colors.background }]}>
       {/* Header */}
       <View style={styles.header}>
-        <ThemedIconButton
-          name="chevron.left"
-          onPress={handleBack}
-          size={20}
-          shape="circle"
-          accessibilityLabel="Go back"
-          accessibilityHint="Returns to the previous screen"
-          style={{
-            backgroundColor: friendDetailTheme.actionSurface,
-            borderColor: friendDetailTheme.actionBorder,
-          }}
-        />
+        {backButton}
 
         {/* Floating Header Title (Friend Name) */}
         <View style={styles.headerTitleContainer} pointerEvents="none">
@@ -493,7 +458,7 @@ export default function FriendDetailScreen() {
             transform: [{ translateY: headerTitleTranslateY }],
           }}>
             <ThemedText style={[styles.headerTitle, { color: isDark ? '#F8FAFC' : colors.text }]} numberOfLines={1}>
-              {friend?.name}
+              {friend.name}
             </ThemedText>
           </Animated.View>
         </View>
@@ -569,7 +534,7 @@ export default function FriendDetailScreen() {
                   isDeleting={settlementDeleteFlow.isDeletePending(item.operationId)}
                   isDeletedOverride={settlementDeleteFlow.isDeletedLocally(item.operationId)}
                   onDelete={() => handleDeleteOperation(item.operationId, item.projection.currency ?? preferredCurrency)}
-                  onOpenGroup={(groupId) => router.push(`/groups/${groupId}` as any)}
+                  onOpenGroup={(groupId) => router.push(`/groups/${groupId}`)}
                   swipeableRefs={swipeableRefs}
                 />
                 : <FriendExpenseActivityEvent
@@ -633,8 +598,8 @@ export default function FriendDetailScreen() {
               )}
 
               <ThemedText style={[styles.summaryCardSubtitle, { color: isDark ? '#94A3B8' : colors.textSecondary }]}>
-                {groupBalanceCount > 0
-                  ? `${sharedExpensesCount} direct expenses + ${groupBalanceCount} group ${groupBalanceCount === 1 ? 'balance' : 'balances'}`
+                {outstandingGroupBalances.length > 0
+                  ? `${sharedExpensesCount} direct expenses + ${outstandingGroupBalances.length} group ${outstandingGroupBalances.length === 1 ? 'balance' : 'balances'}`
                   : `Across ${sharedExpensesCount} direct expenses`}
               </ThemedText>
 
@@ -717,7 +682,7 @@ export default function FriendDetailScreen() {
                   key={`${summary.groupId}:${summary.currency}`}
                   accessibilityRole="button"
                   accessibilityLabel={`Open ${summary.groupName} group balance`}
-                  onPress={() => router.push(`/groups/${summary.groupId}` as any)}
+                  onPress={() => router.push(`/groups/${summary.groupId}`)}
                   style={[styles.groupBalanceRow, isDark ? {
                     backgroundColor: '#000000',
                     borderWidth: 0,
@@ -770,7 +735,7 @@ export default function FriendDetailScreen() {
                 accessibilityLabel={filter.label}
                 accessibilityState={{ selected: isSelected }}
                 activeOpacity={0.78}
-                onPress={() => handleActivityFilterChange(filter.id)}
+                onPress={() => setActivityFilter(filter.id)}
                 style={[styles.segmentedOption, { backgroundColor: isSelected ? settle.pillBackground : colors.cardGlass }]}>
                 <IconSymbol
                   size={18}
@@ -855,35 +820,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  ambientLayer: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-  },
-  ambientShape: {
-    position: 'absolute',
-    borderRadius: 999,
-  },
-  ambientTop: {
-    width: 360,
-    height: 360,
-    borderRadius: 180,
-    top: -104,
-    right: -150,
-  },
-  ambientMiddle: {
-    width: 310,
-    height: 310,
-    borderRadius: 155,
-    left: -170,
-    top: 360,
-  },
-  ambientBottom: {
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    right: -150,
-    top: 650,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -892,25 +828,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
-  backButtonRect: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   headerActions: {
     flexDirection: 'row',
     gap: 8,
-  },
-  headerActionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   summarySection: {
     paddingHorizontal: 16,
@@ -1070,10 +990,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 14,
   },
-  viewAllText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   content: {
     flex: 1,
   },
@@ -1163,25 +1079,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
   },
-  expenseList: {
-    paddingBottom: 100,
-  },
-  expenseAmounts: {
-    alignItems: 'flex-end',
-    marginLeft: 8,
-    minWidth: 62,
-  },
-  expenseTotal: {
-    fontSize: 11,
-    marginBottom: 1,
-  },
-  expenseAmountPrimary: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 1,
-  },
-  settlementLabel: {
-    fontSize: 12,
-    marginBottom: 2,
-  },
-}) as any;
+});

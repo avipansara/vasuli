@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildGroupSettlementOperationActivity,
   canDeleteGroupOperation,
-  getGroupOperationCashAmount,
   getGroupOperationDisplayKind,
   getGroupOperationParticipants,
   getGroupSettlementDeleteRequest,
@@ -100,7 +99,6 @@ describe('buildGroupSettlementOperationActivity', () => {
     // Cash counted once: no cash recorded in this group, so this group reads
     // as a clearing even though the operation paid cash elsewhere.
     expect(getGroupOperationDisplayKind(result.operations[0], groupId)).toBe('clearing');
-    expect(getGroupOperationCashAmount(result.operations[0], groupId)).toBe(0);
     // Only this group's cleared scope is exposed here.
     expect(result.operations[0].cancellations.map(row => row.id)).toEqual(['c-local', 'c-other']);
     expect(getGroupLocalCancellations(result.operations[0], groupId).map(row => row.id)).toEqual(['c-local']);
@@ -143,7 +141,7 @@ describe('canDeleteGroupOperation', () => {
   });
 
   it('reaches Delete for a cancellation-only operation through the row-carried operation pair', () => {
-    // Critical-1: full settlement with direct-scope cash (invisible to the
+    // Full settlement with direct-scope cash (invisible to the
     // group view) plus a group-scope cancellation. No local cash,
     // or participant metadata — only the cancellation row's settling pair.
     const result = buildGroupSettlementOperationActivity({
@@ -167,7 +165,6 @@ describe('canDeleteGroupOperation', () => {
 
     expect(result.operations).toHaveLength(1);
     expect(getGroupOperationDisplayKind(result.operations[0], groupId)).toBe('clearing');
-    expect(getGroupOperationCashAmount(result.operations[0], groupId)).toBe(0);
     expect(getGroupOperationParticipants(result.operations[0], groupId)).toEqual({
       fromUserId: friendId,
       toUserId: currentUserId,

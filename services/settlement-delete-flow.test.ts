@@ -3,7 +3,6 @@ import { CombinedSettlementError } from '@/services/settlement-service';
 import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
 import type { SettlementOperationStatusRecord } from '@/services/settlement-operation-projection';
 import {
-  SETTLEMENT_DELETE_LOAD_ERROR_COPY,
   SettlementAlreadyDeletedError,
   SettlementDeleteLoadError,
   buildSettlementDeleteInvalidationKeys,
@@ -46,11 +45,6 @@ describe('settlement delete confirmation copy', () => {
       title: 'Balance clearing deleted',
       body: 'The changes from this settlement were undone.',
     });
-  });
-
-  it('keeps a retryable load error distinct from delete failures', () => {
-    expect(SETTLEMENT_DELETE_LOAD_ERROR_COPY.title).toBe('Unable to load settlement');
-    expect(SETTLEMENT_DELETE_LOAD_ERROR_COPY.body.length).toBeGreaterThan(0);
   });
 
   it('keeps post-success refresh failure successful without implying another delete', () => {
@@ -100,11 +94,12 @@ describe('classifySettlementDeleteError', () => {
     });
   });
 
-  it('maps offline failures with a retry path', () => {
-    const outcome = classifySettlementDeleteError(new Error('Network request failed'));
-    expect(outcome.kind).toBe('offline');
+  it('keeps a network failure retryable once the settlement service has mapped it', () => {
+    const outcome = classifySettlementDeleteError(
+      new CombinedSettlementError('transient', 'The payment could not be confirmed. Please retry.'),
+    );
+    expect(outcome.kind).toBe('unexpected');
     expect(outcome.title).toBe('Unable to delete');
-    expect(outcome.body).toMatch(/offline/i);
     expect(outcome.retryable).toBe(true);
   });
 
@@ -354,7 +349,6 @@ describe('executeSettlementDelete', () => {
       expectedBalance: 5,
       currentUserId,
       friendId,
-      groupId: 'group-1',
       reverse,
       queryClient,
     });
@@ -363,24 +357,21 @@ describe('executeSettlementDelete', () => {
     expect(invalidated).toContainEqual(['friends', 'home', currentUserId]);
     expect(invalidated).toContainEqual(['friends', 'detail', currentUserId, friendId]);
     expect(invalidated).toContainEqual(['groups', 'list', currentUserId]);
-    expect(invalidated).toContainEqual(['groups', 'detail', currentUserId, 'group-1']);
-    expect(invalidated).toContainEqual(['groups', 'pair-totals', currentUserId, 'group-1']);
+    expect(invalidated).toContainEqual(['groups', 'detail', currentUserId]);
+    expect(invalidated).toContainEqual(['groups', 'pair-totals', currentUserId]);
   });
 });
 
 describe('buildSettlementDeleteInvalidationKeys', () => {
-  it('covers Friend, Home, Group detail, and pair totals for group-initiated deletes', () => {
+  it('covers Friend, Home, and every Group detail and pair total', () => {
     expect(buildSettlementDeleteInvalidationKeys({
       currentUserId: 'user-you',
       friendId: 'user-avee',
-      groupId: 'group-1',
     })).toEqual([
       ['friends', 'home', 'user-you'],
       ['friends', 'detail', 'user-you', 'user-avee'],
       ['groups', 'list', 'user-you'],
       ['activity', 'list', 'user-you', ''],
-      ['groups', 'detail', 'user-you', 'group-1'],
-      ['groups', 'pair-totals', 'user-you', 'group-1'],
       ['groups', 'detail', 'user-you'],
       ['groups', 'pair-totals', 'user-you'],
     ]);

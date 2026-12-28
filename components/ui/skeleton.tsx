@@ -51,7 +51,7 @@ export function Skeleton({ width = '100%', height = 20, borderRadius = 4, style 
 }
 
 /**
- * Skeleton Loader matching index.tsx / FriendCard layout
+ * Skeleton Loader matching friends/index.tsx / FriendCard layout
  */
 export function FriendsListSkeleton() {
   const { friends: friendsTheme, isDark } = useThemeColors();
@@ -86,7 +86,7 @@ export function FriendsListSkeleton() {
 }
 
 /**
- * Skeleton Loader matching groups.tsx / GroupCard layout
+ * Skeleton Loader matching groups/index.tsx / GroupCard layout
  */
 export function GroupsListSkeleton() {
   const { colors, isDark } = useThemeColors();
@@ -171,35 +171,78 @@ export function ActivityListSkeleton() {
   );
 }
 
+function SummaryCardSkeleton({ widths: [label, amount, detail] }: { widths: [number, number, number] }) {
+  const { isDark } = useThemeColors();
+
+  return (
+    <View
+      style={[
+        styles.centeredSummaryCardSkeleton,
+        {
+          backgroundColor: isDark ? '#000000' : '#ffffff',
+          borderWidth: isDark ? 1 : 0,
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+          shadowColor: isDark ? '#000000' : '#64748B',
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: isDark ? 0.32 : 0.08,
+          shadowRadius: 12,
+          elevation: 1,
+        },
+      ]}>
+      <Skeleton width={label} height={12} style={{ alignSelf: 'center', marginBottom: 8 }} />
+      <Skeleton width={amount} height={36} style={{ alignSelf: 'center', marginBottom: 8 }} />
+      <Skeleton width={detail} height={14} style={{ alignSelf: 'center', marginBottom: 16 }} />
+      <Skeleton width="100%" height={48} borderRadius={12} />
+    </View>
+  );
+}
+
+function FloatingCardSkeleton({
+  avatarSize,
+  titleWidth,
+  titleHeight,
+  subtitleWidth,
+  children,
+}: {
+  avatarSize: number;
+  titleWidth: DimensionValue;
+  titleHeight: number;
+  subtitleWidth: DimensionValue;
+  children: React.ReactNode;
+}) {
+  const { isDark } = useThemeColors();
+
+  return (
+    <View
+      style={[
+        styles.floatingCardSkeleton,
+        {
+          backgroundColor: isDark ? '#000000' : '#ffffff',
+          shadowColor: isDark ? '#000000' : '#64748B',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: isDark ? 0.25 : 0.06,
+          shadowRadius: 8,
+          elevation: 1,
+        },
+      ]}>
+      <Skeleton width={avatarSize} height={avatarSize} borderRadius={avatarSize / 2} style={{ marginRight: 14 }} />
+      <View style={{ flex: 1, marginRight: 10 }}>
+        <Skeleton width={titleWidth} height={titleHeight} style={{ marginBottom: 6 }} />
+        <Skeleton width={subtitleWidth} height={12} />
+      </View>
+      {children}
+    </View>
+  );
+}
+
 /**
  * Skeleton Loader matching Friend detail page
  */
 export function FriendDetailSkeleton() {
-  const { isDark } = useThemeColors();
-  const cardBg = isDark ? '#000000' : '#ffffff';
-
   return (
     <View style={styles.container}>
       {/* Centered Summary Card Skeleton */}
-      <View
-        style={[
-          styles.centeredSummaryCardSkeleton,
-          {
-            backgroundColor: cardBg,
-            borderWidth: isDark ? 1 : 0,
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-            shadowColor: isDark ? '#000000' : '#64748B',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: isDark ? 0.32 : 0.08,
-            shadowRadius: 12,
-            elevation: 1,
-          },
-        ]}>
-        <Skeleton width={90} height={12} style={{ alignSelf: 'center', marginBottom: 8 }} />
-        <Skeleton width={140} height={36} style={{ alignSelf: 'center', marginBottom: 8 }} />
-        <Skeleton width={180} height={14} style={{ alignSelf: 'center', marginBottom: 16 }} />
-        <Skeleton width="100%" height={48} borderRadius={12} />
-      </View>
+      <SummaryCardSkeleton widths={[90, 140, 180]} />
 
       {/* Section Header */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 14, paddingHorizontal: 4 }}>
@@ -212,29 +255,12 @@ export function FriendDetailSkeleton() {
 
       {/* Floating Activity Card List */}
       {Array.from({ length: 3 }).map((_, index) => (
-        <View
-          key={index}
-          style={[
-            styles.floatingCardSkeleton,
-            {
-              backgroundColor: cardBg,
-              shadowColor: isDark ? '#000000' : '#64748B',
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: isDark ? 0.25 : 0.06,
-              shadowRadius: 8,
-              elevation: 1,
-            },
-          ]}>
-          <Skeleton width={44} height={44} borderRadius={22} style={{ marginRight: 14 }} />
-          <View style={{ flex: 1, marginRight: 10 }}>
-            <Skeleton width="65%" height={15} style={{ marginBottom: 6 }} />
-            <Skeleton width="45%" height={12} />
-          </View>
+        <FloatingCardSkeleton key={index} avatarSize={44} titleWidth="65%" titleHeight={15} subtitleWidth="45%">
           <View style={{ alignItems: 'flex-end' }}>
             <Skeleton width={50} height={18} borderRadius={9} style={{ marginBottom: 4 }} />
             <Skeleton width={55} height={14} />
           </View>
-        </View>
+        </FloatingCardSkeleton>
       ))}
     </View>
   );
@@ -244,31 +270,10 @@ export function FriendDetailSkeleton() {
  * Skeleton Loader matching Group detail page
  */
 export function GroupDetailSkeleton() {
-  const { isDark } = useThemeColors();
-  const cardBg = isDark ? '#000000' : '#ffffff';
-
   return (
     <View style={styles.container}>
       {/* Centered Summary Card Skeleton */}
-      <View
-        style={[
-          styles.centeredSummaryCardSkeleton,
-          {
-            backgroundColor: cardBg,
-            borderWidth: isDark ? 1 : 0,
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-            shadowColor: isDark ? '#000000' : '#64748B',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: isDark ? 0.32 : 0.08,
-            shadowRadius: 12,
-            elevation: 1,
-          },
-        ]}>
-        <Skeleton width={100} height={12} style={{ alignSelf: 'center', marginBottom: 8 }} />
-        <Skeleton width={150} height={36} style={{ alignSelf: 'center', marginBottom: 8 }} />
-        <Skeleton width={190} height={14} style={{ alignSelf: 'center', marginBottom: 16 }} />
-        <Skeleton width="100%" height={48} borderRadius={12} />
-      </View>
+      <SummaryCardSkeleton widths={[100, 150, 190]} />
 
       {/* 3 Interactive Tab Tiles (Side-by-side) Skeleton */}
       <View style={{ flexDirection: 'row', gap: 10, marginVertical: 16 }}>
@@ -284,26 +289,9 @@ export function GroupDetailSkeleton() {
 
       {/* Floating Member/Expense Cards */}
       {Array.from({ length: 3 }).map((_, index) => (
-        <View
-          key={index}
-          style={[
-            styles.floatingCardSkeleton,
-            {
-              backgroundColor: cardBg,
-              shadowColor: isDark ? '#000000' : '#64748B',
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: isDark ? 0.25 : 0.06,
-              shadowRadius: 8,
-              elevation: 1,
-            },
-          ]}>
-          <Skeleton width={48} height={48} borderRadius={24} style={{ marginRight: 14 }} />
-          <View style={{ flex: 1, marginRight: 10 }}>
-            <Skeleton width="60%" height={16} style={{ marginBottom: 6 }} />
-            <Skeleton width="40%" height={12} />
-          </View>
+        <FloatingCardSkeleton key={index} avatarSize={48} titleWidth="60%" titleHeight={16} subtitleWidth="40%">
           <Skeleton width={60} height={16} />
-        </View>
+        </FloatingCardSkeleton>
       ))}
     </View>
   );
@@ -493,11 +481,6 @@ const styles = StyleSheet.create({
   container: {
     padding: 16,
   },
-  summaryCard: {
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 16,
-  },
   card: {
     flexDirection: 'column',
     paddingHorizontal: 16,
@@ -522,39 +505,6 @@ const styles = StyleSheet.create({
   balanceContainer: {
     alignItems: 'flex-end',
   },
-  bottomSection: {
-    flexDirection: 'row',
-    marginTop: 6,
-  },
-  branchSpacer: {
-    width: 56, // avatar width (44) + avatar marginRight (12)
-  },
-  branchContainer: {
-    flex: 1,
-  },
-  expenseBranchItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 22,
-  },
-  branchGraphics: {
-    width: 20,
-    height: '100%',
-    marginRight: 4,
-  },
-  vLine: {
-    position: 'absolute',
-    width: 1.5,
-    left: 8,
-    top: 0,
-  },
-  hLine: {
-    position: 'absolute',
-    height: 1.5,
-    width: 10,
-    left: 8,
-    top: 11,
-  },
   balanceSection: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -569,19 +519,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
   },
-  detailHeader: {
-    alignItems: 'center',
-    paddingVertical: 16,
-  },
-  detailActions: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  summaryCardSkeleton: {
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
   centeredSummaryCardSkeleton: {
     padding: 20,
     borderRadius: 16,
@@ -593,25 +530,5 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
-  },
-  summaryTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  segmentedSkeleton: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: 10,
-    gap: 3,
-    marginBottom: 12,
-  },
-  detailCardRowSkeleton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    marginBottom: 6,
   },
 });

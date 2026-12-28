@@ -9,6 +9,7 @@ import {
   settlementCashMoney,
   stripActivityPrefix,
   type ActivityCardMoney,
+  type ActivityMoneyTone,
 } from '@/utils/activity-card-view';
 import { getFirstName } from '@/utils/validation';
 
@@ -92,51 +93,30 @@ export type GroupSettlementActivityView = {
   accessibilityLabel: string;
 };
 
-/**
- * A group payment or balance clearing. A payment leads with the cash recorded
- * in this group; a clearing has no payment and never uses "paid" wording.
- */
-export function buildGroupSettlementActivityView(input: {
+type SettlementViewInput = {
   isPayment: boolean;
   isDeleted: boolean;
-  /** Cash recorded in this group; 0 when none. */
+  /** Cash recorded for this payment; 0 when none. */
   cash: number;
   currency: string;
-  payerName: string;
-  payeeName: string;
-  isPayerYou: boolean;
-  isPayeeYou: boolean;
-  /** Balances this operation cleared in this group without cash. */
+  /** Group balances this operation cleared without cash. */
   clearedCount: number;
   dateLabel: string;
   formatCurrency: FormatCurrency;
-}): GroupSettlementActivityView {
-  const payer = getFirstName(input.payerName);
-  const payee = getFirstName(input.payeeName);
+};
 
-  if (!input.isPayment) {
-    const who = input.isPayerYou ? `You and ${payee}` : input.isPayeeYou ? `${payer} and you` : `${payer} and ${payee}`;
-    const meta = input.isDeleted ? 'Clearing removed' : `${who} · no payment in this group`;
-    return {
-      title: 'Group balance cleared',
-      meta,
-      accessibilityLabel: ['Group balance cleared', meta, input.dateLabel, input.isDeleted ? 'Deleted' : null].filter(Boolean).join(', '),
-    };
-  }
-
-  const title = input.isPayerYou ? `You paid ${payee}` : input.isPayeeYou ? `${payer} paid you` : `${payer} paid ${payee}`;
-  const meta = input.isDeleted
-    ? 'Payment removed'
-    : input.clearedCount > 0
-      ? 'Payment · balance also cleared'
-      : 'Payment';
-  const cash = input.cash > CENT ? input.formatCurrency(input.cash, input.currency) : null;
-
-  const money = cash
+/** Puts a settlement card together; `payment` is left out for a clearing, which moved no cash. */
+function settlementView(
+  input: SettlementViewInput,
+  title: string,
+  meta: string,
+  payment?: { role: 'payee' | 'payer' | 'other'; fallback: { label?: string; tone: ActivityMoneyTone } },
+): GroupSettlementActivityView {
+  const money = payment && input.cash > CENT
     ? settlementCashMoney(
-      cash,
-      { isDeleted: input.isDeleted, role: input.isPayeeYou ? 'payee' : input.isPayerYou ? 'payer' : 'other' },
-      { label: 'not involved', tone: 'muted' },
+      input.formatCurrency(input.cash, input.currency),
+      { isDeleted: input.isDeleted, role: payment.role },
+      payment.fallback,
     )
     : undefined;
 
@@ -154,13 +134,45 @@ export function buildGroupSettlementActivityView(input: {
   };
 }
 
+/**
+ * A group payment or balance clearing. A payment leads with the cash recorded
+ * in this group; a clearing has no payment and never uses "paid" wording.
+ */
+export function buildGroupSettlementActivityView(input: SettlementViewInput & {
+  payerName: string;
+  payeeName: string;
+  isPayerYou: boolean;
+  isPayeeYou: boolean;
+}): GroupSettlementActivityView {
+  const payer = getFirstName(input.payerName);
+  const payee = getFirstName(input.payeeName);
+
+  if (!input.isPayment) {
+    const who = input.isPayerYou ? `You and ${payee}` : input.isPayeeYou ? `${payer} and you` : `${payer} and ${payee}`;
+    const meta = input.isDeleted ? 'Clearing removed' : `${who} · no payment in this group`;
+    return settlementView(input, 'Group balance cleared', meta);
+  }
+
+  const title = input.isPayerYou ? `You paid ${payee}` : input.isPayeeYou ? `${payer} paid you` : `${payer} paid ${payee}`;
+  const meta = input.isDeleted
+    ? 'Payment removed'
+    : input.clearedCount > 0
+      ? 'Payment · balance also cleared'
+      : 'Payment';
+
+  return settlementView(input, title, meta, {
+    role: input.isPayeeYou ? 'payee' : input.isPayerYou ? 'payer' : 'other',
+    fallback: { label: 'not involved', tone: 'muted' },
+  });
+}
+
 export type MonthHeader = { type: 'month'; key: string; label: string };
 
 /**
  * Inserts a month heading ("December 2026") before the first item of each
  * month. Items must already be sorted newest first.
  */
-export function withMonthHeaders<T extends { date: number }>(items: T[], locale = 'en-US'): (T | MonthHeader)[] {
+export function withMonthHeaders<T extends { date: number }>(items: T[]): (T | MonthHeader)[] {
   const result: (T | MonthHeader)[] = [];
   let lastKey = '';
   for (const item of items) {
@@ -169,7 +181,7 @@ export function withMonthHeaders<T extends { date: number }>(items: T[], locale 
     if (key !== lastKey) {
       const label = key === 'unknown'
         ? 'Earlier'
-        : new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(date);
+        : new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(date);
       result.push({ type: 'month', key: `month:${key}`, label });
       lastKey = key;
     }
@@ -248,28 +260,16 @@ export function buildFriendExpenseActivityView(
  * A payment or clearing on a friend page. The direction may be unknown, in
  * which case the title stays neutral rather than guessing who paid.
  */
-export function buildFriendSettlementActivityView(input: {
-  isPayment: boolean;
-  isDeleted: boolean;
+export function buildFriendSettlementActivityView(input: SettlementViewInput & {
   direction?: 'you_paid_friend' | 'friend_paid_you';
-  cash: number;
-  currency: string;
   friendName: string;
-  /** Group balances this operation cleared without cash. */
-  clearedCount: number;
-  dateLabel: string;
-  formatCurrency: FormatCurrency;
 }): GroupSettlementActivityView {
   const friend = getFirstName(input.friendName);
 
   if (!input.isPayment) {
     const title = `Balances cleared with ${friend}`;
     const meta = input.isDeleted ? 'Clearing removed' : 'No payment was made';
-    return {
-      title,
-      meta,
-      accessibilityLabel: [title, meta, input.dateLabel, input.isDeleted ? 'Deleted' : null].filter(Boolean).join(', '),
-    };
+    return settlementView(input, title, meta);
   }
 
   const title = input.direction === 'you_paid_friend'
@@ -282,25 +282,11 @@ export function buildFriendSettlementActivityView(input: {
     : input.clearedCount > 0
       ? 'Payment · balances also cleared'
       : 'Payment';
-  const cash = input.cash > CENT ? input.formatCurrency(input.cash, input.currency) : null;
 
-  const role = input.direction === 'friend_paid_you' ? 'payee' : input.direction === 'you_paid_friend' ? 'payer' : 'other';
-  const money = cash
-    ? settlementCashMoney(cash, { isDeleted: input.isDeleted, role }, { tone: 'neutral' })
-    : undefined;
-
-  return {
-    title,
-    meta,
-    money,
-    accessibilityLabel: [
-      title,
-      meta,
-      input.dateLabel,
-      money ? (money.label ? `${money.label} ${money.amount}` : money.amount) : null,
-      input.isDeleted ? 'Deleted' : null,
-    ].filter(Boolean).join(', '),
-  };
+  return settlementView(input, title, meta, {
+    role: input.direction === 'friend_paid_you' ? 'payee' : input.direction === 'you_paid_friend' ? 'payer' : 'other',
+    fallback: { tone: 'neutral' },
+  });
 }
 
 /** "Priya edited Dinner" / "You deleted Dinner" events about an expense. */
@@ -310,8 +296,6 @@ export function buildExpenseEventActivityView(input: {
   actorIsYou: boolean;
   actorName: string;
   amount?: number;
-  groupId?: string;
-  groupName?: string;
   /** What an edit changed, when it was recorded. */
   changes?: ExpenseActivityChange[];
   dateLabel: string;
@@ -321,7 +305,6 @@ export function buildExpenseEventActivityView(input: {
   headline: ActivityCardHeadline;
   meta?: ActivityCardMeta;
   money?: ActivityCardMoney;
-  context?: { label: string; isGroup: boolean };
   accessibilityLabel: string;
 } {
   const title = stripActivityPrefix(input.description);
@@ -343,17 +326,14 @@ export function buildExpenseEventActivityView(input: {
       tone: input.isDeleted ? 'muted' : 'neutral',
       strikethrough: input.isDeleted,
     };
-  const context = input.groupId ? { label: input.groupName || 'Group', isGroup: true } : undefined;
   return {
     title,
     headline,
     meta,
     money,
-    context,
     accessibilityLabel: [
       `${headline.actor} ${headline.verb} ${title}`,
       describeMeta(meta),
-      context ? `in ${context.label}` : null,
       input.dateLabel,
       money ? money.amount : null,
     ].filter(Boolean).join(', '),

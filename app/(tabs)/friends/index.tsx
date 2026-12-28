@@ -1,4 +1,5 @@
 import { FriendCard } from '@/components/friends/friend-card';
+import { InvitationsButton } from '@/components/friends/invitations-button';
 import { ThemedText } from '@/components/themed-text';
 import { AsyncErrorState } from '@/components/ui/async-error-state';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -7,36 +8,28 @@ import { FriendsListSkeleton } from '@/components/ui/skeleton';
 import { ThemedIconButton } from '@/components/ui/themed-icon-button';
 import { useAuth } from '@/contexts/auth-context-otp';
 import { useDebouncedQueryInvalidation } from '@/hooks/use-debounced-query-invalidation';
-import { usePendingInvitationsCount } from '@/hooks/use-pending-invitations';
 import { useRealtime } from '@/hooks/use-realtime';
 import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
-import { friendSummaryService } from '@/services/friend-summary-service';
+import { friendSummaryService, type FriendSummary } from '@/services/friend-summary-service';
 import { friendHasOutstandingBalance, netTotalsByCurrency } from '@/utils/friend-currency-balances';
 import { friendshipService } from '@/services/friendship-service';
 import { queryKeys } from '@/services/query-keys';
-import type { Expense, User } from '@/types/database';
 import { useCurrency } from '@/contexts/currency-context';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Platform, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native';
 
-interface UserWithBalance extends User {
-  balance: number;
-  recentExpenses?: Expense[];
-}
-
 export default function FriendsScreen() {
-  const { colors, friends: friendsTheme, invitations } = useThemeColors();
+  const { colors, friends: friendsTheme } = useThemeColors();
   const { currency: preferredCurrency, formatCurrency } = useCurrency();
   const [refreshing, setRefreshing] = useState(false);
   const { user } = useAuth();
   const currentUserId = user?.id || '';
   const friendsQueryKey = useMemo(() => queryKeys.friends.home(currentUserId), [currentUserId]);
   const invalidateFriends = useDebouncedQueryInvalidation(friendsQueryKey, 500);
-  const { pendingInvitationCount } = usePendingInvitationsCount();
 
   const {
     data: friends = [],
@@ -59,10 +52,6 @@ export default function FriendsScreen() {
     isStale,
     refetch,
   });
-
-  const loadFriends = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -115,12 +104,12 @@ export default function FriendsScreen() {
     enabled: !!currentUserId,
   });
 
-  const handleFriendPress = useCallback((friend: UserWithBalance) => {
-    router.push(`/friends/${friend.id}` as any);
+  const handleFriendPress = useCallback((friend: FriendSummary) => {
+    router.push(`/friends/${friend.id}`);
   }, []);
 
   const handleDeleteFriend = useCallback(
-    (friend: UserWithBalance) => {
+    (friend: FriendSummary) => {
       Alert.alert(
         'Remove Friend',
         `Are you sure you want to remove ${friend.name} from your friends?`,
@@ -132,7 +121,7 @@ export default function FriendsScreen() {
             onPress: async () => {
               try {
                 await friendshipService.remove(currentUserId, friend.id);
-                loadFriends();
+                refetch();
                 Alert.alert('Success', `${friend.name} has been removed from your friends`);
               } catch (error) {
                 console.error('Error removing friend:', error);
@@ -143,11 +132,11 @@ export default function FriendsScreen() {
         ]
       );
     },
-    [currentUserId, loadFriends]
+    [currentUserId, refetch]
   );
 
   const renderFriendItem = useCallback(
-    ({ item }: { item: UserWithBalance }) => (
+    ({ item }: { item: FriendSummary }) => (
       <FriendCard friend={item} onPress={handleFriendPress} onDelete={handleDeleteFriend} />
     ),
     [handleFriendPress, handleDeleteFriend]
@@ -192,18 +181,7 @@ export default function FriendsScreen() {
           ) : null}
         </View>
         <View style={styles.headerButtons}>
-          <ThemedIconButton
-            name="bell"
-            size={20}
-            shape="square"
-            accessibilityLabel={pendingInvitationCount > 0
-              ? `${pendingInvitationCount} pending invitation${pendingInvitationCount === 1 ? '' : 's'}`
-              : 'Invitations'}
-            accessibilityHint="View pending invitations and friend requests"
-            badge={pendingInvitationCount > 0 ? pendingInvitationCount : undefined}
-            badgeColor={invitations.danger}
-            onPress={() => router.push('/invitations')}
-          />
+          <InvitationsButton />
           <ThemedIconButton
             name="person.badge.plus"
             size={20}
@@ -219,7 +197,7 @@ export default function FriendsScreen() {
       ) : loadError ? (
         <AsyncErrorState
           message={loadError}
-          onRetry={loadFriends}
+          onRetry={refetch}
           title="Couldn't load friends"
         />
       ) : (
@@ -326,57 +304,10 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 120,
   },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  emptyTitle: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginBottom: 28,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  createButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  createButtonText: {
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  emptyIconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  createButtonGradient: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 20,
-  },
   headerButtons: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  addButtonRect: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   settledSection: {
     marginTop: 16,

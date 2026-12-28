@@ -156,9 +156,8 @@ describe('settlement RPC migration contracts', () => {
     expect(migration).toContain('is_reversal BOOLEAN NOT NULL DEFAULT false');
     expect(migration).toContain('created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
 
-    // Checked-in manual mirror carries the same columns (see the inline
-    // source-migration comment on the table entry); currency/is_reversal/
-    // created_at stay optional on Insert per their DB defaults.
+    // The generated types carry the same columns; currency, is_reversal and
+    // created_at are optional on Insert because they have DB defaults.
     const entry = supabaseTypes.match(
       /settlement_cancellations: \{[\s\S]*?Relationships: \[\]/,
     )?.[0] ?? '';
@@ -188,7 +187,6 @@ describe('settlement RPC migration contracts', () => {
   it('commits cancellations through p_cancellations with a cancellations receipt array', () => {
     const migration = readMigration('20260906060000_settlement_cancellations.sql');
 
-    // New payload parameter on the 11-arg commit signature.
     expect(migration).toContain("p_cancellations JSONB DEFAULT '[]'::jsonb");
     // Cancellations are persisted to the dedicated table and returned on the
     // receipt.

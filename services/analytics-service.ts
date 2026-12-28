@@ -1,9 +1,6 @@
 import {
   allowedPropertiesForEvent,
-  bucketGroupSize,
   isKnownAnalyticsEvent,
-  normalizeCurrencyCode,
-  type AnalyticsEvent,
   type AnalyticsEventName,
   type AnalyticsPlatform,
 } from '@/lib/analytics/events';
@@ -42,12 +39,6 @@ export interface AnalyticsServiceDeps {
   debug?: boolean;
 }
 
-type QueuedEvent = {
-  event: AnalyticsEventName;
-  properties: Record<string, unknown>;
-  distinctId: string;
-};
-
 function currentPlatform(): AnalyticsPlatform | undefined {
   if (Platform.OS === 'ios' || Platform.OS === 'android' || Platform.OS === 'web') {
     return Platform.OS;
@@ -76,8 +67,6 @@ export class AnalyticsService {
   private userUuid: string | null = null;
   private preferenceEnabled = true;
   private releaseContext: Record<string, string> = {};
-  /** Identity captured at track() time so account switching cannot reattribute. */
-  private pendingIdentity: { distinctId: string } | null = null;
   private fetchLoggingEnabled = false;
   private appSessionStarted = false;
 
@@ -104,7 +93,7 @@ export class AnalyticsService {
       const stored = await this.deps.preferenceStore.getPreference();
       this.preferenceEnabled = stored ?? true;
       if (!this.preferenceEnabled) {
-        await this.optOutClient().catch(() => undefined);
+        await this.applyPreferenceToClient();
       }
     } catch {
       this.preferenceEnabled = true;
@@ -133,14 +122,14 @@ export class AnalyticsService {
       return;
     }
     if (this.userUuid === userUuid && this.client && this.distinctId) {
-      await this.applyPreferenceToClient().catch(() => undefined);
+      await this.applyPreferenceToClient();
       return;
     }
 
     // Account switching: flush best-effort, reset identity, then init incoming.
     this.appSessionStarted = false;
-    await this.flush().catch(() => undefined);
-    await this.resetClient().catch(() => undefined);
+    await this.flush();
+    await this.resetClient();
     this.appSessionStarted = false;
 
     let distinctId: string;
@@ -168,7 +157,6 @@ export class AnalyticsService {
     }
     this.userUuid = userUuid;
     this.distinctId = distinctId;
-    this.pendingIdentity = { distinctId };
     this.releaseContext = this.cleanReleaseContext();
     this.debugLog('identified', { distinctId });
     try {
@@ -212,7 +200,7 @@ export class AnalyticsService {
       // responsive; the stored value retries on next change.
     }
     this.preferenceEnabled = enabled;
-    await this.applyPreferenceToClient().catch(() => undefined);
+    await this.applyPreferenceToClient();
     // Opt-in resumes only future approved capture; opt-out drops nothing
     // retroactively (no custom queue exists beyond the SDK's bounded store).
   }
@@ -228,12 +216,11 @@ export class AnalyticsService {
 
   /** Sign-out: best-effort flush, then clear identity and super properties. */
   async signOut(): Promise<void> {
-    await this.flush().catch(() => undefined);
-    await this.resetClient().catch(() => undefined);
+    await this.flush();
+    await this.resetClient();
     this.appSessionStarted = false;
     this.userUuid = null;
     this.distinctId = null;
-    this.pendingIdentity = null;
     this.releaseContext = {};
   }
 
@@ -256,10 +243,6 @@ export class AnalyticsService {
       });
       return false;
     }
-    if (!this.deps.config.enabled) {
-      this.debugLog(`dropped "${eventName}": environment not approved or unconfigured.`);
-      return false;
-    }
 
     const validated = this.validateProperties(eventName, properties);
     if (!validated) {
@@ -268,8 +251,6 @@ export class AnalyticsService {
       return false;
     }
 
-    const identity = this.pendingIdentity;
-    if (!identity) return false;
     const payload = { ...validated, ...this.releaseContextWithDefaults() };
     try {
       // Capture synchronously; the SDK owns batching/retry. Never await in
@@ -284,7 +265,6 @@ export class AnalyticsService {
           .then(() => this.debugLog(`flush after "${eventName}" resolved`))
           .catch((error: unknown) => this.debugLog(`flush after "${eventName}" rejected`, error));
       }
-      void identity;
       return true;
     } catch (error) {
       this.debugLog(`capture failed for "${eventName}".`, error);
@@ -346,12 +326,8 @@ export class AnalyticsService {
       if (platform) out.platform = platform;
     }
     if (!out.app_version) {
-      try {
-        const version = getInstalledAppVersion();
-        if (version) out.app_version = version;
-      } catch {
-        // best-effort
-      }
+      const version = getInstalledAppVersion();
+      if (version) out.app_version = version;
     }
     return out;
   }
@@ -392,15 +368,6 @@ export class AnalyticsService {
       }
     } catch {
       // Preference application is best-effort.
-    }
-  }
-
-  private async optOutClient(): Promise<void> {
-    if (!this.client) return;
-    try {
-      await this.client.optOut();
-    } catch {
-      // best-effort
     }
   }
 
@@ -529,8 +496,3 @@ export class AnalyticsService {
     }
   }
 }
-
-export type TrackInput<N extends AnalyticsEventName = AnalyticsEventName> = AnalyticsEvent<N>;
-
-export { bucketGroupSize, normalizeCurrencyCode };
-export type { QueuedEvent };

@@ -2,7 +2,8 @@ import type { AnalyticsService } from '@/services/analytics-service';
 import {
   bucketGroupSize,
   normalizeCurrencyCode,
-  type ExpenseInputMethod,
+  type AnalyticsEventName,
+  type ExpenseFailureCategory,
   type InviteType,
 } from '@/lib/analytics/events';
 
@@ -11,12 +12,6 @@ import {
  * failures are invisible to product operations and no caller awaits them in
  * a critical path.
  */
-
-export const MANUAL_EXPENSE_INPUT: ExpenseInputMethod = 'manual';
-
-export function trackAppSessionStarted(service: AnalyticsService): void {
-  fire(service.trackAppSessionStarted());
-}
 
 async function groupProps(
   service: AnalyticsService,
@@ -61,176 +56,93 @@ export function trackExpenseStarted(
   params: {
     groupId?: string | null;
     memberCount?: number | null;
-    inputMethod?: ExpenseInputMethod;
   } = {},
 ): void {
   fire(
     (async () => {
       await service.track('expense started', {
         ...(await groupProps(service, params.groupId, params.memberCount)),
-        expense_input_method: params.inputMethod ?? MANUAL_EXPENSE_INPUT,
+        expense_input_method: 'manual',
       });
     })(),
   );
 }
 
-export function trackExpenseCreated(
+type ScopeParams = { groupId?: string | null; memberCount?: number | null };
+type CurrencyScopeParams = ScopeParams & { currency?: string | null };
+
+async function trackScoped(
   service: AnalyticsService,
-  params: {
-    groupId?: string | null;
-    memberCount?: number | null;
-    inputMethod?: ExpenseInputMethod;
-    currency?: string | null;
-  } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('expense created', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        expense_input_method: params.inputMethod ?? MANUAL_EXPENSE_INPUT,
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+  event: AnalyticsEventName,
+  params: CurrencyScopeParams,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  const currency_code = normalizeCurrencyCode(params.currency);
+  await service.track(event, {
+    ...(await groupProps(service, params.groupId, params.memberCount)),
+    ...(currency_code ? { currency_code } : {}),
+    ...extra,
+  });
+}
+
+async function failureCategory(error: unknown): Promise<ExpenseFailureCategory> {
+  const { categorizeExpenseFailure } = await import('@/services/analytics-service');
+  return categorizeExpenseFailure(error);
+}
+
+export function trackExpenseCreated(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'expense created', params, { expense_input_method: 'manual' }));
 }
 
 export function trackExpenseCreationFailed(
   service: AnalyticsService,
-  params: {
-    groupId?: string | null;
-    memberCount?: number | null;
-    inputMethod?: ExpenseInputMethod;
-    error?: unknown;
-  } = {},
+  params: ScopeParams & { error?: unknown } = {},
 ): void {
   fire(
     (async () => {
-      const { categorizeExpenseFailure } = await import('@/services/analytics-service');
-      await service.track('expense creation failed', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        expense_input_method: params.inputMethod ?? MANUAL_EXPENSE_INPUT,
-        failure_category: categorizeExpenseFailure(params.error),
+      const failure_category = await failureCategory(params.error);
+      await trackScoped(service, 'expense creation failed', params, {
+        expense_input_method: 'manual',
+        failure_category,
       });
     })(),
   );
 }
 
-export function trackExpenseUpdated(
-  service: AnalyticsService,
-  params: {
-    groupId?: string | null;
-    memberCount?: number | null;
-    inputMethod?: ExpenseInputMethod;
-    currency?: string | null;
-  } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('expense updated', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        expense_input_method: params.inputMethod ?? MANUAL_EXPENSE_INPUT,
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackExpenseUpdated(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'expense updated', params, { expense_input_method: 'manual' }));
 }
 
-export function trackExpenseDeleted(
-  service: AnalyticsService,
-  params: {
-    groupId?: string | null;
-    memberCount?: number | null;
-    currency?: string | null;
-  } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('expense deleted', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackExpenseDeleted(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'expense deleted', params));
 }
 
-export function trackSettlementStarted(
-  service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null; currency?: string | null } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('settlement started', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackSettlementStarted(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'settlement started', params));
 }
 
-export function trackSettlementCreated(
-  service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null; currency?: string | null } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('settlement created', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackSettlementCreated(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'settlement created', params));
 }
 
 export function trackSettlementCreationFailed(
   service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null; currency?: string | null; error?: unknown } = {},
+  params: CurrencyScopeParams & { error?: unknown } = {},
 ): void {
   fire(
     (async () => {
-      const { categorizeExpenseFailure } = await import('@/services/analytics-service');
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('settlement creation failed', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-        failure_category: categorizeExpenseFailure(params.error),
-      });
+      const failure_category = await failureCategory(params.error);
+      await trackScoped(service, 'settlement creation failed', params, { failure_category });
     })(),
   );
 }
 
-export function trackSettlementReversed(
-  service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null; currency?: string | null } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('settlement reversed', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackSettlementReversed(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'settlement reversed', params));
 }
 
-export function trackSettlementCancelled(
-  service: AnalyticsService,
-  params: { groupId?: string | null; memberCount?: number | null; currency?: string | null } = {},
-): void {
-  fire(
-    (async () => {
-      const currency_code = normalizeCurrencyCode(params.currency ?? undefined);
-      await service.track('settlement cancelled', {
-        ...(await groupProps(service, params.groupId, params.memberCount)),
-        ...(currency_code ? { currency_code } : {}),
-      });
-    })(),
-  );
+export function trackSettlementCancelled(service: AnalyticsService, params: CurrencyScopeParams = {}): void {
+  fire(trackScoped(service, 'settlement cancelled', params));
 }
 
 export function trackGroupViewed(

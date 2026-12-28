@@ -7,7 +7,7 @@ name: Sync app version from tag
 # matches the tag even though the tagged commit still has the old version.
 #
 # Assumes tags are cut from master HEAD. The sync commit carries [skip ci]
-# so push-triggered validations ignore it (same loop prevention as before).
+# so push-triggered validations ignore it.
 
 on:
   push:

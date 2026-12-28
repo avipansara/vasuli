@@ -25,7 +25,7 @@ import { getVisibleEmail, normalizeEmail } from '@/utils/validation';
 import { trackInviteAccepted } from '@/lib/analytics/track';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -44,21 +44,110 @@ type InvitationWithDetails = Invitation & {
 };
 type TabType = 'received' | 'sent';
 
-type ReceivedListItem =
+type InvitationListItem<TRequest> =
   | { type: 'section_header'; id: string; title: string; count: number }
-  | { type: 'friend_request'; id: string; data: PendingFriendshipRequest }
+  | { type: 'friend_request'; id: string; data: TRequest }
   | { type: 'email_invitation'; id: string; data: InvitationWithDetails };
 
-type SentListItem =
-  | { type: 'section_header'; id: string; title: string; count: number }
-  | { type: 'friend_request'; id: string; data: SentFriendshipRequest }
-  | { type: 'email_invitation'; id: string; data: InvitationWithDetails };
+type ReceivedListItem = InvitationListItem<PendingFriendshipRequest>;
+type SentListItem = InvitationListItem<SentFriendshipRequest>;
+
+function buildListItems<TRequest extends { id: string }>(
+  headerIdPrefix: string,
+  friendRequests: TRequest[],
+  emailInvitations: InvitationWithDetails[],
+): InvitationListItem<TRequest>[] {
+  const items: InvitationListItem<TRequest>[] = [];
+  const showHeaders = friendRequests.length > 0 && emailInvitations.length > 0;
+
+  if (showHeaders) {
+    items.push({
+      type: 'section_header',
+      id: `${headerIdPrefix}-friend-requests`,
+      title: 'Friend requests',
+      count: friendRequests.length,
+    });
+  }
+  for (const req of friendRequests) {
+    items.push({ type: 'friend_request', id: req.id, data: req });
+  }
+
+  if (showHeaders) {
+    items.push({
+      type: 'section_header',
+      id: `${headerIdPrefix}-email-invitations`,
+      title: 'Email invitations',
+      count: emailInvitations.length,
+    });
+  }
+  for (const inv of emailInvitations) {
+    items.push({ type: 'email_invitation', id: inv.id, data: inv });
+  }
+
+  return items;
+}
 
 function getRequesterDisplayName(request: PendingFriendshipRequest): string {
   const visibleEmail = getVisibleEmail(request.requesterEmail);
   return request.requesterName?.trim()
     || visibleEmail?.split('@')[0]
     || 'Someone';
+}
+
+interface InvitationActionButtonProps {
+  label: string;
+  accessibilityLabel: string;
+  icon: 'xmark' | 'checkmark' | 'trash.fill';
+  iconSize?: number;
+  variant: 'primary' | 'danger';
+  loading: boolean;
+  onPress: () => void;
+}
+
+function InvitationActionButton({
+  label,
+  accessibilityLabel,
+  icon,
+  iconSize = 16,
+  variant,
+  loading,
+  onPress,
+}: InvitationActionButtonProps) {
+  const { colors, invitations } = useThemeColors();
+  const isPrimary = variant === 'primary';
+  const contentColor = isPrimary ? '#FFFFFF' : invitations.danger;
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={loading}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: loading, busy: loading }}
+      style={[
+        styles.actionButton,
+        isPrimary
+          ? [styles.actionButtonPrimary, { backgroundColor: colors.accent }]
+          : [
+              styles.actionButtonSecondary,
+              { backgroundColor: invitations.dangerSurface, borderColor: invitations.dangerBorder },
+            ],
+        { opacity: loading ? 0.5 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={contentColor} />
+      ) : (
+        <>
+          <IconSymbol name={icon} size={iconSize} color={contentColor} />
+          <ThemedText style={[styles.actionText, { color: contentColor }]}>
+            {label}
+          </ThemedText>
+        </>
+      )}
+    </TouchableOpacity>
+  );
 }
 
 export default function InvitationsScreen() {
@@ -209,7 +298,6 @@ export default function InvitationsScreen() {
           request.userId,
           createInvitationAcceptedNotification(
             user?.name?.trim() || 'Your friend',
-            undefined,
             userId,
           ),
         );
@@ -374,79 +462,14 @@ export default function InvitationsScreen() {
   const receivedCount = receivedInvitations.length + receivedFriendRequests.length;
   const sentCount = sentInvitations.length + sentFriendRequests.length;
 
-  const receivedListItems = useMemo<ReceivedListItem[]>(() => {
-    const items: ReceivedListItem[] = [];
-    const hasFriendRequests = receivedFriendRequests.length > 0;
-    const hasEmailInvitations = receivedInvitations.length > 0;
-    const showHeaders = hasFriendRequests && hasEmailInvitations;
-
-    if (hasFriendRequests) {
-      if (showHeaders) {
-        items.push({
-          type: 'section_header',
-          id: 'hdr-friend-requests',
-          title: 'Friend requests',
-          count: receivedFriendRequests.length,
-        });
-      }
-      for (const req of receivedFriendRequests) {
-        items.push({ type: 'friend_request', id: req.id, data: req });
-      }
-    }
-
-    if (hasEmailInvitations) {
-      if (showHeaders) {
-        items.push({
-          type: 'section_header',
-          id: 'hdr-email-invitations',
-          title: 'Email invitations',
-          count: receivedInvitations.length,
-        });
-      }
-      for (const inv of receivedInvitations) {
-        items.push({ type: 'email_invitation', id: inv.id, data: inv });
-      }
-    }
-
-    return items;
-  }, [receivedFriendRequests, receivedInvitations]);
-
-  const sentListItems = useMemo<SentListItem[]>(() => {
-    const items: SentListItem[] = [];
-    const hasFriendRequests = sentFriendRequests.length > 0;
-    const hasEmailInvitations = sentInvitations.length > 0;
-    const showHeaders = hasFriendRequests && hasEmailInvitations;
-
-    if (hasFriendRequests) {
-      if (showHeaders) {
-        items.push({
-          type: 'section_header',
-          id: 'hdr-sent-friend-requests',
-          title: 'Friend requests',
-          count: sentFriendRequests.length,
-        });
-      }
-      for (const req of sentFriendRequests) {
-        items.push({ type: 'friend_request', id: req.id, data: req });
-      }
-    }
-
-    if (hasEmailInvitations) {
-      if (showHeaders) {
-        items.push({
-          type: 'section_header',
-          id: 'hdr-sent-email-invitations',
-          title: 'Email invitations',
-          count: sentInvitations.length,
-        });
-      }
-      for (const inv of sentInvitations) {
-        items.push({ type: 'email_invitation', id: inv.id, data: inv });
-      }
-    }
-
-    return items;
-  }, [sentFriendRequests, sentInvitations]);
+  const receivedListItems = useMemo(
+    () => buildListItems('hdr', receivedFriendRequests, receivedInvitations),
+    [receivedFriendRequests, receivedInvitations],
+  );
+  const sentListItems = useMemo(
+    () => buildListItems('hdr-sent', sentFriendRequests, sentInvitations),
+    [sentFriendRequests, sentInvitations],
+  );
 
   const cardSurfaceStyle = useMemo(
     () => (isDark ? {
@@ -492,7 +515,7 @@ export default function InvitationsScreen() {
         return (
           <View style={[styles.card, cardSurfaceStyle]}>
             <View style={styles.cardHeader}>
-              <UserAvatar name={requesterName} size="md" style={styles.avatar} />
+              <UserAvatar name={requesterName} style={styles.avatar} />
               <View style={styles.cardTextContainer}>
                 <ThemedText type="defaultSemiBold" numberOfLines={1} style={styles.cardTitle}>
                   {requesterName}
@@ -514,62 +537,23 @@ export default function InvitationsScreen() {
             </View>
 
             <View style={styles.cardActions}>
-              <TouchableOpacity
-                onPress={() => handleDeclineFriendRequest(req)}
-                disabled={isLoading}
-                activeOpacity={0.7}
-                accessibilityRole="button"
+              <InvitationActionButton
+                label="Decline"
                 accessibilityLabel={`Decline friend request from ${requesterName}`}
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonSecondary,
-                  {
-                    backgroundColor: invitations.dangerSurface,
-                    borderColor: invitations.dangerBorder,
-                    opacity: isLoading ? 0.5 : 1,
-                  },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color={invitations.danger} />
-                ) : (
-                  <>
-                    <IconSymbol name="xmark" size={16} color={invitations.danger} />
-                    <ThemedText style={[styles.actionText, { color: invitations.danger }]}>
-                      Decline
-                    </ThemedText>
-                  </>
-                )}
-              </TouchableOpacity>
+                icon="xmark"
+                variant="danger"
+                loading={isLoading}
+                onPress={() => handleDeclineFriendRequest(req)}
+              />
 
-              <TouchableOpacity
-                onPress={() => handleAcceptFriendRequest(req)}
-                disabled={isLoading}
-                activeOpacity={0.7}
-                accessibilityRole="button"
+              <InvitationActionButton
+                label="Accept"
                 accessibilityLabel={`Accept friend request from ${requesterName}`}
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonPrimary,
-                  {
-                    backgroundColor: colors.accent,
-                    opacity: isLoading ? 0.5 : 1,
-                  },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <IconSymbol name="checkmark" size={16} color="#FFFFFF" />
-                    <ThemedText style={[styles.actionText, styles.actionTextPrimary]}>
-                      Accept
-                    </ThemedText>
-                  </>
-                )}
-              </TouchableOpacity>
+                icon="checkmark"
+                variant="primary"
+                loading={isLoading}
+                onPress={() => handleAcceptFriendRequest(req)}
+              />
             </View>
           </View>
         );
@@ -593,7 +577,7 @@ export default function InvitationsScreen() {
           ]}
         >
           <View style={styles.cardHeader}>
-            <UserAvatar name={displayName} size="md" style={styles.avatar} />
+            <UserAvatar name={displayName} style={styles.avatar} />
             <View style={styles.cardTextContainer}>
               <ThemedText type="defaultSemiBold" numberOfLines={1} style={styles.cardTitle}>
                 {displayName}
@@ -624,62 +608,23 @@ export default function InvitationsScreen() {
 
           {!isExpired && (
             <View style={styles.cardActions}>
-              <TouchableOpacity
-                onPress={() => handleDecline(inv)}
-                disabled={isLoading}
-                activeOpacity={0.7}
-                accessibilityRole="button"
+              <InvitationActionButton
+                label="Decline"
                 accessibilityLabel={`Decline invitation from ${displayName}`}
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonSecondary,
-                  {
-                    backgroundColor: invitations.dangerSurface,
-                    borderColor: invitations.dangerBorder,
-                    opacity: isLoading ? 0.5 : 1,
-                  },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color={invitations.danger} />
-                ) : (
-                  <>
-                    <IconSymbol name="xmark" size={16} color={invitations.danger} />
-                    <ThemedText style={[styles.actionText, { color: invitations.danger }]}>
-                      Decline
-                    </ThemedText>
-                  </>
-                )}
-              </TouchableOpacity>
+                icon="xmark"
+                variant="danger"
+                loading={isLoading}
+                onPress={() => handleDecline(inv)}
+              />
 
-              <TouchableOpacity
-                onPress={() => handleAccept(inv)}
-                disabled={isLoading}
-                activeOpacity={0.7}
-                accessibilityRole="button"
+              <InvitationActionButton
+                label="Accept"
                 accessibilityLabel={`Accept invitation from ${displayName}`}
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonPrimary,
-                  {
-                    backgroundColor: colors.accent,
-                    opacity: isLoading ? 0.5 : 1,
-                  },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <IconSymbol name="checkmark" size={16} color="#FFFFFF" />
-                    <ThemedText style={[styles.actionText, styles.actionTextPrimary]}>
-                      Accept
-                    </ThemedText>
-                  </>
-                )}
-              </TouchableOpacity>
+                icon="checkmark"
+                variant="primary"
+                loading={isLoading}
+                onPress={() => handleAccept(inv)}
+              />
             </View>
           )}
         </View>
@@ -688,15 +633,11 @@ export default function InvitationsScreen() {
     [
       actionLoading,
       cardSurfaceStyle,
-      colors.accent,
       colors.textSecondary,
       handleAccept,
       handleAcceptFriendRequest,
       handleDecline,
       handleDeclineFriendRequest,
-      invitations.danger,
-      invitations.dangerBorder,
-      invitations.dangerSurface,
     ]
   );
 
@@ -812,7 +753,7 @@ export default function InvitationsScreen() {
       return (
         <View style={[styles.card, cardSurfaceStyle]}>
           <View style={styles.cardHeader}>
-            <UserAvatar name={display.title} size="md" style={styles.avatar} />
+            <UserAvatar name={display.title} style={styles.avatar} />
             <View style={styles.cardTextContainer}>
               <ThemedText type="defaultSemiBold" numberOfLines={1} style={styles.cardTitle}>
                 {display.title}
@@ -833,34 +774,15 @@ export default function InvitationsScreen() {
 
           {isPending && (
             <View style={styles.cardActions}>
-              <TouchableOpacity
-                onPress={() => handleCancel(inv)}
-                disabled={isLoading}
-                activeOpacity={0.7}
-                accessibilityRole="button"
+              <InvitationActionButton
+                label="Cancel"
                 accessibilityLabel={`Cancel invitation to ${display.title}`}
-                accessibilityState={{ disabled: isLoading, busy: isLoading }}
-                style={[
-                  styles.actionButton,
-                  styles.actionButtonSecondary,
-                  {
-                    backgroundColor: invitations.dangerSurface,
-                    borderColor: invitations.dangerBorder,
-                    opacity: isLoading ? 0.5 : 1,
-                  },
-                ]}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color={invitations.danger} />
-                ) : (
-                  <>
-                    <IconSymbol name="trash.fill" size={15} color={invitations.danger} />
-                    <ThemedText style={[styles.actionText, { color: invitations.danger }]}>
-                      Cancel
-                    </ThemedText>
-                  </>
-                )}
-              </TouchableOpacity>
+                icon="trash.fill"
+                iconSize={15}
+                variant="danger"
+                loading={isLoading}
+                onPress={() => handleCancel(inv)}
+              />
             </View>
           )}
         </View>
@@ -885,202 +807,152 @@ export default function InvitationsScreen() {
   );
 
   return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
 
-        <NavigationHeader title="Invitations" onBack={() => router.back()} />
+      <NavigationHeader title="Invitations" onBack={() => router.back()} />
 
-        {/* Segmented Tab Pill Control */}
-        <View
-          style={[
-            styles.tabContainer,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <TouchableOpacity
-            onPress={() => setActiveTab('received')}
-            activeOpacity={0.7}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'received' }}
-            accessibilityLabel={`Received invitations, ${receivedCount} items`}
-            style={[
-              styles.tabPill,
-              activeTab === 'received' && [
-                styles.tabPillActive,
-                {
-                  backgroundColor: settle.buttonBackground,
-                  borderColor: settle.buttonBackground,
-                },
-              ],
-            ]}
-          >
-            <ThemedText
-              type={activeTab === 'received' ? 'defaultSemiBold' : 'default'}
+      {/* Segmented Tab Pill Control */}
+      <View
+        style={[
+          styles.tabContainer,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        {([
+          { tab: 'received', label: 'Received', count: receivedCount },
+          { tab: 'sent', label: 'Sent', count: sentCount },
+        ] as const).map(({ tab, label, count }) => {
+          const isActive = activeTab === tab;
+          return (
+            <TouchableOpacity
+              key={tab}
+              onPress={() => setActiveTab(tab)}
+              activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel={`${label} invitations, ${count} items`}
               style={[
-                styles.tabLabel,
-                {
-                  color: activeTab === 'received' ? settle.buttonText : colors.textSecondary,
-                  fontWeight: activeTab === 'received' ? '700' : '500',
-                },
-              ]}
-            >
-              Received
-            </ThemedText>
-            <View
-              style={[
-                styles.tabBadge,
-                {
-                  backgroundColor:
-                    activeTab === 'received'
-                      ? (isDark ? 'rgba(0, 56, 36, 0.25)' : 'rgba(255, 255, 255, 0.25)')
-                      : (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)'),
-                },
+                styles.tabPill,
+                isActive && [
+                  styles.tabPillActive,
+                  {
+                    backgroundColor: settle.buttonBackground,
+                    borderColor: settle.buttonBackground,
+                  },
+                ],
               ]}
             >
               <ThemedText
+                type={isActive ? 'defaultSemiBold' : 'default'}
                 style={[
-                  styles.tabBadgeText,
+                  styles.tabLabel,
                   {
-                    color:
-                      activeTab === 'received'
-                        ? settle.buttonText
-                        : colors.textSecondary,
+                    color: isActive ? settle.buttonText : colors.textSecondary,
+                    fontWeight: isActive ? '700' : '500',
                   },
                 ]}
               >
-                {receivedCount}
+                {label}
               </ThemedText>
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setActiveTab('sent')}
-            activeOpacity={0.7}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'sent' }}
-            accessibilityLabel={`Sent invitations, ${sentCount} items`}
-            style={[
-              styles.tabPill,
-              activeTab === 'sent' && [
-                styles.tabPillActive,
-                {
-                  backgroundColor: settle.buttonBackground,
-                  borderColor: settle.buttonBackground,
-                },
-              ],
-            ]}
-          >
-            <ThemedText
-              type={activeTab === 'sent' ? 'defaultSemiBold' : 'default'}
-              style={[
-                styles.tabLabel,
-                {
-                  color: activeTab === 'sent' ? settle.buttonText : colors.textSecondary,
-                  fontWeight: activeTab === 'sent' ? '700' : '500',
-                },
-              ]}
-            >
-              Sent
-            </ThemedText>
-            <View
-              style={[
-                styles.tabBadge,
-                {
-                  backgroundColor:
-                    activeTab === 'sent'
-                      ? (isDark ? 'rgba(0, 56, 36, 0.25)' : 'rgba(255, 255, 255, 0.25)')
-                      : (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)'),
-                },
-              ]}
-            >
-              <ThemedText
+              <View
                 style={[
-                  styles.tabBadgeText,
+                  styles.tabBadge,
                   {
-                    color:
-                      activeTab === 'sent'
-                        ? settle.buttonText
-                        : colors.textSecondary,
+                    backgroundColor:
+                      isActive
+                        ? (isDark ? 'rgba(0, 56, 36, 0.25)' : 'rgba(255, 255, 255, 0.25)')
+                        : (isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)'),
                   },
                 ]}
               >
-                {sentCount}
-              </ThemedText>
-            </View>
-          </TouchableOpacity>
-        </View>
-
-        {/* Body Content */}
-        {loading ? (
-          <GenericSkeleton />
-        ) : loadError ? (
-          <AsyncErrorState
-            message={loadError}
-            onRetry={loadInvitations}
-            title="Couldn't load invitations"
-          />
-        ) : activeTab === 'received' ? (
-          <FlatList
-            data={receivedListItems}
-            renderItem={renderReceivedItem}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            contentInsetAdjustmentBehavior="automatic"
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={handleRefresh}
-                tintColor={colors.tint}
-                colors={[colors.tint]}
-              />
-            }
-            ListEmptyComponent={
-              <EmptyState
-                icon="envelope.open"
-                title="No invitations received"
-                subtitle={
-                  noEmailForInvites
-                    ? 'Friend invitations are sent to your email. Add an email in your profile so pending invites appear here.'
-                    : 'When friends invite you to split expenses, their requests will show up here.'
-                }
-              />
-            }
-          />
-        ) : (
-          <FlatList
-            data={sentListItems}
-            renderItem={renderSentItem}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            contentInsetAdjustmentBehavior="automatic"
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={handleRefresh}
-                tintColor={colors.tint}
-                colors={[colors.tint]}
-              />
-            }
-            ListEmptyComponent={
-              <EmptyState
-                icon="paperplane"
-                title="No invitations sent"
-                subtitle="You haven't sent any invitations or friend requests yet."
-                buttonLabel="Add Friend"
-                onButtonPress={() => router.push('/add-friend')}
-              />
-            }
-          />
-        )}
+                <ThemedText
+                  style={[
+                    styles.tabBadgeText,
+                    {
+                      color:
+                        isActive
+                          ? settle.buttonText
+                          : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {count}
+                </ThemedText>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
       </View>
-    </>
+
+      {/* Body Content */}
+      {loading ? (
+        <GenericSkeleton />
+      ) : loadError ? (
+        <AsyncErrorState
+          message={loadError}
+          onRetry={loadInvitations}
+          title="Couldn't load invitations"
+        />
+      ) : activeTab === 'received' ? (
+        <FlatList
+          data={receivedListItems}
+          renderItem={renderReceivedItem}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          contentInsetAdjustmentBehavior="automatic"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.tint}
+              colors={[colors.tint]}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="envelope.open"
+              title="No invitations received"
+              subtitle={
+                noEmailForInvites
+                  ? 'Friend invitations are sent to your email. Add an email in your profile so pending invites appear here.'
+                  : 'When friends invite you to split expenses, their requests will show up here.'
+              }
+            />
+          }
+        />
+      ) : (
+        <FlatList
+          data={sentListItems}
+          renderItem={renderSentItem}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          contentInsetAdjustmentBehavior="automatic"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.tint}
+              colors={[colors.tint]}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon="paperplane"
+              title="No invitations sent"
+              subtitle="You haven't sent any invitations or friend requests yet."
+              buttonLabel="Add Friend"
+              onButtonPress={() => router.push('/add-friend')}
+            />
+          }
+        />
+      )}
+    </View>
   );
 }
 
@@ -1149,14 +1021,8 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: 16,
-    borderWidth: 1,
     padding: 16,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
   },
   sentFriendRequestCard: {
     paddingHorizontal: 10,
@@ -1273,9 +1139,6 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 14,
     fontWeight: '600',
-  },
-  actionTextPrimary: {
-    color: '#FFFFFF',
   },
   avatar: {
     borderRadius: 14,

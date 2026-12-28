@@ -1,10 +1,8 @@
-import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router/js-tabs';
 import React from 'react';
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { FloatingAddExpenseButton } from '@/components/expenses/floating-add-expense-button';
-import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { RouteErrorBoundary } from '@/components/ui/route-error-boundary';
 import { useThemeColors } from '@/hooks/use-theme-colors';
@@ -28,7 +26,6 @@ export default function TabLayoutWeb() {
             tabBarActiveTintColor: colors.tint,
             tabBarInactiveTintColor: isDark ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.4)',
             headerShown: false,
-            tabBarButton: HapticTab,
             tabBarShowLabel: true,
             tabBarStyle: {
               position: 'absolute',
@@ -43,14 +40,7 @@ export default function TabLayoutWeb() {
                     right: 16,
                   }),
               height: 70,
-              backgroundColor:
-                Platform.OS === 'android'
-                  ? isDark
-                    ? 'rgba(20, 30, 35, 0.95)'
-                    : 'rgba(255, 255, 255, 0.95)'
-                  : isDark
-                    ? 'rgba(20, 30, 35, 0.50)'
-                    : 'rgba(255, 255, 255, 0.50)',
+              backgroundColor: isDark ? 'rgba(20, 30, 35, 0.50)' : 'rgba(255, 255, 255, 0.50)',
               borderRadius: 16,
               paddingHorizontal: 8,
               shadowColor: isDark ? '#000' : '#64748B',
@@ -61,17 +51,6 @@ export default function TabLayoutWeb() {
               borderWidth: 1,
               borderColor: isDark ? 'rgba(45, 212, 191, 0.1)' : 'rgba(0, 0, 0, 0.05)',
             },
-            tabBarBackground: () => (
-              <View style={[StyleSheet.absoluteFill, { borderRadius: 16, overflow: 'hidden' }]}>
-                {Platform.OS === 'ios' && (
-                  <BlurView
-                    intensity={40}
-                    tint={isDark ? 'dark' : 'light'}
-                    style={StyleSheet.absoluteFill}
-                  />
-                )}
-              </View>
-            ),
             tabBarItemStyle: {
               borderRadius: 12,
               marginHorizontal: 4,
@@ -112,30 +91,6 @@ export default function TabLayoutWeb() {
               tabBarIcon: ({ color }) => (
                 <IconSymbol size={28} name="person.circle.fill" color={typeof color === 'string' ? color : colors.tint} />
               ),
-            }}
-          />
-          <Tabs.Screen
-            name="friends/[id]"
-            options={{
-              href: null,
-            }}
-          />
-          <Tabs.Screen
-            name="groups/[id]"
-            options={{
-              href: null,
-            }}
-          />
-          <Tabs.Screen
-            name="groups/settle/[id]"
-            options={{
-              href: null,
-            }}
-          />
-          <Tabs.Screen
-            name="groups/stats/[id]"
-            options={{
-              href: null,
             }}
           />
           <Tabs.Screen

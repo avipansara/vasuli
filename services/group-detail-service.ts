@@ -12,10 +12,8 @@ import {
 import { logGroupDetailDiagnostic } from '@/lib/group-detail-diagnostics';
 import { devLog } from '@/lib/dev-log';
 
-export type { GroupDetailReadModel } from './group-detail-read-model';
-
 export type GroupDetailDataSource = {
-  getGroup(groupId: string, traceId?: string): ReturnType<typeof groupService.getById>;
+  getGroup(groupId: string): ReturnType<typeof groupService.getById>;
   getExpenses(groupId: string): ReturnType<typeof expenseService.getByGroup>;
   getMembers(groupId: string): ReturnType<typeof groupService.getMembers>;
   getSettlements(groupId: string): ReturnType<typeof settlementService.getByGroup>;
@@ -42,27 +40,22 @@ const defaultDataSource: GroupDetailDataSource = {
 
 export function createGroupDetailService(dataSource: GroupDetailDataSource = defaultDataSource) {
   return {
-    async getDetail(currentUserId: string, groupId: string, traceId?: string): Promise<GroupDetailReadModel | null> {
+    async getDetail(currentUserId: string, groupId: string): Promise<GroupDetailReadModel | null> {
       const startedAt = Date.now();
-      logGroupDetailDiagnostic('fetch-start', { traceId, currentUserId, groupId });
+      logGroupDetailDiagnostic('fetch-start', { currentUserId, groupId });
 
-      const getGroup = () => traceId === undefined
-        ? dataSource.getGroup(groupId)
-        : dataSource.getGroup(groupId, traceId);
-      let group = await getGroup();
+      let group = await dataSource.getGroup(groupId);
       if (!group) {
         logGroupDetailDiagnostic('confirm-missing', {
-          traceId,
           currentUserId,
           groupId,
           attempt: 1,
           durationMs: Date.now() - startedAt,
         }, 'warn');
-        group = await getGroup();
+        group = await dataSource.getGroup(groupId);
       }
       if (!group) {
         logGroupDetailDiagnostic('missing-confirmed', {
-          traceId,
           currentUserId,
           groupId,
           attempts: 2,
@@ -108,7 +101,6 @@ export function createGroupDetailService(dataSource: GroupDetailDataSource = def
 
       if (__DEV__) {
         devLog('[GroupDetail] read model loaded', {
-          traceId,
           currentUserId,
           groupId,
           durationMs: Date.now() - startedAt,

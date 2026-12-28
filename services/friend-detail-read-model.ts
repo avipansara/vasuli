@@ -2,7 +2,6 @@ import { supabase } from '@/lib/supabase';
 import { ActivityType, type User } from '@/types/database';
 import type { FriendActivityItem, FriendDetailData } from './friend-detail-service';
 import type { FriendDetailReadResult } from './friend-detail-module';
-import type { SettlementOperationStatusRecord } from './settlement-operation-projection';
 import { devLog } from '@/lib/dev-log';
 import { parseActivityChanges } from '@/utils/activity-metadata';
 
@@ -84,22 +83,8 @@ type FriendDetailReadModelRow = {
     date: string | number;
     isDeleted: boolean;
     isUpdated: boolean;
-    /** What an edit changed. Missing for deletions, older edits, and older read RPCs. */
+    /** What an edit changed. Missing for deletions and older edits. */
     changes?: unknown;
-  }[];
-  // Older read RPCs omit this; the view falls back to reversal links.
-  settlementOperations?: {
-    operationId: string;
-    status: 'committed' | 'reversed';
-    createdAt: string | number;
-    reversedAt?: string | number | null;
-    requestedPaymentAmount?: number;
-    currency?: string;
-    actorUserId?: string;
-    friendUserId?: string;
-    originalDate?: string | number | null;
-    originalFromUserId?: string | null;
-    originalToUserId?: string | null;
   }[];
 };
 
@@ -137,26 +122,6 @@ function mapExpense(expense: FriendDetailReadModelRow['expenses'][number]): Frie
     paidByName: expense.paidByName,
     groupName: expense.groupName,
   };
-}
-
-function mapSettlementOperations(
-  rows: FriendDetailReadModelRow['settlementOperations'],
-): SettlementOperationStatusRecord[] | undefined {
-  if (rows === undefined) return undefined;
-  return rows.map(row => ({
-    operationId: row.operationId,
-    status: row.status === 'reversed' ? 'reversed' : 'committed',
-    createdAt: toTimestamp(row.createdAt),
-    ...(row.reversedAt ? { reversedAt: toTimestamp(row.reversedAt) } : {}),
-    ...(typeof row.requestedPaymentAmount === 'number' ? { requestedPaymentAmount: row.requestedPaymentAmount } : {}),
-    ...(typeof row.currency === 'string' ? { currency: row.currency } : {}),
-    ...(row.originalDate ? { originalDate: toTimestamp(row.originalDate) } : {}),
-    ...(row.originalFromUserId && row.originalToUserId
-      ? { fromUserId: row.originalFromUserId, toUserId: row.originalToUserId }
-      : row.actorUserId && row.friendUserId
-        ? { fromUserId: row.actorUserId, toUserId: row.friendUserId }
-        : {}),
-  }));
 }
 
 function buildActivity(
@@ -262,9 +227,8 @@ export function createFriendDetailReadModel(rpcClient: FriendDetailRpcClient = d
         createdAt: toTimestamp(row.friend.createdAt),
         balance: row.friend.balance,
       };
-      // Friend detail is pair-only. Group records belong exclusively to the
-      // group ledger, so keep this boundary defensive even if an older or
-      // cached RPC definition returns one accidentally.
+      // The direct lists hold only records outside any group. A group expense
+      // that arrives among them is listed with the group expenses instead.
       const mappedExpenses = row.expenses.map(mapExpense);
       const mappedGroupExpenses = (row.groupExpenses ?? []).map(mapExpense);
       const expenses = mappedExpenses.filter(expense => !expense.groupId);
@@ -286,18 +250,14 @@ export function createFriendDetailReadModel(rpcClient: FriendDetailRpcClient = d
         });
       }
 
-      const settlementOperations = mapSettlementOperations(row.settlementOperations);
       const activity = buildActivity(expenses, groupExpenses, settlements, groupSettlements, activities);
 
       // Balances are never derived here; the friend detail module attaches
-      // the server relationship (`get_friend_home_relationships`). Only the
-      // date-ordered activity list is carried for it to reuse.
+      // the server relationship (`get_friend_home_relationships`).
       return {
         friend,
         expenses,
         activity,
-        ...(settlementOperations !== undefined ? { settlementOperations } : {}),
-        relationship: { activity: [...activity].sort((a, b) => b.date - a.date) },
       };
     },
   };

@@ -23,11 +23,7 @@ const listeners = new Set<CurrencyListener>();
 
 function notifyListeners(currency: CurrencyCode): void {
   for (const listener of listeners) {
-    try {
-      listener(currency);
-    } catch (error) {
-      console.error('Error in currency listener:', error);
-    }
+    listener(currency);
   }
 }
 

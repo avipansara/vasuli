@@ -2,7 +2,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { runWithCleanup } = require('./run-e2e-with-cleanup.cjs');
+const { exitCode, runWithCleanup } = require('./run-e2e-with-cleanup.cjs');
 
 function loadEnvFile(filePath, overrideKeys = new Set()) {
   if (!fs.existsSync(filePath)) return {};
@@ -18,24 +18,7 @@ function loadEnvFile(filePath, overrideKeys = new Set()) {
   return values;
 }
 
-function readEnvFile(filePath) {
-  if (!fs.existsSync(filePath)) return {};
-  const values = {};
-  for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (match) values[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
-  }
-  return values;
-}
-
 const root = path.resolve(__dirname, '..');
-
-function exitCode(result) {
-  if (!result) return 1;
-  if (typeof result.status === 'number') return result.status;
-  if (result.signal) return 128 + (os.constants.signals[result.signal] ?? 1);
-  return 1;
-}
 
 function run(command, args, env = process.env) {
   return spawnSync(command, args, { cwd: root, env, stdio: 'inherit' });

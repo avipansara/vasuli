@@ -24,24 +24,7 @@
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 BEGIN;
 
-CREATE FUNCTION pg_temp.act_as(auth_id uuid) RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub', auth_id, 'role', 'authenticated')::text, true);
-END;
-$$;
-
-CREATE FUNCTION pg_temp.expect_error(stmt text, expected_message text)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  EXECUTE stmt;
-  RAISE EXCEPTION 'Expected % but statement succeeded: %', expected_message, stmt;
-EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM <> expected_message THEN
-    RAISE EXCEPTION 'Expected %, got %: %', expected_message, SQLERRM, stmt;
-  END IF;
-END;
-$$;
+-- @include supabase/tests/helpers/session.sql
 
 -- Everything a balance reader shows a user: Home relationships and group pair
 -- totals for the groups used below, as stable JSON.

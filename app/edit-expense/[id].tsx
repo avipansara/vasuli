@@ -26,11 +26,12 @@ import { ExpenseAmountField, ExpenseDateField, ExpenseDescriptionField } from '@
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useExpenseMutations } from '@/hooks/use-expense-mutations';
+import { useGroupFormMembers } from '@/hooks/use-group-form-members';
 import { getExpenseSaveErrorMessage } from '@/services/expense-write-error';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -78,16 +79,7 @@ export default function EditExpenseScreen() {
     },
   });
   const selectedGroupId = originalExpense?.groupId ?? '';
-  const groupMembersQuery = useQuery({
-    queryKey: queryKeys.expenses.formMembers(selectedGroupId),
-    enabled: !!selectedGroupId,
-    queryFn: async () => {
-      const members = await groupService.getMembers(selectedGroupId);
-      const memberIds = members.map(member => member.userId);
-      const memberUsers = await userService.getByIds(memberIds);
-      return { memberIds, memberUsers };
-    },
-  });
+  const groupMembersQuery = useGroupFormMembers(selectedGroupId);
   const groups = useMemo(() => editFormQuery.data?.groups ?? [], [editFormQuery.data?.groups]);
   const friends = useMemo(() => editFormQuery.data?.friends ?? [], [editFormQuery.data?.friends]);
   const recurringRuleId = editFormQuery.data?.expense?.recurringRuleId;
@@ -148,10 +140,6 @@ export default function EditExpenseScreen() {
       }),
     ]).start();
   }, [currentUserId, editFormQuery.data, fadeAnim, hydrate, slideAnim]);
-
-  const loadData = useCallback(async () => {
-    await editFormQuery.refetch();
-  }, [editFormQuery]);
 
   const { total, split: splitDraft } = form;
   // An untouched split keeps the saved rows (and their rounding) instead of being recalculated.
@@ -237,7 +225,7 @@ export default function EditExpenseScreen() {
         />
         <AsyncErrorState
           message={getFetchErrorMessage(loadError)}
-          onRetry={() => void loadData()}
+          onRetry={() => void editFormQuery.refetch()}
           title="Couldn't load expense"
         />
       </View>
@@ -250,7 +238,7 @@ export default function EditExpenseScreen() {
         <LinearGradient colors={gradients.screenBackground} style={StyleSheet.absoluteFill} />
         <AsyncErrorState
           message="This expense is no longer available."
-          onRetry={() => void loadData()}
+          onRetry={() => void editFormQuery.refetch()}
           title="Couldn't load expense"
         />
       </View>
@@ -292,7 +280,7 @@ export default function EditExpenseScreen() {
               )}
             </TouchableOpacity>
         )}>
-        <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
           {editFormQuery.data?.expense?.recurringRuleId && (
             <View
               testID="edit-expense-recurring-banner"
@@ -318,7 +306,7 @@ export default function EditExpenseScreen() {
                   testID="edit-future-rule-from-expense-button"
                   accessibilityRole="button"
                   accessibilityLabel="Edit future recurring expenses"
-                  onPress={() => router.push(`/recurring-expenses/edit/${recurringRuleId}` as any)}
+                  onPress={() => router.push(`/recurring-expenses/edit/${recurringRuleId}`)}
                   style={[
                     styles.recurringNoticeAction,
                     {
@@ -441,7 +429,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 115,
   },
-  content: {},
   splitSection: { marginBottom: 24 },
   amountSection: {
     gap: 8,

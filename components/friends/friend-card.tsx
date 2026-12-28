@@ -1,9 +1,11 @@
 import { ThemedText } from '@/components/themed-text';
-import { IconSymbol } from '@/components/ui/icon-symbol';
+import { SwipeAction } from '@/components/ui/swipe-action';
 import { UserAvatar } from '@/components/ui/user-avatar';
+import { useSurfacePalette } from '@/hooks/use-surface-palette';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import type { FriendRelationshipProjection } from '@/services/friend-detail-service';
-import type { User } from '@/types/database';
+import { SETTLED_BALANCE_THRESHOLD } from '@/services/group-balance';
+import type { FriendSummary } from '@/services/friend-summary-service';
 import { useCurrency } from '@/contexts/currency-context';
 import { formatCurrency } from '@/utils/currency';
 import { getDisplayName, getVisibleEmail } from '@/utils/validation';
@@ -11,54 +13,17 @@ import { memo, useMemo } from 'react';
 import { outstandingCurrencyTotals } from '@/utils/friend-currency-balances';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import type { SharedValue } from 'react-native-reanimated';
-import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 
-interface UserWithBalance extends User {
-  balance: number;
-  recentExpenses?: import('@/types/database').Expense[];
-  relationship?: FriendRelationshipProjection;
-}
+type FriendCardFriend = FriendSummary & { relationship?: FriendRelationshipProjection };
 
 interface FriendCardProps {
-  friend: UserWithBalance;
-  onPress?: (friend: UserWithBalance) => void;
-  onDelete?: (friend: UserWithBalance) => void;
+  friend: FriendCardFriend;
+  onPress?: (friend: FriendCardFriend) => void;
+  onDelete?: (friend: FriendCardFriend) => void;
 }
-
-const SETTLED_BALANCE_THRESHOLD = 0.01;
 
 function normalizeDisplayBalance(balance: number) {
   return Math.abs(balance) < SETTLED_BALANCE_THRESHOLD ? 0 : balance;
-}
-
-function formatBreakdownAmount(currency: string, amount: number) {
-  return formatCurrency(amount, currency);
-}
-
-function FriendDeleteAction({
-  translation,
-  onDelete,
-}: {
-  translation: SharedValue<number>;
-  onDelete: () => void;
-}) {
-  const actionStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, -translation.get() / 80)),
-  }));
-
-  return (
-    <Reanimated.View style={[styles.swipeActionRight, actionStyle]}>
-      <TouchableOpacity
-        onPress={onDelete}
-        style={styles.swipeActionButton}
-        accessibilityRole="button"
-        accessibilityLabel="Delete">
-        <IconSymbol name="trash.fill" size={20} color="#fff" />
-        <ThemedText style={styles.swipeActionText}>Delete</ThemedText>
-      </TouchableOpacity>
-    </Reanimated.View>
-  );
 }
 
 function areFriendCardPropsEqual(prev: FriendCardProps, next: FriendCardProps): boolean {
@@ -93,6 +58,7 @@ function areFriendCardPropsEqual(prev: FriendCardProps, next: FriendCardProps): 
 
 function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
   const { colors, friends: friendsTheme, isDark } = useThemeColors();
+  const surface = useSurfacePalette();
   const { currency: preferredCurrency, formatCurrency: formatCurrencyContext } = useCurrency();
   // Balances in different currencies are never added together: one
   // outstanding currency shows its amount; several show a count, with each
@@ -167,34 +133,20 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
         ? colors.error
         : colors.tint;
 
-  const cardStyle = useMemo(
-    () => (isDark ? {
-      backgroundColor: '#000000',
-      borderWidth: 0,
-      borderColor: 'rgba(255, 255, 255, 0.08)',
-      shadowColor: '#64748b',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 4,
-      elevation: 1,
-    } : {
-      backgroundColor: '#ffffff',
-      borderWidth: 0,
-      shadowColor: '#475569',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.09,
-      shadowRadius: 0,
-      elevation: 1,
-    }),
-    [isDark]
-  );
-
   return (
     <ReanimatedSwipeable
       renderRightActions={onDelete ? (_progress, translation) => (
-        <FriendDeleteAction
+        <SwipeAction
           translation={translation}
-          onDelete={() => onDelete(friend)}
+          side="right"
+          backgroundColor="#ef4444"
+          iconColor="#fff"
+          icon="trash.fill"
+          label="Delete"
+          onPress={() => onDelete(friend)}
+          accessibilityLabel="Delete"
+          marginBottom={12}
+          borderRadius={16}
         />
       ) : undefined}
       overshootRight={false}
@@ -203,7 +155,7 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
       enableTrackpadTwoFingerGesture
       containerStyle={{ overflow: 'visible' }}>
       <TouchableOpacity
-        style={[styles.card, cardStyle]}
+        style={[styles.card, surface.card]}
         onPress={() => onPress?.(friend)}
         activeOpacity={0.7}>
         <View style={styles.topSection}>
@@ -281,7 +233,7 @@ function FriendCardInner({ friend, onPress, onDelete }: FriendCardProps) {
                       <ThemedText numberOfLines={1} style={[styles.balanceBreakdownText, { color: branchTextColor }]}>
                         {item.direction === 'you_are_owed' ? `${displayName} owes you` : `You owe ${displayName}`}{' '}
                         <ThemedText style={{ color: item.direction === 'you_are_owed' ? colors.success : colors.error }}>
-                          {formatBreakdownAmount(item.currency, item.amount)}
+                          {formatCurrency(item.amount, item.currency)}
                         </ThemedText>{' '}
                         {item.label}
                       </ThemedText>
@@ -332,11 +284,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
-  },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '700',
-    lineHeight: 22,
   },
   headerInfoContainer: {
     flex: 1,
@@ -421,28 +368,5 @@ const styles = StyleSheet.create({
   settledText: {
     fontSize: 13,
     fontWeight: '500',
-  },
-  chevron: {
-    marginLeft: 8,
-  },
-  swipeActionRight: {
-    backgroundColor: '#ef4444',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-    width: 80,
-    borderRadius: 16,
-    marginBottom: 12,
-  },
-  swipeActionButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 80,
-    height: '100%',
-    gap: 4,
-  },
-  swipeActionText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
   },
 });

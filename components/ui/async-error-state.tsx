@@ -9,7 +9,6 @@ export type AsyncErrorStateProps = {
   title?: string;
   message: string;
   onRetry?: () => void;
-  retryLabel?: string;
   /** `compact` fits inline rows (e.g. profile stats); `full` fills tab content */
   variant?: 'full' | 'compact';
 };
@@ -18,7 +17,6 @@ export function AsyncErrorState({
   title = "Couldn't load",
   message,
   onRetry,
-  retryLabel = 'Try again',
   variant = 'full',
 }: AsyncErrorStateProps) {
   const { colors, isDark } = useThemeColors();
@@ -49,7 +47,7 @@ export function AsyncErrorState({
       </ThemedText>
       {onRetry ? (
         <ThemedButton
-          label={retryLabel}
+          label="Try again"
           onPress={onRetry}
           style={[styles.retryBtn, compact && styles.retryBtnCompact]}
         />

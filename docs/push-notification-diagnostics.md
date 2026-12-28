@@ -16,25 +16,26 @@ If the immediate wake-up fails, the scheduled worker picks up the pending rows.
 The wake-up contains a short-lived, one-use nonce and no service-role key;
 the worker uses its server-side key for database access.
 
-The expense record and initial splits are separate database requests. The
-expense notification is enqueued when the initial split insert succeeds.
+The app creates an expense and its splits in one `create_expense` call. Older
+apps still insert them in two requests. In both cases the notification is
+enqueued when the split insert succeeds.
 
 ## Setup for each Supabase environment
 
 1. Apply `20261113040000_push_receipt_tracking.sql` before deploying the
    updated `send-push-notification` and new `process-push-receipts` functions.
    Review the currently deployed function before replacing it. The worker
-   accepts only the configured scheduler bearer token; its gateway JWT
-   verification is disabled in `supabase/config.toml`. If
+   accepts the configured scheduler bearer token or a one-use wake-up id, which
+   it consumes in the database; its gateway JWT verification is disabled in
+   `supabase/config.toml`. If
    `RECURRING_EXPENSE_SERVICE_ROLE_KEY` is set, the worker expects that value;
    otherwise it expects `SUPABASE_SERVICE_ROLE_KEY`.
    Deploy the compatible `send-push-notification` function before activating
    the outbox. Apply `20261113050000_transactional_push_outbox.sql` and
    `20261113060000_immediate_push_wakeup.sql`, then deploy the updated
-   `process-push-receipts` worker. The outbox starts disabled: old apps continue
-   to send expense notifications until it is enabled. The compatible sender
-   removes only recipients already covered by the queue. The released v1.0.29
-   app does not send payment notifications itself.
+   `process-push-receipts` worker. The outbox starts disabled, and
+   `send-push-notification` rejects `expense_added` and settlement types, so no
+   expense or payment notifications are sent until step 5.
 2. Ensure `SUPABASE_URL` and a valid service-role key are available to both
    functions. Both prefer `RECURRING_EXPENSE_SERVICE_ROLE_KEY` when configured,
    otherwise they use the platform-provided `SUPABASE_SERVICE_ROLE_KEY`.
@@ -75,17 +76,16 @@ expense notification is enqueued when the initial split insert succeeds.
    update private.push_notification_rollout set enabled = true where singleton;
    ```
 
-   Test an expense from an old app and a new app, plus a payment, before
-   releasing the new app. The production build workflow checks this switch
+   Test an expense and a payment before releasing the app. The production build workflow checks this switch
    before submitting builds. Its first run may apply the migration and stop
    at that check; finish setup and rerun the workflow. Do not turn the switch
-   off after releasing the new app: that app relies on the server for expense
-   and payment notifications. The switch does not replay events created while
+   off after a release: the app relies on the server for expense and payment
+   notifications. The switch does not replay events created while
    disabled.
 
-The legacy sender filter is temporary. Before removing it, check app-version
-adoption and decide how to handle remaining older installations: those apps
-can otherwise send a second expense notification alongside the server.
+Older apps that still try to send their own expense notification cannot cause a
+duplicate: `send-push-notification` rejects both `expense_added` and the old
+token-based request.
 
 ## Testing and operations
 

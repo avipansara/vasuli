@@ -1,33 +1,27 @@
 import { StyleSheet, Text, type TextProps } from 'react-native';
 
-import { useThemeColor } from '@/hooks/use-theme-color';
+import { useThemeColors } from '@/hooks/use-theme-colors';
 
 export type ThemedTextProps = TextProps & {
-  lightColor?: string;
-  darkColor?: string;
-  type?: 'default' | 'title' | 'defaultSemiBold' | 'subtitle' | 'link' | 'header';
+  type?: 'default' | 'title' | 'defaultSemiBold' | 'subtitle' | 'header';
 };
 
 export function ThemedText({
   style,
-  lightColor,
-  darkColor,
   type = 'default',
   ...rest
 }: ThemedTextProps) {
-  const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
-  const tintColor = useThemeColor({}, 'tint');
+  const { colors } = useThemeColors();
 
   return (
     <Text
       style={[
         styles.base,
-        { color },
+        { color: colors.text },
         type === 'default' ? styles.default : undefined,
         type === 'title' ? styles.title : undefined,
         type === 'defaultSemiBold' ? styles.defaultSemiBold : undefined,
         type === 'subtitle' ? styles.subtitle : undefined,
-        type === 'link' ? [styles.link, { color: tintColor }] : undefined,
         type === 'header' ? styles.header : undefined,
         style,
       ]}
@@ -65,10 +59,5 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 16,
     fontFamily: 'Manrope_600SemiBold',
-  },
-  link: {
-    lineHeight: 24,
-    fontSize: 14,
-    fontFamily: 'Manrope_500Medium',
   },
 });

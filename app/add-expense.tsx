@@ -22,7 +22,7 @@ import { useCurrency } from '@/contexts/currency-context';
 import { useRecurringExpenseMutations } from '@/hooks/use-recurring-expense-mutations';
 import { useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import type { RecurringExpenseCadence, RecurringExpenseRuleInput } from '@/types/database';
-import { formatDate } from '@/utils/date';
+import { formatDate, toLocalDateString } from '@/utils/date';
 import { getGroupExpenseParticipant } from '@/utils/group-expense-participants';
 import { getInitialPostingState } from '@/utils/recurring-schedule';
 import { getRecurringSplitType } from '@/utils/recurring-edit-form';
@@ -35,7 +35,6 @@ import {
 } from '@/utils/split-target';
 import {
   ruleToExpenseDetails,
-  toLocalDateString,
   toRecurringParticipants,
   validateRecurringSchedule,
 } from '@/utils/expense-form';
@@ -43,7 +42,7 @@ import {
   ExpenseParticipant,
   SplitMethod,
   SplitType,
-} from '@/components/expenses';
+} from '@/components/expenses/expense-split-types';
 import {
   ExpenseAmountField,
   ExpenseDateField,
@@ -59,6 +58,7 @@ import { RecurringSavedCard } from '@/components/expenses/recurring-saved-card';
 import type { RecurringSaveResult } from '@/utils/recurring-save-summary';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
 import { useExpenseMutations } from '@/hooks/use-expense-mutations';
+import { useGroupFormMembers } from '@/hooks/use-group-form-members';
 import { getExpenseSaveErrorMessage } from '@/services/expense-write-error';
 import NetInfo from '@react-native-community/netinfo';
 import { useQuery } from '@tanstack/react-query';
@@ -77,10 +77,6 @@ import {
 } from 'react-native';
 
 export default function AddExpenseScreen() {
-  return <ExpenseForm />;
-}
-
-function ExpenseForm() {
   const { colors, settle, isDark } = useThemeColors();
   const { user } = useAuth();
   const { currency: preferredCurrency } = useCurrency();
@@ -108,7 +104,7 @@ function ExpenseForm() {
   const [postingCheckMessage, setPostingCheckMessage] = useState('');
   const recurringSaveLockRef = useRef(false);
   const [recurringSuccess, setRecurringSuccess] = useState<RecurringSaveResult | null>(null);
-  const [splitType, setSplitType] = useState<SplitType>(preselectedFriendId ? SplitType.FRIENDS : (preselectedGroupId ? SplitType.GROUP : SplitType.GROUP));
+  const [splitType, setSplitType] = useState<SplitType>(preselectedFriendId ? SplitType.FRIENDS : SplitType.GROUP);
   const [selectedGroupId, setSelectedGroupId] = useState(preselectedGroupId || '');
   const groupsQuery = useQuery({
     queryKey: queryKeys.expenses.formGroups(currentUserId),
@@ -120,16 +116,7 @@ function ExpenseForm() {
     enabled: !!currentUserId,
     queryFn: () => userService.getUserFriends(currentUserId),
   });
-  const groupMembersQuery = useQuery({
-    queryKey: queryKeys.expenses.formMembers(selectedGroupId),
-    enabled: !!selectedGroupId,
-    queryFn: async () => {
-      const members = await groupService.getMembers(selectedGroupId);
-      const memberIds = members.map(member => member.userId);
-      const memberUsers = await userService.getByIds(memberIds);
-      return { memberIds, memberUsers };
-    },
-  });
+  const groupMembersQuery = useGroupFormMembers(selectedGroupId);
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const friends = useMemo(() => friendsQuery.data ?? [], [friendsQuery.data]);
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(preselectedFriendId ? [preselectedFriendId] : []);
@@ -394,7 +381,7 @@ function ExpenseForm() {
       }
       if (outcome.status === 'inspect') {
         setShowRecurringReview(false);
-        router.push(`/recurring-expenses/${outcome.existingRuleId}` as never);
+        router.push(`/recurring-expenses/${outcome.existingRuleId}`);
         return;
       }
       if (outcome.status !== 'created') return;
@@ -491,7 +478,7 @@ function ExpenseForm() {
     <TouchableOpacity
       testID="add-expense-submit-button"
       accessibilityRole="button"
-      accessibilityLabel={recurringSuccess ? 'Recurring expense saved' : isRecurring ? 'Review recurring expense' : 'Add expense'}
+      accessibilityLabel={isRecurring ? 'Review recurring expense' : 'Add expense'}
       accessibilityState={{ disabled: actionDisabled, busy: loading || recurringSaving || recurringMutations.create.isPending }}
       onPress={handleHeaderAction}
       disabled={actionDisabled}
@@ -508,7 +495,7 @@ function ExpenseForm() {
         <ActivityIndicator size="small" color={settle.buttonText} />
       ) : (
         <ThemedText style={[styles.headerButtonText, { color: !actionDisabled ? settle.buttonText : (isDark ? '#bbcabf' : '#6B7280') }]}>
-          {recurringSuccess ? 'Saved' : isRecurring ? 'Review schedule' : 'Add expense'}
+          {isRecurring ? 'Review schedule' : 'Add expense'}
         </ThemedText>
       )}
     </TouchableOpacity>
@@ -532,7 +519,7 @@ function ExpenseForm() {
             <RecurringSavedCard
               result={recurringSuccess}
               postingCheckMessage={postingCheckMessage}
-              onViewAll={() => router.push('/recurring-expenses' as never)}
+              onViewAll={() => router.push('/recurring-expenses')}
             />
           ) : (
             <>

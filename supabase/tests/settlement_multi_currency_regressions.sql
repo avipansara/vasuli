@@ -162,8 +162,7 @@ BEGIN
   END IF;
 END $$;
 
--- The friend list reads every currency: direct debts in GBP and USD both count
--- (they used to be dropped when the direct balance spanned two currencies),
+-- The friend list reads every currency: direct debts in GBP and USD both count,
 -- and each direct currency is returned on its own.
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _mc_ids;

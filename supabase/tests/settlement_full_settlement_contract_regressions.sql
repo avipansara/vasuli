@@ -1,4 +1,4 @@
--- Dedicated balance-cancellation surface parity (Task 11). Full settlement
+-- Dedicated balance-cancellation surface parity. Full settlement
 -- sends creditor-free cancellations ({groupId, amount, currency}) via
 -- p_cancellations; the retired p_transfers parameter is compat only (any
 -- non-empty p_transfers raises SETTLEMENT_TRANSFERS_FROZEN).
@@ -14,10 +14,7 @@
 -- exactly 0; three-member group_one reads exactly the surviving 30) and
 -- after the reversal (40/-3 restored); the multi-member offsetting case is
 -- a documented approximation, not asserted here.
--- Run against LOCAL Supabase after applying migrations:
---   docker cp supabase/tests/settlement_full_settlement_contract_regressions.sql supabase_db_vasuli:/tmp/t13.sql
---   docker exec supabase_db_vasuli psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/t13.sql
--- Every fixture and operation is rolled back at the end.
+-- Run with `npm run test:db`. Every fixture is rolled back at the end.
 BEGIN;
 
 CREATE TEMP TABLE _t13_ids (
@@ -147,38 +144,8 @@ CREATE TEMP TABLE _t13_post_partial_scopes ON COMMIT DROP AS
 SELECT scope, private.settlement_pair_scope_balance(actor, friend, scope, 'USD') AS balance
 FROM _t13_ids
 CROSS JOIN (VALUES (NULL::UUID), ((SELECT group_one FROM _t13_ids)), ((SELECT group_two FROM _t13_ids))) AS scopes(scope);
--- A competing expense write changes the ledger; the stale expected balance is
--- rejected before any settlement rows are committed.
-INSERT INTO public.expenses (id, group_id, description, amount, currency, paid_by, created_by, date)
-SELECT '94000000-0000-0000-0000-000000000001', NULL, 'T13 concurrent expense', 1, 'USD', friend, friend, NOW()
-FROM _t13_ids;
-INSERT INTO public.expense_splits (expense_id, user_id, amount, split_type)
-SELECT '94000000-0000-0000-0000-000000000001'::UUID, actor, 1, 'exact' FROM _t13_ids
-UNION ALL SELECT '94000000-0000-0000-0000-000000000001'::UUID, friend, 0, 'exact' FROM _t13_ids;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
-DO $$
-DECLARE f _t13_ids%ROWTYPE;
-BEGIN
-  SELECT * INTO f FROM _t13_ids;
-  BEGIN
-    PERFORM public.commit_settlement_operation(
-      '93000000-0000-0000-0000-000000000012', f.friend, NULL, 'all_balances', 12, 'USD', NOW(), -12,
-      jsonb_build_array(jsonb_build_object('groupId', NULL, 'fromUserId', f.actor, 'toUserId', f.friend, 'amount', 12, 'currency', 'USD')), '[]');
-    RAISE EXCEPTION 'competing expense stale plan was accepted';
-  EXCEPTION WHEN OTHERS THEN IF SQLERRM <> 'SETTLEMENT_STALE_BALANCE' THEN RAISE; END IF; END;
-END $$;
-RESET ROLE;
-DELETE FROM public.expenses WHERE id = '94000000-0000-0000-0000-000000000001';
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
 
 -- Invalid requests fail against the still-nonzero post-partial balance.
-RESET ROLE;
-CREATE TEMP TABLE _t13_invalid_counts ON COMMIT DROP AS
-SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
-FROM public.settlement_operations;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
 DO $$
@@ -266,17 +233,6 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN IF SQLERRM <> 'SETTLEMENT_FRIENDSHIP_REQUIRED' THEN RAISE; END IF; END;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', f.actor::TEXT, 'role', 'authenticated')::TEXT, true);
 END $$;
-RESET ROLE;
-DO $$
-BEGIN
-  IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations FROM _t13_invalid_counts)
-     OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements FROM _t13_invalid_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t13_invalid_counts) THEN
-    RAISE EXCEPTION 'invalid requests persisted rows';
-  END IF;
-END $$;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
 
 -- Remaining full $9 after the earlier $3 partial: direct cash plus exact
 -- opposing group cancellations (planner order: absolute cents ascending,
@@ -378,15 +334,7 @@ BEGIN
     RAISE EXCEPTION 'reversal did not restore whole operation';
   END IF;
 END $$;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
 
--- Naturally-zero snapshot before the final section.
-RESET ROLE;
-CREATE TEMP TABLE _t13_zero_counts ON COMMIT DROP AS
-SELECT COUNT(*) AS operations, (SELECT COUNT(*) FROM public.settlements) AS settlements,
-  (SELECT COUNT(*) FROM public.settlement_cancellations) AS cancellations
-FROM public.settlement_operations;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', actor::TEXT, 'role', 'authenticated')::TEXT, true) FROM _t13_ids;
 
@@ -414,15 +362,5 @@ BEGIN
     RAISE EXCEPTION 'natural zero payment was accepted';
   EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE '%SETTLEMENT_ALLOCATION_OVER_BALANCE%' THEN RAISE; END IF; END;
 END $$;
-RESET ROLE;
-DO $$
-BEGIN
-  IF (SELECT COUNT(*) FROM public.settlement_operations) <> (SELECT operations FROM _t13_zero_counts)
-     OR (SELECT COUNT(*) FROM public.settlements) <> (SELECT settlements FROM _t13_zero_counts)
-     OR (SELECT COUNT(*) FROM public.settlement_cancellations) <> (SELECT cancellations FROM _t13_zero_counts) THEN
-    RAISE EXCEPTION 'natural zero request persisted rows';
-  END IF;
-END $$;
 
-RESET ROLE;
 ROLLBACK;

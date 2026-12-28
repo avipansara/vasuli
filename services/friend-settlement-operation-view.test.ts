@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFriendSettlementOperationActivity,
   getFriendOperationDisplayKind,
-  type FriendSettlementOperationItem,
 } from '@/services/friend-settlement-operation-view';
 import { createFriendDetailModule } from '@/services/friend-detail-module';
-import type { FriendActivityItem, FriendDetailData } from '@/services/friend-detail-service';
+import type { FriendActivityItem, FriendDetailData, FriendSettlementOperationItem } from '@/services/friend-detail-service';
 import type { SettlementOperationStatusRecord } from '@/services/settlement-operation-projection';
 import type { SettlementCancellation } from '@/types/database';
 

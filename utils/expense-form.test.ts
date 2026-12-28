@@ -7,7 +7,6 @@ import {
   expenseDetailsReducer,
   getRecurringScheduleIssueMessage,
   ruleToExpenseDetails,
-  toLocalDateString,
   toRecurringParticipants,
   validateRecurringSchedule,
 } from './expense-form';
@@ -130,8 +129,4 @@ describe('ruleToExpenseDetails', () => {
     expect(state.split.participantIds).toEqual(['a', 'b', me]);
     expect(state.split.values[me]).toBe('1');
   });
-});
-
-it('formats local calendar dates', () => {
-  expect(toLocalDateString(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
 });

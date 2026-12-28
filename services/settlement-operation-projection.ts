@@ -56,8 +56,6 @@ export type SettlementOperationProjection = {
   hasKnownPayment: boolean;
   /** True only when the operation is known to have no payment. Never guessed. */
   isZeroPayment: boolean;
-  /** True when no cash rows are visible but a payment cannot be ruled out. */
-  cashUnknown: boolean;
   /** Original (non-reversal) cash settlement rows. */
   allocations: Settlement[];
   /** Original (non-reversal) balance cancellations. */
@@ -100,65 +98,6 @@ function rowTimestamp(row: Settlement): number {
   return toFiniteTimestamp(row.date, 0);
 }
 
-/**
- * Split cash rows of a reversed operation into original vs compensating
- * records. The `settlements` table carries no `is_reversal` flag, so the
- * split uses explicit links only: row timestamps against the authoritative
- * `reversed_at`, falling back to mirrored-pair matching (same
- * group/currency/amount with swapped participants — exactly what
- * `reverse_settlement_operation` inserts). Notes text is never inspected.
- */
-function splitOriginalVsReversalSettlements(
-  rows: Settlement[],
-  status: SettlementOperationLifecycleStatus,
-  reversedAt?: number,
-): { original: Settlement[]; reversal: Settlement[] } {
-  if (status !== 'reversed' || rows.length === 0) {
-    return { original: rows, reversal: [] };
-  }
-
-  if (reversedAt !== undefined && Number.isFinite(reversedAt)) {
-    const original = rows.filter(row => rowTimestamp(row) < reversedAt);
-    const reversal = rows.filter(row => rowTimestamp(row) >= reversedAt);
-    if (original.length > 0 && reversal.length > 0) {
-      return { original, reversal };
-    }
-  }
-
-  return splitMirroredPairs(rows);
-}
-
-function settlementKey(row: Settlement): string {
-  return `${row.groupId ?? ''}|${row.currency}|${row.amount}`;
-}
-
-function splitMirroredPairs(rows: Settlement[]): { original: Settlement[]; reversal: Settlement[] } {
-  const ordered = [...rows].sort((a, b) => rowTimestamp(a) - rowTimestamp(b) || (a.id < b.id ? -1 : 1));
-  const unmatched = new Map<string, Settlement[]>();
-  const reversalIds = new Set<string>();
-
-  for (const row of ordered) {
-    const key = settlementKey(row);
-    const candidates = unmatched.get(key) ?? [];
-    // A compensating row swaps payer/payee while keeping group, amount, currency.
-    const mirrorIndex = candidates.findIndex(
-      candidate => candidate.fromUserId === row.toUserId && candidate.toUserId === row.fromUserId,
-    );
-    if (mirrorIndex >= 0) {
-      candidates.splice(mirrorIndex, 1);
-      reversalIds.add(row.id);
-    } else {
-      candidates.push(row);
-      unmatched.set(key, candidates);
-    }
-  }
-
-  return {
-    original: rows.filter(row => !reversalIds.has(row.id)),
-    reversal: rows.filter(row => reversalIds.has(row.id)),
-  };
-}
-
 function sumCash(rows: Settlement[]): number {
   const totalCents = rows.reduce((total, row) => total + Math.round(row.amount * 100), 0);
   return totalCents / 100;
@@ -174,17 +113,14 @@ function buildProjection(
   const isDeleted = status === 'reversed';
   const reversedAt = record?.reversedAt;
 
-  // Once the authorized operation read supplies lifecycle metadata, its
-  // reversal timestamp is the only authoritative boundary. Mirrored-pair
-  // inference is retained solely for operations read without metadata.
-  const { original: allocations, reversal: reversalSettlements } = record
-    ? (status === 'reversed' && reversedAt !== undefined
-      ? {
-          original: settlements.filter(row => rowTimestamp(row) < reversedAt),
-          reversal: settlements.filter(row => rowTimestamp(row) >= reversedAt),
-        }
-      : { original: settlements, reversal: [] })
-    : splitOriginalVsReversalSettlements(settlements, status, reversedAt);
+  // The reversal timestamp from the authorized operation read is the only
+  // boundary between original and compensating cash rows.
+  const { original: allocations, reversal: reversalSettlements } = status === 'reversed' && reversedAt !== undefined
+    ? {
+        original: settlements.filter(row => rowTimestamp(row) < reversedAt),
+        reversal: settlements.filter(row => rowTimestamp(row) >= reversedAt),
+      }
+    : { original: settlements, reversal: [] };
   // Balance cancellations carry an explicit `is_reversal` link. A stray
   // flagged row alone never deletes the operation; status above remains
   // authoritative. Originals clear, reversals negate through the balance netting.
@@ -200,11 +136,6 @@ function buildProjection(
   // Never derive zero-payment from missing/off-page rows: only an explicit
   // zero in operation metadata (with no visible cash) proves a clearing.
   const isZeroPayment = allocations.length === 0 && authoritativeCashTotal === 0;
-  const cashUnknown = allocations.length === 0
-    && !isZeroPayment
-    && (record
-      ? (authoritativeCashTotal === undefined ? cancellations.length > 0 : authoritativeCashTotal > 0)
-      : cancellations.length > 0);
 
   const firstCash = [...allocations].sort((a, b) => rowTimestamp(a) - rowTimestamp(b))[0];
   const firstCancellation = [...operationCancellations].sort((a, b) => a.createdAt - b.createdAt)[0];
@@ -241,7 +172,6 @@ function buildProjection(
     ...(authoritativeCashTotal !== undefined ? { authoritativeCashTotal } : {}),
     hasKnownPayment,
     isZeroPayment,
-    cashUnknown,
     allocations,
     cancellations: operationCancellations,
     reversalSettlements,
@@ -253,9 +183,8 @@ function buildProjection(
  * Group settlement and cancellation rows by stable operation identity.
  * Grouping keys on `operation_id` only — never names, dates, or amounts — so
  * distinct equal-amount operations stay distinct. Operations whose payment
- * rows are missing (off-page) keep `cashUnknown` instead of reading as
- * zero-payment. Rows without an operation ID are ignored: every payment
- * belongs to an operation since the 2026-12-09 legacy payment conversion.
+ * rows are missing (off-page) are never read as zero-payment. Rows without an
+ * operation ID are ignored, since every payment belongs to an operation.
  */
 export function projectSettlementOperations(input: SettlementOperationProjectionInput): SettlementOperationProjectionResult {
   const recordsByOperationId = new Map<string, SettlementOperationStatusRecord>();
@@ -306,28 +235,6 @@ export function operationAffectsGroup(projection: SettlementOperationProjection,
     || projection.cancellations.some(cancellation => cancellation.groupId === groupId)
     || projection.groupId === groupId
   );
-}
-
-/**
- * Resolve the settling pair for an operation from the best available client
- * evidence: authoritative operation metadata participants first, then sibling
- * cash rows of the same operation. Cash payer/payee are always the
- * settling pair, so any hit attributes the operation exactly. Returns `undefined` when nothing
- * identifies the pair (notably cancellation-only operations seen through the
- * group metadata reader, which deliberately strips participants).
- */
-export function resolveOperationPair(
-  operationId: string,
-  sources: {
-    operations?: SettlementOperationStatusRecord[];
-    settlements?: Settlement[];
-  },
-): readonly [string, string] | undefined {
-  const record = sources.operations?.find(entry => entry.operationId === operationId);
-  if (record?.fromUserId && record?.toUserId) return [record.fromUserId, record.toUserId];
-  const settlement = sources.settlements?.find(row => row.operationId === operationId);
-  if (settlement) return [settlement.fromUserId, settlement.toUserId];
-  return undefined;
 }
 
 /** Two cash rows for one operation with swapped participants and equal group/amount/currency imply compensation. */

@@ -1,4 +1,4 @@
--- create_expense / update_expense (pending migration
+-- create_expense / update_expense (migration
 -- 20261214100000_atomic_expense_writes.sql): an expense and its splits are
 -- written in one transaction, the splits must add up to the amount, and a
 -- rejected call leaves nothing behind. Legacy expenses whose splits are off by
@@ -7,31 +7,7 @@
 -- Run with `npm run test:db`. Every fixture is rolled back at the end.
 BEGIN;
 
-CREATE FUNCTION pg_temp.act_as(auth_id uuid) RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub', auth_id, 'role', 'authenticated')::text, true);
-END;
-$$;
-
--- Expect `stmt` to fail. When expected_code is not null, SQLERRM must equal it.
-CREATE FUNCTION pg_temp.expect_error(stmt text, expected_code text DEFAULT NULL)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  BEGIN
-    EXECUTE stmt;
-  EXCEPTION WHEN OTHERS THEN
-    IF expected_code IS NOT NULL AND SQLERRM IS DISTINCT FROM expected_code THEN
-      RAISE EXCEPTION 'Expected %, got %: %', expected_code, SQLERRM, stmt;
-    END IF;
-    RETURN;
-  END;
-  RAISE EXCEPTION 'Expected failure but statement succeeded: %', stmt;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION pg_temp.act_as(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION pg_temp.expect_error(text, text) TO authenticated;
+-- @include supabase/tests/helpers/session.sql
 
 -- 1. Only signed-in users can call the commands.
 DO $$

@@ -35,9 +35,6 @@ async function invokeSendPushNotification(
   for (const body of buildPushRequests(recipientUserIds, notification)) {
     const { data, error } = await supabase.functions.invoke('send-push-notification', { body });
     if (error) throw new Error(error.message || 'Could not send notification');
-    if (data && typeof data === 'object' && 'error' in data && data.error) {
-      throw new Error(String((data as { error: string }).error));
-    }
     if (data && typeof data === 'object' && 'rejected' in data && typeof data.rejected === 'number' && data.rejected > 0) {
       console.warn('Push notifications rejected by Expo:', data.rejected);
     }
@@ -137,61 +134,6 @@ export const notificationService = {
   ): Promise<number> {
     return invokeSendPushNotification(recipientUserIds, notification);
   },
-
-  async scheduleLocalNotification(
-    notification: PushNotificationData,
-    seconds: number = 0
-  ): Promise<string> {
-    const notificationId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: notification.title,
-        body: notification.body,
-        data: { ...notification.data, type: notification.type },
-        sound: true,
-      },
-      trigger: seconds > 0 ? { seconds, repeats: false } as Notifications.TimeIntervalTriggerInput : null,
-    });
-
-    return notificationId;
-  },
-
-  async cancelNotification(notificationId: string): Promise<void> {
-    await Notifications.cancelScheduledNotificationAsync(notificationId);
-  },
-
-  async cancelAllNotifications(): Promise<void> {
-    await Notifications.cancelAllScheduledNotificationsAsync();
-  },
-
-  async getBadgeCount(): Promise<number> {
-    return await Notifications.getBadgeCountAsync();
-  },
-
-  async setBadgeCount(count: number): Promise<void> {
-    await Notifications.setBadgeCountAsync(count);
-  },
-
-  async clearBadge(): Promise<void> {
-    await Notifications.setBadgeCountAsync(0);
-  },
-
-  addNotificationReceivedListener(
-    listener: (notification: Notifications.Notification) => void
-  ) {
-    return Notifications.addNotificationReceivedListener(listener);
-  },
-
-  addNotificationResponseReceivedListener(
-    listener: (response: Notifications.NotificationResponse) => void
-  ) {
-    return Notifications.addNotificationResponseReceivedListener(listener);
-  },
-
-  removeNotificationSubscription(
-    subscription: Notifications.EventSubscription
-  ) {
-    subscription.remove();
-  },
 };
 
 export const createExpenseUpdatedNotification = (
@@ -237,26 +179,20 @@ export const createMemberAddedNotification = (
 });
 
 export const createInvitationNotification = (
-  inviterName: string,
-  groupName?: string
+  inviterName: string
 ): PushNotificationData => ({
   type: 'invitation_sent',
   title: '📨 New Invitation',
-  body: groupName
-    ? `${inviterName} invited you to join "${groupName}"`
-    : `${inviterName} sent you a friend request`,
-  data: { inviterName, groupName },
+  body: `${inviterName} sent you a friend request`,
+  data: { inviterName },
 });
 
 export const createInvitationAcceptedNotification = (
   accepterName: string,
-  groupName?: string,
   friendId?: string,
 ): PushNotificationData => ({
   type: 'invitation_accepted',
   title: '✅ Invitation Accepted',
-  body: groupName
-    ? `${accepterName} joined "${groupName}"`
-    : `${accepterName} accepted your friend request`,
-  data: { accepterName, groupName, friendId },
+  body: `${accepterName} accepted your friend request`,
+  data: { accepterName, friendId },
 });

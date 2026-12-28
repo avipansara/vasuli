@@ -69,11 +69,7 @@ export function AddMemberModal({
         onPress={() => toggleUser(item.id)}
         style={({ pressed }) => [
           styles.userRow,
-          {
-            backgroundColor: 'transparent',
-            borderWidth: 0,
-            opacity: pressed ? 0.72 : 1,
-          },
+          { opacity: pressed ? 0.72 : 1 },
         ]}>
         <UserAvatar
           name={item.name}
@@ -205,7 +201,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 12,
-    borderWidth: 1,
     marginBottom: 8,
   },
   avatar: {
@@ -214,9 +209,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 16,
   },
   userDetails: {
     flex: 1,

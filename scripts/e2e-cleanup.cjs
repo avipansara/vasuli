@@ -164,10 +164,6 @@ async function main() {
     const staleBefore = process.env.E2E_STALE_BEFORE || null;
 
     if (staleRunId || staleBefore) {
-      if (process.argv.includes('--apply') && process.env.E2E_CLEANUP_CONFIRM !== 'delete') {
-        fail('Stale cleanup requires E2E_CLEANUP_CONFIRM=delete.');
-        return;
-      }
       if (!staleRunId || !staleBefore) {
         fail('Stale cleanup requires both E2E_STALE_RUN_ID and E2E_STALE_BEFORE.');
         return;
@@ -207,7 +203,7 @@ async function main() {
 
     // Run-scoped fixtures do not cover the two lifecycle journeys that create
     // Groups through the UI. Those helpers include this run ID in their names,
-    // so clear only this run's legacy records here. The SQL function enforces
+    // so clear only this run's groups here. The SQL function enforces
     // the E2E prefix and the host check above keeps this path away from
     // production.
     const legacyGroupPrefix = `${GROUP_PREFIX}${runId}`;

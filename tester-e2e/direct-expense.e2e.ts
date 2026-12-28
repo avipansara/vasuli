@@ -36,7 +36,7 @@ test('a friend expense appears on both the friend and Activity screens', async (
     await screen.getByTestId('expense-detail-edit-button').tap();
     const editAmount = screen.getByTestId('edit-expense-amount-input');
     await expect(editAmount).toBeVisible();
-    await replaceText(editAmount, 5, '20.00');
+    await replaceText(editAmount, '20.00');
     await device.dismissKeyboard();
     await screen.getByTestId('edit-expense-save-button').tap();
     await expect(screen.getByText('$20.00')).toBeVisible({ timeout: 20_000 });

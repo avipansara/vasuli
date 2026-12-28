@@ -13,7 +13,7 @@ export type ViewerPairBalance = {
  * debt from a member's global group balance.
  *
  * Group scope only: member rows on the group page must show the group
- * component, never the combined net that folds direct-ledger debt in.
+ * component, never the combined net that also counts debt outside it.
  */
 export function getViewerPairBalance(input: {
   pairTotals: GroupPairTotal[];
@@ -62,8 +62,8 @@ export type MemberGroupBalance = {
 
 /**
  * Each member's overall group balance, summed from the server's per-pair
- * group components (`get_group_pair_totals`). The pair totals are the
- * authoritative group ledger, so this only adds server numbers per currency;
+ * group components (`get_group_pair_totals`). The pair totals are
+ * authoritative, so this only adds server numbers per currency;
  * it never re-derives balances from expenses or settlements. Members with no
  * pair activity are settled.
  */

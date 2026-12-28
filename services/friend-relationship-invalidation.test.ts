@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  FRIEND_RELATIONSHIP_REALTIME_TABLES,
   invalidateFriendRelationshipSurfaces,
-  refreshFriendRelationshipSurfaces,
 } from '@/services/friend-relationship-invalidation';
 
 describe('friend relationship freshness contract', () => {
-  it('covers every persisted input that can change a relationship projection', () => {
-    expect(FRIEND_RELATIONSHIP_REALTIME_TABLES).toEqual([
-      'expenses',
-      'expense_splits',
-      'settlements',
-      'settlement_cancellations',
-      'groups',
-      'group_members',
-      'friendships',
-    ]);
-  });
-
   it('invalidates Home and one Friend detail together', async () => {
     const queryClient = { invalidateQueries: vi.fn().mockResolvedValue(undefined) };
 
@@ -29,15 +15,5 @@ describe('friend relationship freshness contract', () => {
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['friends', 'detail', 'current-user', 'friend-1'],
     });
-  });
-
-  it('invalidates caches before refreshing the settle-up read', async () => {
-    const queryClient = { invalidateQueries: vi.fn().mockResolvedValue(undefined) };
-    const refresh = vi.fn().mockResolvedValue(undefined);
-
-    await refreshFriendRelationshipSurfaces(queryClient, 'current-user', 'friend-1', refresh);
-
-    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(2);
-    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

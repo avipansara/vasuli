@@ -154,22 +154,6 @@ export const expenseService = {
     return (data || []).map(mapExpenseRow);
   },
 
-  async getByGroups(groupIds: string[]): Promise<Expense[]> {
-    const uniqueGroupIds = [...new Set(groupIds)].filter(Boolean);
-    if (uniqueGroupIds.length === 0) return [];
-
-    const { data, error } = await supabase
-      .from('expenses')
-      .select('*')
-      .in('group_id', uniqueGroupIds)
-      .is('deleted_at', null)
-      .order('date', { ascending: false });
-
-    if (error) throw error;
-
-    return (data || []).map(mapExpenseRow);
-  },
-
   async getSplits(expenseId: string): Promise<ExpenseSplit[]> {
     const { data, error } = await supabase
       .from('expense_splits')

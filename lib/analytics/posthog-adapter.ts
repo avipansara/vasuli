@@ -1,5 +1,4 @@
 import PostHog from 'posthog-react-native';
-import type { CaptureEvent } from '@posthog/core';
 import { POSTHOG_QUEUE_LIMIT, type AnalyticsConfig } from './config';
 import { filterOutboundEvent } from './outbound-filter';
 
@@ -45,11 +44,9 @@ export function createPostHogClient(config: AnalyticsConfig): PostHog {
     // Bounded offline queue owned by the SDK; oldest drops when full.
     flushAt: 20,
     maxQueueSize: POSTHOG_QUEUE_LIMIT,
-    before_send: (event: CaptureEvent | null) => {
+    before_send: event => {
       try {
-        return filterOutboundEvent(
-          event as unknown as Parameters<typeof filterOutboundEvent>[0],
-        ) as unknown as CaptureEvent;
+        return filterOutboundEvent(event);
       } catch (error) {
         console.warn('[Analytics] Outbound filter failed; dropping event:', error);
         return null;

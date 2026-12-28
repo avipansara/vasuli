@@ -52,23 +52,16 @@ describe('split validation', () => {
     );
 
     expect(result.splits).toBeNull();
-    expect(result.error).toContain('Current total: $30.01');
   });
 
   it('rejects negative values consistently for progress and save', () => {
     const values = { you: '-1', friend: '2' };
     expect(getSplitProgress(['you', 'friend'], 30, 'shares', values).isBalanced).toBe(false);
-    expect(calculateExpenseSplits(['you', 'friend'], 30, 'shares', values)).toEqual({
-      splits: null,
-      error: 'Split values must be zero or greater',
-    });
+    expect(calculateExpenseSplits(['you', 'friend'], 30, 'shares', values)).toEqual({ splits: null });
   });
 
   it('rejects shares when no participant has a positive share', () => {
-    expect(calculateExpenseSplits(['you', 'friend'], 30, 'shares', { you: '0', friend: '0' })).toEqual({
-      splits: null,
-      error: 'Please enter at least one share',
-    });
+    expect(calculateExpenseSplits(['you', 'friend'], 30, 'shares', { you: '0', friend: '0' })).toEqual({ splits: null });
   });
 
   describe('resolveExpenseSplits', () => {

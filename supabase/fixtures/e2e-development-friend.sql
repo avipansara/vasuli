@@ -1,5 +1,5 @@
 -- Development E2E fixture only.
--- Run this in the development Supabase SQL editor before settlements.test.js.
+-- Run this in the development Supabase SQL editor before tester-e2e/settlements.e2e.ts.
 -- Do not run against production.
 -- Replace the two placeholder emails below with local development account emails
 -- before running. Keep the populated SQL file out of source control.

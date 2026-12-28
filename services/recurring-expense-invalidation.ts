@@ -4,11 +4,10 @@ type QueryInvalidator = {
   invalidateQueries: (filters: { queryKey: readonly unknown[] }) => Promise<unknown>;
 };
 
-export function getRecurringRuleInvalidationKeys(userId: string, ruleId?: string): readonly (readonly unknown[])[] {
+export function getRecurringRuleInvalidationKeys(userId: string): readonly (readonly unknown[])[] {
   return [
     queryKeys.recurringExpenses.list(userId),
     queryKeys.recurringExpenses.detailScope(userId),
-    ...(ruleId ? [queryKeys.recurringExpenses.detail(userId, ruleId)] : []),
     queryKeys.recurringExpenses.occurrencesScope(userId),
   ];
 }
@@ -31,9 +30,8 @@ export function getPostedOccurrenceInvalidationKeys(userId: string): readonly (r
 export async function invalidateRecurringRule(
   queryClient: QueryInvalidator,
   userId: string,
-  ruleId?: string,
 ): Promise<void> {
-  await Promise.all(getRecurringRuleInvalidationKeys(userId, ruleId).map(queryKey =>
+  await Promise.all(getRecurringRuleInvalidationKeys(userId).map(queryKey =>
     queryClient.invalidateQueries({ queryKey }),
   ));
 }

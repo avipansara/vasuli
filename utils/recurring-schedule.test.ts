@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   getInitialPostingState,
-  getNextRecurringDate,
   getRecurringDueDates,
 } from './recurring-schedule';
 
 describe('recurring schedule calendar policy', () => {
-  describe('getNextRecurringDate', () => {
-
-    it('requires the original anchor when advancing a monthly date directly', () => {
-      expect(() => getNextRecurringDate('2026-02-28', 'monthly')).toThrow(
-        'original anchor day',
-      );
-    });
-  });
-
   describe('getRecurringDueDates', () => {
     it('includes the first and last due dates and excludes later dates', () => {
       expect(
@@ -24,16 +14,6 @@ describe('recurring schedule calendar policy', () => {
           cadence: 'monthly',
           anchorDay: 31,
           lastDueDate: '2026-03-31',
-        }),
-      ).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
-    });
-
-    it('derives the monthly anchor from the first date for full-list iteration', () => {
-      expect(
-        getRecurringDueDates({
-          firstDueDate: '2026-01-31',
-          throughDate: '2026-03-31',
-          cadence: 'monthly',
         }),
       ).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
     });

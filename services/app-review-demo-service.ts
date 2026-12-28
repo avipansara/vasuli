@@ -6,19 +6,9 @@ import { userService } from '@/services/user-service';
 import type { Expense, ExpenseSplit, Group, User } from '@/types/database';
 import { calculateExpenseSplits } from '@/utils/split-validation';
 
-
-type DemoFriend = {
-  name: string;
-  email: string;
-};
-
 type DemoParticipant = Pick<User, 'id' | 'name'>;
 
-const DEMO_FRIENDS: DemoFriend[] = [
-  { name: 'Maya Rao', email: 'maya.demo@vasuli.app' },
-  { name: 'Ben Carter', email: 'ben.demo@vasuli.app' },
-  { name: 'Sofia Kim', email: 'sofia.demo@vasuli.app' },
-];
+const DEMO_FRIEND_EMAILS = ['maya.demo@vasuli.app', 'ben.demo@vasuli.app', 'sofia.demo@vasuli.app'];
 
 function daysAgo(days: number): number {
   return Date.now() - days * 24 * 60 * 60 * 1000;
@@ -28,10 +18,10 @@ const DEMO_SETUP_HINT =
   'Run supabase/fixtures/app-review-demo-friends.sql for the reviewer account first.';
 
 /** Demo friends are seeded server-side; the app cannot create other people's profiles. */
-async function ensureDemoFriend(friend: DemoFriend): Promise<User> {
-  const existing = await userService.getByEmail(friend.email);
+async function ensureDemoFriend(email: string): Promise<User> {
+  const existing = await userService.getByEmail(email);
   if (existing) return existing;
-  throw new Error(`App Review demo friend ${friend.email} is missing. ${DEMO_SETUP_HINT}`);
+  throw new Error(`App Review demo friend ${email} is missing. ${DEMO_SETUP_HINT}`);
 }
 
 async function ensureAcceptedFriendship(userId: string, friendId: string): Promise<void> {
@@ -155,7 +145,7 @@ async function ensureExpense(params: {
 export async function ensureAppReviewDemoData(user: Pick<User, 'id' | 'name' | 'email'>): Promise<void> {
   if (user.name !== 'Apple Reviewer') return;
 
-  const friends = await Promise.all(DEMO_FRIENDS.map(ensureDemoFriend));
+  const friends = await Promise.all(DEMO_FRIEND_EMAILS.map(ensureDemoFriend));
 
   for (const friend of friends) {
     await ensureAcceptedFriendship(user.id, friend.id);

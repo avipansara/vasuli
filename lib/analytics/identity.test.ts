@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'crypto';
-import {
-  buildDistinctIdInput,
-  buildGroupKeyInput,
-  deriveDistinctId,
-  deriveGroupKey,
-  pureJsSha256,
-} from './identity';
+import { buildDistinctIdInput, buildGroupKeyInput } from './domains';
+import { deriveDistinctId, deriveGroupKey, pureJsSha256 } from './identity';
 
 describe('identity hashing', () => {
   it('pureJsSha256 matches node crypto sha256 output across diverse inputs', () => {
@@ -26,7 +21,7 @@ describe('identity hashing', () => {
     }
   });
 
-  it('deriveDistinctId and deriveGroupKey succeed even when expo-crypto native module throws', async () => {
+  it('deriveDistinctId and deriveGroupKey hash their domain-separated inputs', async () => {
     const userUuid = '8470a257-22d7-4632-9c1a-5ff7b5a83a1b';
     const groupUuid = '9970a257-22d7-4632-9c1a-5ff7b5a83a1c';
 

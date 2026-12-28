@@ -31,12 +31,10 @@ export function AnimatedSplash({
   const [coin1X] = useState(() => new Animated.Value(0));
   const [coin1Y] = useState(() => new Animated.Value(0));
   const [coin1Opacity] = useState(() => new Animated.Value(0));
-  const [coin1Scale] = useState(() => new Animated.Value(1));
 
   const [coin2X] = useState(() => new Animated.Value(0));
   const [coin2Y] = useState(() => new Animated.Value(0));
   const [coin2Opacity] = useState(() => new Animated.Value(0));
-  const [coin2Scale] = useState(() => new Animated.Value(1));
 
   // Text animations
   const [textOpacity] = useState(() => new Animated.Value(0));
@@ -423,7 +421,6 @@ export function AnimatedSplash({
         <View style={[styles.particleCircle, { backgroundColor: isDark ? '#22D3EE' : '#059669' }]} />
       </Animated.View>
 
-      {/* Main Content */}
       <View style={styles.content}>
         {/* Pulsing Glow Effect */}
         <Animated.View
@@ -522,7 +519,6 @@ export function AnimatedSplash({
                 transform: [
                   { translateX: coin1X },
                   { translateY: coin1Y },
-                  { scale: coin1Scale },
                 ],
               },
             ]}>
@@ -542,7 +538,6 @@ export function AnimatedSplash({
                 transform: [
                   { translateX: coin2X },
                   { translateY: coin2Y },
-                  { scale: coin2Scale },
                 ],
               },
             ]}>
@@ -554,7 +549,6 @@ export function AnimatedSplash({
           </Animated.View>
         </View>
 
-        {/* App Name */}
         <Animated.View
           style={[
             styles.textContainer,
@@ -725,49 +719,5 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: 100,
-  },
-  // Full body person styles
-  personFull: {
-    alignItems: 'center',
-  },
-  head: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    marginBottom: 4,
-  },
-  bodyContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  arm: {
-    width: 8,
-    height: 32,
-    borderRadius: 4,
-  },
-  leftArm: {
-    transform: [{ rotate: '20deg' }],
-    marginRight: -2,
-    marginTop: 4,
-  },
-  rightArm: {
-    transform: [{ rotate: '-20deg' }],
-    marginLeft: -2,
-    marginTop: 4,
-  },
-  torso: {
-    width: 24,
-    height: 36,
-    borderRadius: 6,
-  },
-  legsContainer: {
-    flexDirection: 'row',
-    gap: 4,
-    marginTop: -2,
-  },
-  leg: {
-    width: 10,
-    height: 28,
-    borderRadius: 5,
   },
 });

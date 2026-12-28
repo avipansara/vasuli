@@ -19,5 +19,5 @@ export function useMyInviteLink(userId: string | null | undefined) {
 
   const code = query.data;
   const url = userId ? `${INVITE_LINK_ORIGIN}${buildInvitePath(userId, undefined, code)}` : null;
-  return { url, hasCode: Boolean(code), isLoading: query.isLoading };
+  return { url, isLoading: query.isLoading };
 }

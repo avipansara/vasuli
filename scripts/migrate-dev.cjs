@@ -8,7 +8,6 @@ const path = require('node:path');
 // Usage: SUPABASE_DEV_PROJECT_ID=<id> SUPABASE_ACCESS_TOKEN=<token> node scripts/migrate-dev.cjs
 // Requires: SUPABASE_ACCESS_TOKEN and SUPABASE_DEV_PROJECT_ID
 
-const DEV_PROJECT_ID = process.env.SUPABASE_DEV_PROJECT_ID;
 const PENDING_DIR = path.resolve(__dirname, '../supabase/pending_migrations');
 
 function getPendingMigrationFiles() {
@@ -115,9 +114,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = {
-  getPendingMigrationFiles,
-  extractVersion,
-  DEV_PROJECT_ID,
-  PENDING_DIR,
-};
+module.exports = { extractVersion };

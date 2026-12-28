@@ -8,8 +8,6 @@ export function getRecurringStatusColor(
   switch (status) {
     case 'active': return colors.success;
     case 'paused': return pausedColor;
-    case 'stopped':
-    case 'ended': return colors.textSecondary;
     default: return colors.textSecondary;
   }
 }

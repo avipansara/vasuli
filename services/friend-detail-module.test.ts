@@ -66,7 +66,7 @@ describe('Friend detail module', () => {
       isUpdated: true,
     }];
     const module = createFriendDetailModule({
-      readAdapter: { getDetail: async () => ({ ...detail, relationship: { ...detail.relationship, activity: detailActivity } }) },
+      readAdapter: { getDetail: async () => ({ ...detail, activity: detailActivity }) },
       relationshipAdapter: {
         getRelationship: async () => ({
           directBalance: 120,
@@ -84,29 +84,13 @@ describe('Friend detail module', () => {
     });
   });
 
-  it('deletes an expense through the Friend detail action interface', async () => {
-    const module = createFriendDetailModule({
-      readAdapter: { getDetail: async () => detail },
-      expenseAdapter: {
-        delete: async () => undefined,
-      },
-    });
+  it('removes a Friend through the friendship adapter', async () => {
+    const remove = vi.fn(async () => undefined);
+    const module = createFriendDetailModule({ friendshipAdapter: { remove } });
 
-    await expect(module.deleteExpense({
-      expenseId: 'expense-1',
-      currentUserName: 'You',
-    })).resolves.toBeUndefined();
-  });
+    await module.removeFriend('current-user', 'friend-a');
 
-  it('removes a Friend through the Friend detail action interface', async () => {
-    const module = createFriendDetailModule({
-      readAdapter: { getDetail: async () => detail },
-      friendshipAdapter: {
-        remove: async () => undefined,
-      },
-    });
-
-    await expect(module.removeFriend('current-user', 'friend-a')).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledWith('current-user', 'friend-a');
   });
 
   it('rejects a reminder when the pair is already settled', async () => {
@@ -119,7 +103,6 @@ describe('Friend detail module', () => {
 
     await expect(module.remind({
       friendId: 'friend-a',
-      friendName: 'Asha',
       currentUserName: 'You',
       balance: 0,
     })).rejects.toThrow('No outstanding balance');
@@ -129,7 +112,7 @@ describe('Friend detail module', () => {
     const sendPushNotification = vi.fn(async () => 1);
     const module = createFriendDetailModule({ readAdapter: { getDetail: async () => detail }, notificationAdapter: { sendPushNotification } });
 
-    await expect(module.remind({ friendId: 'friend-a', friendName: 'Asha', currentUserName: 'Sam', balance: -12.5, currency: 'INR' })).resolves.toBe(true);
+    await expect(module.remind({ friendId: 'friend-a', currentUserName: 'Sam', balance: -12.5, currency: 'INR' })).resolves.toBe(true);
     expect(sendPushNotification).toHaveBeenCalledWith('friend-a', expect.objectContaining({
       type: 'expense_reminder',
       body: 'Sam is reminding you about the outstanding balance of ₹12.50',
@@ -139,7 +122,7 @@ describe('Friend detail module', () => {
   it('reports a reminder that reached no device', async () => {
     const module = createFriendDetailModule({ readAdapter: { getDetail: async () => detail }, notificationAdapter: { sendPushNotification: async () => 0 } });
 
-    await expect(module.remind({ friendId: 'friend-a', friendName: 'Asha', currentUserName: 'Sam', balance: 5, currency: 'USD' })).resolves.toBe(false);
+    await expect(module.remind({ friendId: 'friend-a', currentUserName: 'Sam', balance: 5, currency: 'USD' })).resolves.toBe(false);
   });
 
   it('keeps a deleted expense deleted when the notice fails', async () => {

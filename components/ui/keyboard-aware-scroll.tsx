@@ -16,7 +16,6 @@ import { IconSymbol } from './icon-symbol';
 interface KeyboardAwareScrollProps {
   children: React.ReactNode;
   contentContainerStyle?: any;
-  showDismissButton?: boolean;
   footer?: React.ReactNode;
   footerBackgroundColor?: string;
   testID?: string;
@@ -25,7 +24,6 @@ interface KeyboardAwareScrollProps {
 export function KeyboardAwareScroll({
   children,
   contentContainerStyle,
-  showDismissButton = true,
   footer,
   footerBackgroundColor,
   testID,
@@ -54,8 +52,7 @@ export function KeyboardAwareScroll({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
+      style={styles.container}>
       <ScrollView
         testID={testID}
         style={styles.scrollView}
@@ -66,8 +63,8 @@ export function KeyboardAwareScroll({
         {children}
       </ScrollView>
 
-      {/* Keyboard Dismiss Button - Shows when keyboard is visible (only on iOS or when Android keyboard doesn't have done button) */}
-      {showDismissButton && keyboardVisible && Platform.OS === 'ios' && (
+      {/* Done button, shown on iOS while the keyboard is open */}
+      {keyboardVisible && Platform.OS === 'ios' && (
         <View style={styles.dismissButtonContainer}>
           <TouchableOpacity
             testID="keyboard-dismiss-button"
@@ -87,7 +84,7 @@ export function KeyboardAwareScroll({
         </View>
       )}
 
-      {/* Footer - Always visible above keyboard */}
+      {/* Footer, hidden while the keyboard is open */}
       {footer && !keyboardVisible && (
         <View style={[styles.footerContainer, footerBackgroundColor ? { backgroundColor: footerBackgroundColor } : null]}>
           {!footerBackgroundColor && (
@@ -151,9 +148,5 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 60,
-  },
-  footerWithKeyboard: {
-    position: 'relative',
-    paddingBottom: 20,
   },
 });

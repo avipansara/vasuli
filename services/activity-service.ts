@@ -25,8 +25,7 @@ type ExpenseDetailsRow = {
   has_notes: boolean;
   split_count: number;
   other_participant_names: string[] | null;
-  /** Missing from servers that predate the column. */
-  other_participant_ids?: string[] | null;
+  other_participant_ids: string[] | null;
   other_participant_count: number;
   viewer_net: number | string;
   viewer_involved: boolean;
@@ -101,29 +100,9 @@ export const activityService = {
     return mapActivityRow(data);
   },
 
-  async getByUser(userId: string, limit?: number): Promise<Activity[]> {
-    let query = supabase
-      .from('activities')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-
-    if (limit) {
-      query = query.limit(limit);
-    }
-
-    const { data, error } = await query;
-
-    if (error) throw error;
-
-    return (data || []).map(mapActivityRow);
-  },
-
   async getUserActivities(limit?: number, offset?: number, search?: string): Promise<Activity[]> {
     // All filtering, ordering, and LIMIT/OFFSET pagination are handled by the
     // get_user_activities SECURITY DEFINER function in the database.
-    // This replaces the previous 6-query client-side merge where every page
-    // re-fetched unbounded datasets and discarded rows via Array.slice.
     const { data, error } = await supabase.rpc('get_user_activities', {
       p_limit:  limit  ?? 20,
       p_offset: offset ?? 0,
@@ -138,61 +117,11 @@ export const activityService = {
     return attachExpenseDetails((data || []).map(mapActivityRow));
   },
 
-  async getByGroup(groupId: string, limit?: number): Promise<Activity[]> {
-    let query = supabase
-      .from('activities')
-      .select('*')
-      .eq('group_id', groupId)
-      .order('created_at', { ascending: false });
-
-    if (limit) {
-      query = query.limit(limit);
-    }
-
-    const { data, error } = await query;
-
-    if (error) throw error;
-
-    return (data || []).map(mapActivityRow);
-  },
-
-  async delete(id: string): Promise<void> {
-    const { error } = await supabase
-      .from('activities')
-      .delete()
-      .eq('id', id);
-
-    if (error) throw error;
-  },
-
-  async deleteByTarget(targetId: string): Promise<void> {
-    const { error } = await supabase
-      .from('activities')
-      .delete()
-      .eq('target_id', targetId);
-
-    if (error) throw error;
-  },
-
   async getByTarget(targetId: string): Promise<Activity[]> {
     const { data, error } = await supabase
       .from('activities')
       .select('*')
       .eq('target_id', targetId)
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-
-    return (data || []).map(mapActivityRow);
-  },
-
-  async getByTargets(targetIds: string[]): Promise<Activity[]> {
-    if (targetIds.length === 0) return [];
-
-    const { data, error } = await supabase
-      .from('activities')
-      .select('*')
-      .in('target_id', targetIds)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -249,29 +178,6 @@ export const activityService = {
     });
   },
 
-  async logExpenseDeleted(params: {
-    expenseId: string;
-    userId: string;
-    userName: string;
-    description: string;
-    amount: number;
-    groupId?: string;
-    groupName?: string;
-    participantIds?: string[];
-  }): Promise<Activity> {
-    return this.create({
-      type: ActivityType.EXPENSE_DELETED,
-      userId: params.userId,
-      userName: params.userName,
-      targetId: params.expenseId,
-      groupId: params.groupId,
-      groupName: params.groupName,
-      description: `Deleted: ${params.description}`,
-      amount: params.amount,
-      metadata: params.participantIds ? { participantIds: params.participantIds } : undefined,
-    });
-  },
-
   async logSettlementCreated(params: {
     settlementId: string;
     fromUserId: string;
@@ -289,26 +195,6 @@ export const activityService = {
       groupId: params.groupId,
       groupName: params.groupName,
       description: `${params.fromUserName} paid ${params.toUserName}`,
-      amount: params.amount,
-    });
-  },
-
-  async logSettlementUpdated(params: {
-    settlementId: string;
-    userId: string;
-    userName: string;
-    amount: number;
-    groupId?: string;
-    groupName?: string;
-  }): Promise<Activity> {
-    return this.create({
-      type: ActivityType.SETTLEMENT_UPDATED,
-      userId: params.userId,
-      userName: params.userName,
-      targetId: params.settlementId,
-      groupId: params.groupId,
-      groupName: params.groupName,
-      description: `Updated settlement`,
       amount: params.amount,
     });
   },

@@ -79,14 +79,7 @@ export default function AddFriendScreen() {
 
   async function handlePrimaryAction() {
     const normalized = normalizeEmail(email);
-    if (!currentUserId || !normalized || !validEmail) {
-      Alert.alert('Enter a valid email', 'Use an email address to check whether they already use Vasuli.');
-      return;
-    }
-    if (lookupState !== 'found' || !matchedUser) {
-      Alert.alert('Still checking', 'Wait for Vasuli to finish checking this email.');
-      return;
-    }
+    if (!matchedUser || !normalized) return;
 
     setLoading(true);
     try {
@@ -281,17 +274,12 @@ export default function AddFriendScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  ambientGlow: { position: 'absolute', top: -150, right: -100, width: 330, height: 330, borderRadius: 200, backgroundColor: 'rgba(45, 212, 191, 0.06)' },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 48 },
   content: { gap: 22 },
   intro: { gap: 8, paddingTop: 10 },
-  title: { fontSize: 30, lineHeight: 36, fontFamily: 'Manrope_700Bold', letterSpacing: -0.5 },
   helper: { fontSize: 15, lineHeight: 22, maxWidth: 350 },
   fieldGroup: { gap: 9 },
   label: { fontSize: 14, fontFamily: 'Manrope_600SemiBold' },
-  inputShell: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 17, borderRadius: 18, borderWidth: 1 },
-  inputShellActive: { borderColor: 'rgba(45, 212, 191, 0.62)', backgroundColor: 'rgba(20, 47, 49, 0.92)' },
-  input: { flex: 1, fontSize: 16, fontFamily: 'Manrope_500Medium', paddingVertical: 0 },
   resultCard: { gap: 18, padding: 18, borderRadius: 20, borderWidth: 1, boxShadow: '0 10px 24px rgba(0, 0, 0, 0.18)' },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   avatar: { width: 50, height: 50, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(45, 212, 191, 0.18)', borderWidth: 1, borderColor: 'rgba(45, 212, 191, 0.42)' },
@@ -302,8 +290,6 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 13, fontFamily: 'Manrope_600SemiBold' },
   notFoundIcon: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   resultSupporting: { fontSize: 13 },
-  primaryButton: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  primaryButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
   optionsSection: { gap: 10, marginTop: 2 },
   sectionEyebrow: { fontSize: 13, fontWeight: '600', marginBottom: 2 },
   optionRow: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 14, borderRadius: 14 },

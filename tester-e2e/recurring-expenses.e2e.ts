@@ -126,7 +126,7 @@ test('a saved recurring expense can be edited through the shared split field', a
 
     const amount = screen.getByTestId('edit-recurring-amount');
     await expect(amount).toBeVisible({ timeout: 20_000 });
-    await replaceText(amount, 5, '30.00');
+    await replaceText(amount, '30.00');
     await device.dismissKeyboard();
     // The rule split uses the same field as add and edit, with the owner fixed as payer.
     await expect(screen.getByLabel(/2 people · \$15\.00 each/)).toBeVisible();

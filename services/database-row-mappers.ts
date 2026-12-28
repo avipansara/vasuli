@@ -190,14 +190,11 @@ export function mapExpenseSplitRow(row: ExpenseSplitRow): ExpenseSplit {
   };
 }
 
-export function mapSettlementRow(row: SettlementRow, options?: { preserveNullGroupId?: boolean }): Settlement {
+export function mapSettlementRow(row: SettlementRow): Settlement {
   return {
     id: row.id,
     operationId: optional(row.operation_id),
-    // create() and getByGroup() historically returned the raw nullable value.
-    // Keep that behavior during this mechanical refactor even though the
-    // domain type models an absent group as undefined.
-    groupId: options?.preserveNullGroupId ? row.group_id as unknown as string : optional(row.group_id),
+    groupId: optional(row.group_id),
     fromUserId: row.from_user_id,
     toUserId: row.to_user_id,
     amount: row.amount,

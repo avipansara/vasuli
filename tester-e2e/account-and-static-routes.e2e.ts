@@ -1,12 +1,6 @@
 import { test } from '@e2e-dev/mobile';
 import { expect } from 'e2e';
-import { openSignedInApp, openTab } from './helpers';
-
-async function openProfile(app: Parameters<typeof openSignedInApp>[0], screen: Parameters<typeof openSignedInApp>[1], device: Parameters<typeof openSignedInApp>[2]) {
-  await openSignedInApp(app, screen, device);
-  await openTab(screen, 'Profile');
-  await expect(screen.getByTestId('profile-screen')).toBeVisible();
-}
+import { openProfile, openSignedInApp } from './helpers';
 
 test('a restored or OTP-authenticated session reaches Friends', async ({ app, screen, device }) => {
   await openSignedInApp(app, screen, device);

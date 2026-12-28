@@ -1,5 +1,5 @@
 import type { Group, User } from '@/types/database';
-import { filterFriendsForExpenseSearch } from '@/utils/friend-search';
+import { filterFriendsForExpenseSearch, matchesTerms } from '@/utils/friend-search';
 
 /** Who an expense is shared with: one group, or you and one or more friends. */
 export type SplitTarget =
@@ -102,11 +102,6 @@ export function describeSplitTarget(
   };
 }
 
-/** Picking a group replaces the whole selection; tapping it again keeps it. */
-export function selectGroupInDraft(groupId: string): SplitTarget {
-  return { kind: 'group', groupId };
-}
-
 /**
  * Tapping a friend adds or removes them. Starting from a group switches to
  * just that friend, and removing the last friend leaves nothing selected.
@@ -122,12 +117,6 @@ export function toggleFriendInDraft(draft: SplitTarget | null, friendId: string)
 export function isFriendInDraft(draft: SplitTarget | null, friendId: string): boolean {
   return draft?.kind === 'friends' && draft.friendIds.includes(friendId);
 }
-
-const matchesTerms = (text: string, query: string) => {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack = text.toLowerCase();
-  return terms.every(term => haystack.includes(term));
-};
 
 export type SplitPickerSections<G, F> = {
   recent: { target: SplitTarget; label: SplitTargetLabel }[];

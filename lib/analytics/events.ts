@@ -33,8 +33,6 @@ export type AnalyticsEventName = (typeof ANALYTICS_EVENT_NAMES)[number];
 
 export type GroupSizeBucket = '2' | '3-5' | '6-10' | '11+';
 
-export type ExpenseInputMethod = 'manual' | 'scan' | 'import';
-
 export type ExpenseFailureCategory =
   | 'validation'
   | 'network'
@@ -42,91 +40,9 @@ export type ExpenseFailureCategory =
   | 'conflict'
   | 'unknown';
 
-export type SettlementFailureCategory = ExpenseFailureCategory;
 export type InviteType = 'email' | 'friend_request' | 'link';
 
 export type AnalyticsPlatform = 'ios' | 'android' | 'web';
-
-export interface AnalyticsBaseProperties {
-  platform?: AnalyticsPlatform;
-  app_version?: string;
-  group_key?: string;
-  group_size_bucket?: GroupSizeBucket;
-}
-
-export type AnalyticsEventPropertiesMap = {
-  'account created': Pick<AnalyticsBaseProperties, 'platform' | 'app_version'>;
-  'group created': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  >;
-  'invite sent': Pick<AnalyticsBaseProperties, 'platform' | 'app_version' | 'group_key'> & { invite_type: InviteType };
-  'invite accepted': Pick<AnalyticsBaseProperties, 'platform' | 'app_version' | 'group_key'> & { invite_type: InviteType };
-  'expense started': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & {
-    expense_input_method?: ExpenseInputMethod;
-  };
-  'expense created': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & {
-    expense_input_method?: ExpenseInputMethod;
-    currency_code?: string;
-  };
-  'expense creation failed': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & {
-    expense_input_method?: ExpenseInputMethod;
-    failure_category?: ExpenseFailureCategory;
-  };
-  'settlement started': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & {
-    currency_code?: string;
-  };
-  'settlement created': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & {
-    currency_code?: string;
-  };
-  'settlement creation failed': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & { currency_code?: string; failure_category?: SettlementFailureCategory };
-  'group viewed': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  >;
-  'app session started': Pick<AnalyticsBaseProperties, 'platform' | 'app_version'>;
-  'expense updated': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & { expense_input_method?: ExpenseInputMethod; currency_code?: string };
-  'expense deleted': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & { currency_code?: string };
-  'settlement reversed': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & { currency_code?: string };
-  'settlement cancelled': Pick<
-    AnalyticsBaseProperties,
-    'platform' | 'app_version' | 'group_key' | 'group_size_bucket'
-  > & { currency_code?: string };
-};
-
-export type AnalyticsEvent<N extends AnalyticsEventName = AnalyticsEventName> = {
-  [K in N]: {
-    event: K;
-    properties: AnalyticsEventPropertiesMap[K];
-  };
-}[N];
 
 const EVENT_PROPERTY_ALLOWLIST: Record<AnalyticsEventName, readonly string[]> = {
   'account created': ['platform', 'app_version'],
@@ -207,16 +123,6 @@ export const RELEASE_CONTEXT_KEYS = [
   'eas_project_id',
   'eas_account',
 ] as const;
-
-/** Core product actions that define weekly active people. */
-export const WEEKLY_ACTIVE_EVENTS: readonly AnalyticsEventName[] = [
-  'account created',
-  'group created',
-  'invite sent',
-  'invite accepted',
-  'expense created',
-  'settlement created',
-];
 
 export function bucketGroupSize(memberCount: number | null | undefined): GroupSizeBucket | undefined {
   if (memberCount == null || !Number.isFinite(memberCount) || memberCount < 2) return undefined;

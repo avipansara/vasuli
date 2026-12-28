@@ -26,7 +26,7 @@ declare module "https://esm.sh/@supabase/supabase-js@2" {
       password?: string;
     }): Promise<{
       data: {
-        user: { id: string; email?: string | null; user_metadata?: Record<string, any> } | null;
+        user: { id: string; email?: string | null } | null;
         session: { access_token: string; refresh_token: string; user: any } | null;
       };
       error: Error | null;
@@ -41,17 +41,10 @@ declare module "https://esm.sh/@supabase/supabase-js@2" {
   /** Chainable PostgREST filter builder; awaiting it returns the rows. */
   interface FilterBuilder<Row = Record<string, any>> extends PromiseLike<QueryResult<Row[]>> {
     eq(column: string, value: unknown): FilterBuilder<Row>;
-    neq(column: string, value: unknown): FilterBuilder<Row>;
-    in(column: string, values: readonly unknown[]): FilterBuilder<Row>;
     is(column: string, value: null | boolean): FilterBuilder<Row>;
     ilike(column: string, pattern: string): FilterBuilder<Row>;
-    gte(column: string, value: unknown): FilterBuilder<Row>;
-    lte(column: string, value: unknown): FilterBuilder<Row>;
-    or(filters: string): FilterBuilder<Row>;
     order(column: string, options?: { ascending?: boolean }): FilterBuilder<Row>;
     limit(count: number): FilterBuilder<Row>;
-    maybeSingle(): Promise<QueryResult<Row>>;
-    single(): Promise<QueryResult<Row>>;
   }
 
   interface SupabaseClient {

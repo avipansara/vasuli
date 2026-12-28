@@ -96,7 +96,6 @@ export function OTPAuthScreen({ variant }: { variant: OTPAuthVariant }) {
   const resendTimer = getOtpResendSeconds(resendDeadline, currentTime);
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(30));
-  const [floatAnim] = useState(() => new Animated.Value(0));
   const [pulseAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -118,20 +117,6 @@ export function OTPAuthScreen({ variant }: { variant: OTPAuthVariant }) {
       return () => entranceAnimation.stop();
     }
 
-    const floatAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, {
-          toValue: 1,
-          duration: 4000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(floatAnim, {
-          toValue: 0,
-          duration: 4000,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
     const pulseAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -146,15 +131,13 @@ export function OTPAuthScreen({ variant }: { variant: OTPAuthVariant }) {
         }),
       ]),
     );
-    floatAnimation.start();
     pulseAnimation.start();
 
     return () => {
       entranceAnimation.stop();
-      floatAnimation.stop();
       pulseAnimation.stop();
     };
-  }, [fadeAnim, slideAnim, floatAnim, pulseAnim, isSignUp]);
+  }, [fadeAnim, slideAnim, pulseAnim, isSignUp]);
   useEffect(() => {
     if (resendDeadline === null) return;
 
@@ -342,7 +325,7 @@ export function OTPAuthScreen({ variant }: { variant: OTPAuthVariant }) {
           colors={isDark ? ['#10b981', '#059669'] : ['#22C55E', '#10B981']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.iconGradient}
+          style={styles.iconBox}
         >
           <IconSymbol name={name} size={32} color="#fff" />
         </LinearGradient>
@@ -548,9 +531,7 @@ export function OTPAuthScreen({ variant }: { variant: OTPAuthVariant }) {
               Enter verification code
             </Text>
             <Text style={[styles.subtitle, mutedText]}>
-              {isSignUp
-                ? "We've sent a 6-digit code to"
-                : 'We’ve sent a 6-digit code to'}
+              We’ve sent a 6-digit code to
             </Text>
             <Text style={[styles.contactHighlight, { color: otpAccent }]}>
               {email}
@@ -636,14 +617,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
   header: { alignItems: 'center', marginBottom: 28 },
   iconBox: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  iconGradient: {
     width: 68,
     height: 68,
     borderRadius: 20,

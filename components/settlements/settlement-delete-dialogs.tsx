@@ -148,14 +148,12 @@ export function SettlementDeleteDialogs({ flow }: { flow: SettlementDeleteFlowAp
               busy={busy}
               onAction={onAction}
               primary={{
-                id: 'primary',
                 label: busy ? 'Deleting…' : 'Delete',
                 testID: `settlement-delete-confirm-${operationId}`,
                 destructive: true,
                 handler: 'confirm',
               }}
               secondary={{
-                id: 'secondary',
                 label: 'Cancel',
                 testID: `settlement-delete-cancel-${operationId}`,
                 handler: 'dismiss',

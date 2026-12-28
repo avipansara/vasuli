@@ -12,9 +12,8 @@ import {
 const invitationId = '22222222-2222-4222-8222-222222222222'
 
 describe('parseInvitationRequest', () => {
-  it('accepts an invitation id in either case style', () => {
+  it('accepts an invitation id', () => {
     expect(parseInvitationRequest({ invitationId })).toEqual({ ok: true, invitationId })
-    expect(parseInvitationRequest({ invitation_id: invitationId })).toEqual({ ok: true, invitationId })
   })
 
   it('ignores recipient and name fields from the client', () => {

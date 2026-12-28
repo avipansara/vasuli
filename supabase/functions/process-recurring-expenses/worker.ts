@@ -2,8 +2,6 @@ import { readWakeupId } from '../_shared/read-wakeup.ts';
 
 export const DEFAULT_BATCH_SIZE = 50;
 export const MAX_BATCH_SIZE = 100;
-export const MAX_PUSH_ATTEMPTS = 10;
-export const PUSH_BATCH_SIZE = 100;
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
 export interface WorkerConfig {
@@ -22,26 +20,20 @@ interface DueRule {
 
 interface OccurrencePushDelivery {
   delivery_id: string;
-  recipient_id: string;
   push_token: string | null;
-  recipient_name: string;
   expense_id: string;
   description: string;
   amount: number;
   currency: string;
   group_id: string | null;
-  group_name: string | null;
-  attempt_count: number;
 }
 
 interface RuleNoticeDelivery {
   delivery_id: string;
   rule_id: string;
-  recipient_id: string;
   push_token: string | null;
   event_type: 'rule_created' | 'rule_updated';
   payload: JsonObject;
-  attempt_count: number;
 }
 
 interface PushMessageDelivery {
@@ -152,62 +144,61 @@ async function deliverPushes(
     }
   }
 
-  let sent = 0;
-  for (let start = 0; start < ready.length; start += PUSH_BATCH_SIZE) {
-    const batch = ready.slice(start, start + PUSH_BATCH_SIZE);
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (config.expoAccessToken) headers.Authorization = `Bearer ${config.expoAccessToken}`;
-    let response: Response;
-    let tickets: unknown[] = [];
-    try {
-      response = await fetcher(EXPO_PUSH_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(batch.map((delivery) => ({
-          to: delivery.push_token,
-          sound: 'default',
-          title: delivery.title,
-          body: delivery.body,
-          data: delivery.data,
-          priority: 'high',
-          channelId: 'default',
-        }))),
-      });
-      const body: unknown = await response.json();
-      tickets = isObject(body) && Array.isArray(body.data) ? body.data : [];
-      if (!response.ok) throw new Error(`Expo push service returned ${response.status}`);
-      if (tickets.length !== batch.length) throw new Error('Expo returned an incomplete push response');
-    } catch {
-      for (const delivery of batch) {
-        try {
-          await finishDelivery(config, delivery, 'failed', 'ExpoUnavailable', fetcher);
-        } catch {
-          failed += 1;
-          continue;
-        }
-        failed += 1;
-      }
-      continue;
-    }
+  if (ready.length === 0) return { sent: 0, skipped, failed };
 
-    for (let index = 0; index < batch.length; index += 1) {
-      const ticket = tickets[index];
-      const ticketObject = isObject(ticket) ? ticket : {};
-      const rawCode = isObject(ticketObject.details) ? ticketObject.details.error : undefined;
-      const ticketError = ticketObject.status === 'error'
-        ? (typeof rawCode === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(rawCode) ? rawCode : 'ExpoRejected')
-        : ticketObject.status === 'ok' && typeof ticketObject.id === 'string' && ticketObject.id
-          ? null : 'InvalidExpoTicket';
-      const status = ticketError === 'DeviceNotRegistered' ? 'skipped' : ticketError ? 'failed' : 'sent';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (config.expoAccessToken) headers.Authorization = `Bearer ${config.expoAccessToken}`;
+  let response: Response;
+  let tickets: unknown[] = [];
+  try {
+    response = await fetcher(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(ready.map((delivery) => ({
+        to: delivery.push_token,
+        sound: 'default',
+        title: delivery.title,
+        body: delivery.body,
+        data: delivery.data,
+        priority: 'high',
+        channelId: 'default',
+      }))),
+    });
+    const body: unknown = await response.json();
+    tickets = isObject(body) && Array.isArray(body.data) ? body.data : [];
+    if (!response.ok) throw new Error(`Expo push service returned ${response.status}`);
+    if (tickets.length !== ready.length) throw new Error('Expo returned an incomplete push response');
+  } catch {
+    for (const delivery of ready) {
       try {
-        await finishDelivery(config, batch[index], status, ticketError, fetcher,
-          status === 'sent' ? ticketObject.id as string : null);
-        if (status === 'sent') sent += 1;
-        else if (status === 'skipped') skipped += 1;
-        else failed += 1;
+        await finishDelivery(config, delivery, 'failed', 'ExpoUnavailable', fetcher);
       } catch {
         failed += 1;
+        continue;
       }
+      failed += 1;
+    }
+    return { sent: 0, skipped, failed };
+  }
+
+  let sent = 0;
+  for (let index = 0; index < ready.length; index += 1) {
+    const ticket = tickets[index];
+    const ticketObject = isObject(ticket) ? ticket : {};
+    const rawCode = isObject(ticketObject.details) ? ticketObject.details.error : undefined;
+    const ticketError = ticketObject.status === 'error'
+      ? (typeof rawCode === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(rawCode) ? rawCode : 'ExpoRejected')
+      : ticketObject.status === 'ok' && typeof ticketObject.id === 'string' && ticketObject.id
+        ? null : 'InvalidExpoTicket';
+    const status = ticketError === 'DeviceNotRegistered' ? 'skipped' : ticketError ? 'failed' : 'sent';
+    try {
+      await finishDelivery(config, ready[index], status, ticketError, fetcher,
+        status === 'sent' ? ticketObject.id as string : null);
+      if (status === 'sent') sent += 1;
+      else if (status === 'skipped') skipped += 1;
+      else failed += 1;
+    } catch {
+      failed += 1;
     }
   }
 

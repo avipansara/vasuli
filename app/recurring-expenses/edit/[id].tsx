@@ -5,17 +5,17 @@ import { NavigationHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/auth-context-otp';
 import { useExpenseDetails } from '@/hooks/use-expense-details';
+import { loadGroupFormMembers } from '@/hooks/use-group-form-members';
 import { useRecurringExpenseMutations } from '@/hooks/use-recurring-expense-mutations';
 import { useRecurringExpenseRule } from '@/hooks/use-recurring-expense-queries';
 import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { useThemeColors } from '@/hooks/use-theme-colors';
 import { getFetchErrorMessage } from '@/lib/fetch-error-message';
 import { userService } from '@/services/user-service';
-import { groupService } from '@/services/group-service';
 import { queryKeys } from '@/services/query-keys';
 import { getCurrencySymbol } from '@/utils/currency';
 import type { RecurringExpenseRuleInput } from '@/types/database';
-import type { ExpenseParticipant } from '@/components/expenses';
+import type { ExpenseParticipant } from '@/components/expenses/expense-split-types';
 import {
   ExpenseAmountField,
   ExpenseDescriptionField,
@@ -23,11 +23,11 @@ import {
   RecurringIssueBanner,
 } from '@/components/expenses/expense-form-fields';
 import { ExpenseSplitField } from '@/components/expenses/expense-split-field';
+import { toLocalDateString } from '@/utils/date';
 import { dateOnlyToLocalDate } from '@/utils/expense-date';
 import {
   getRecurringScheduleIssueMessage,
   ruleToExpenseDetails,
-  toLocalDateString,
   toRecurringParticipants,
   validateRecurringSchedule,
 } from '@/utils/expense-form';
@@ -83,10 +83,7 @@ export default function EditRecurringExpenseScreen() {
     queryFn: async () => {
       if (rule?.scopeType === 'group') {
         if (!rule.groupId) throw new Error('This recurring expense is missing its group.');
-        const members = await groupService.getMembers(rule.groupId);
-        const memberIds = members.map(member => member.userId);
-        const memberUsers = await userService.getByIds(memberIds);
-        return { memberIds, memberUsers };
+        return loadGroupFormMembers(rule.groupId);
       }
       return userService.getUserFriends(currentUserId);
     },
@@ -100,8 +97,8 @@ export default function EditRecurringExpenseScreen() {
 
   const eligibleIds = useMemo(() => {
     const data = eligibleQuery.data;
-    if (Array.isArray(data)) return (data as { id: string }[]).map(friend => friend.id);
-    return (data as { memberIds: string[] } | undefined)?.memberIds ?? [];
+    if (Array.isArray(data)) return data.map(friend => friend.id);
+    return data?.memberIds ?? [];
   }, [eligibleQuery.data]);
 
   // Current participants come first (even ones no longer eligible, so they can be removed), then everyone who could be added.

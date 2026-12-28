@@ -1,6 +1,4 @@
-import type { RecurringExpenseRule } from '@/types/database';
-
-export type RecurringSplitMethod = RecurringExpenseRule['splitMethod'];
+import type { ExpenseSplitType, RecurringExpenseRule, RecurringExpenseSplitMethod } from '@/types/database';
 
 /** Keep the editable share inputs proportional to the rule's resolved saved shares. */
 export function getRecurringSplitFormValues(
@@ -53,7 +51,7 @@ export function isRecurringParticipantSetValid(
   );
 }
 
-export function getRecurringSplitType(method: RecurringSplitMethod): 'equal' | 'exact' | 'percentage' {
+export function getRecurringSplitType(method: RecurringExpenseSplitMethod): ExpenseSplitType {
   if (method === 'equal') return 'equal';
   if (method === 'percentage') return 'percentage';
   return 'exact';

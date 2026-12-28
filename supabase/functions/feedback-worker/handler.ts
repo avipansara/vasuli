@@ -1,4 +1,5 @@
 import { feedbackEmail } from '../_shared/feedback-email.ts';
+import { readWakeupId } from '../_shared/read-wakeup.ts';
 
 const url = Deno.env.get('SUPABASE_URL') ?? '';
 const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -9,9 +10,8 @@ export async function handleFeedbackWorker(request: Request): Promise<Response> 
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   if (!service) return new Response('Not configured', { status: 500 });
   if (request.headers.get('Authorization') !== `Bearer ${service}`) {
-    let wakeupId: unknown;
-    try { wakeupId = (await request.json()).wakeupId; } catch { return new Response('Unauthorized', { status: 401 }); }
-    if (typeof wakeupId !== 'string' || !/^[0-9a-f-]{36}$/i.test(wakeupId)) return new Response('Unauthorized', { status: 401 });
+    const wakeupId = await readWakeupId(request);
+    if (!wakeupId) return new Response('Unauthorized', { status: 401 });
     const consumed = await fetch(`${url}/rest/v1/rpc/consume_feedback_worker_wakeup`, { method: 'POST', headers: adminHeaders, body: JSON.stringify({ p_wakeup_id: wakeupId }) });
     if (!consumed.ok || !(await consumed.json())) return new Response('Unauthorized', { status: 401 });
   }

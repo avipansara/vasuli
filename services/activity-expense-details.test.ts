@@ -102,17 +102,6 @@ describe('activityService.getUserActivities expense details', () => {
     expect(activities[2].expenseDetails).toBeUndefined();
   });
 
-  it('reads participant ids as empty from a server without the column', async () => {
-    const { other_participant_ids: _omitted, ...olderRow } = detailsRow;
-    mocks.rpc
-      .mockResolvedValueOnce({ data: [feedRow({})], error: null })
-      .mockResolvedValueOnce({ data: [olderRow], error: null });
-
-    const activities = await activityService.getUserActivities(20, 0, '');
-
-    expect(activities[0].expenseDetails?.otherParticipantIds).toEqual([]);
-  });
-
   it('keeps the feed when the details lookup fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mocks.rpc

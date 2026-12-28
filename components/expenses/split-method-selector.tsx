@@ -3,35 +3,30 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColors } from '@/hooks/use-theme-colors';
-import { SPLIT_METHODS, SplitMethod, SplitType } from './expense-split-types';
+import { SPLIT_METHODS, SplitMethod } from './expense-split-types';
 
 export interface SplitMethodSelectorProps {
   splitMethod: SplitMethod;
   onSelectSplitMethod: (method: SplitMethod) => void;
-  splitType?: SplitType;
-  label?: string;
 }
 
 export function SplitMethodSelector({
   splitMethod,
   onSelectSplitMethod,
-  label = 'Split method',
 }: SplitMethodSelectorProps) {
   const { colors, settle, isDark } = useThemeColors();
-
-  const availableMethods = SPLIT_METHODS;
 
   return (
     <View style={styles.container}>
       <ThemedText style={[styles.label, { color: colors.textSecondary }]}>
-        {label}
+        Split method
       </ThemedText>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled">
-        {availableMethods.map(method => {
+        {SPLIT_METHODS.map(method => {
           const isActive = splitMethod === method.id;
           const compactLabel = method.id === SplitMethod.PERCENTAGE ? 'Percent' : method.label;
           return (

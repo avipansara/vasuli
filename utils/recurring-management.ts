@@ -1,5 +1,6 @@
 import type { RecurringExpenseRule } from '@/types/database';
-import { getRecurringDueDates } from '@/utils/recurring-schedule';
+import { formatCalendarDateString } from '@/utils/expense-date';
+import { getLocalDateTimeParts, getRecurringDueDates } from '@/utils/recurring-schedule';
 
 export interface RecurringRuleSections {
   ownedActive: RecurringExpenseRule[];
@@ -47,17 +48,6 @@ export function canManageRecurringRule(rule: RecurringExpenseRule, viewerId: str
   return !!rule.ownerId && rule.ownerId === viewerId;
 }
 
-export function getSavedZoneDate(now: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
 /** Returns dates awaiting explicit owner review after the automatic catch-up limit. */
 export function getMissedDatesForReview(
   rule: RecurringExpenseRule,
@@ -67,7 +57,7 @@ export function getMissedDatesForReview(
       || !rule.pausedReason?.startsWith('Missed dates require owner review')) return [];
   return getRecurringDueDates({
     firstDueDate: rule.nextDueOn,
-    throughDate: getSavedZoneDate(now, rule.timeZone),
+    throughDate: getLocalDateTimeParts(now, rule.timeZone).date,
     cadence: rule.cadence,
     anchorDay: rule.anchorDay,
     lastDueDate: rule.lastDueOn,
@@ -76,15 +66,7 @@ export function getMissedDatesForReview(
 
 /** Formats a YYYY-MM-DD local calendar date string into readable text. */
 export function formatRecurringLocalDate(date: string): string {
-  if (!date) return '';
-  const [year, month, day] = date.split('-').map(Number);
-  if (!year || !month || !day) return date;
-  return new Date(Date.UTC(year, month - 1, day, 12)).toLocaleDateString('en-US', {
-    timeZone: 'UTC',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return date ? formatCalendarDateString(date) : '';
 }
 
 export function formatCadence(cadence: string): string {

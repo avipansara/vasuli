@@ -5,9 +5,10 @@ import {
   formatRecurringLocalDate,
   formatStatus,
   getMissedDatesForReview,
-  getSavedZoneDate,
   groupRecurringRules,
 } from '@/utils/recurring-management';
+import { getLocalDateTimeParts } from '@/utils/recurring-schedule';
+import { getRecurringStatusColor } from '@/utils/recurring-status';
 
 function makeRule(overrides: Partial<RecurringExpenseRule> = {}): RecurringExpenseRule {
   return {
@@ -61,12 +62,12 @@ describe('recurring-management utils', () => {
     });
   });
 
-  describe('getSavedZoneDate', () => {
+  describe('getLocalDateTimeParts', () => {
     it('computes correct calendar date in specified time zone', () => {
       // 2026-02-01 02:00:00 UTC is 2026-01-31 21:00:00 in America/New_York (UTC-5)
       const date = new Date(Date.UTC(2026, 1, 1, 2, 0, 0));
-      expect(getSavedZoneDate(date, 'America/New_York')).toBe('2026-01-31');
-      expect(getSavedZoneDate(date, 'UTC')).toBe('2026-02-01');
+      expect(getLocalDateTimeParts(date, 'America/New_York').date).toBe('2026-01-31');
+      expect(getLocalDateTimeParts(date, 'UTC').date).toBe('2026-02-01');
     });
   });
 
@@ -122,8 +123,7 @@ describe('recurring-management utils', () => {
 
 describe('recurring occurrence date and status display', () => {
 
-  it('uses the same semantic status palette for list and detail statuses', async () => {
-    const { getRecurringStatusColor } = await import('@/utils/recurring-status');
+  it('uses the same semantic status palette for list and detail statuses', () => {
     const colors = { success: 'success', textSecondary: 'secondary' };
     expect(getRecurringStatusColor('active', colors, 'paused')).toBe('success');
     expect(getRecurringStatusColor('paused', colors, 'paused')).toBe('paused');

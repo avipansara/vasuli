@@ -32,10 +32,10 @@ test('group expense custom split accepts exact participant amounts', async ({ ap
     await screen.scrollUntilVisible(screen.getByTestId('custom-split-you-input'));
     const youShare = screen.getByTestId('custom-split-you-input');
     await youShare.tap();
-    await replaceText(youShare, 5, '14.50');
+    await replaceText(youShare, '14.50');
     const friendShare = screen.getByTestId('custom-split-participant-input').first();
     await friendShare.tap();
-    await replaceText(friendShare, 5, '5.50');
+    await replaceText(friendShare, '5.50');
     await device.dismissKeyboard();
     await screen.getByText('Apply split').tap();
     await screen.getByTestId('add-expense-submit-button').tap();

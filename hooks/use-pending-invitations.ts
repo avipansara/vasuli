@@ -4,7 +4,6 @@ import { useRefetchOnFocus } from '@/hooks/use-refetch-on-focus';
 import { friendshipService } from '@/services/friendship-service';
 import { invitationService } from '@/services/invitation-service';
 import { queryKeys } from '@/services/query-keys';
-import { getPendingInvitationCount } from '@/utils/invitation-count';
 import { normalizeEmail } from '@/utils/validation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
@@ -41,7 +40,7 @@ export function usePendingInvitationsCount() {
             })
           : Promise.resolve([]),
       ]);
-      return getPendingInvitationCount(friendRequests.length, emailInvitations.length);
+      return friendRequests.length + emailInvitations.length;
     },
   });
 
@@ -72,8 +71,5 @@ export function usePendingInvitationsCount() {
     enabled: !!currentUserId,
   });
 
-  return {
-    pendingInvitationCount,
-    refetch,
-  };
+  return { pendingInvitationCount };
 }

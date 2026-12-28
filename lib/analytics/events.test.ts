@@ -3,29 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   bucketGroupSize,
   normalizeCurrencyCode,
-  WEEKLY_ACTIVE_EVENTS,
 } from '@/lib/analytics/events'
 import { buildDistinctIdInput, buildGroupKeyInput } from '@/lib/analytics/domains'
 
 describe('analytics taxonomy', () => {
-
-  it('keeps lifecycle and corrective events out of weekly active people', () => {
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('app session started')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('expense updated')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('expense deleted')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('settlement reversed')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('settlement cancelled')
-  })
-
-  it('excludes passive views and errors from weekly active people', () => {
-    expect(WEEKLY_ACTIVE_EVENTS).toContain('expense created')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('group viewed')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('expense started')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('expense creation failed')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('settlement started')
-    expect(WEEKLY_ACTIVE_EVENTS).not.toContain('settlement creation failed')
-  })
-
   it('buckets group sizes instead of collecting exact counts', () => {
     expect(bucketGroupSize(2)).toBe('2')
     expect(bucketGroupSize(4)).toBe('3-5')

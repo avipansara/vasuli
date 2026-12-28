@@ -20,18 +20,12 @@ export type DeleteGroupParams = {
   cache: Pick<QueryCacheAdapter, 'invalidate'>;
 };
 
-function canDeleteGroup(memberBalances: ReadonlyMap<string, MemberGroupBalance>): boolean {
-  return areMemberGroupBalancesSettled(memberBalances);
-}
-
 export function createGroupDetailGroupMutation(
   dependencies: GroupDetailGroupMutationDependencies = defaultDependencies,
 ) {
   return {
-    canDeleteGroup,
-
     async deleteGroup(params: DeleteGroupParams): Promise<{ status: 'deleted' | 'blocked' }> {
-      if (!canDeleteGroup(params.memberBalances)) return { status: 'blocked' };
+      if (!areMemberGroupBalancesSettled(params.memberBalances)) return { status: 'blocked' };
 
       await dependencies.deleteGroup(params.groupId, params.currentUserId);
       await Promise.all([

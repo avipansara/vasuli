@@ -16,7 +16,6 @@ import {
   Alert,
   Animated,
   Keyboard,
-  Platform,
   StyleSheet,
   TouchableOpacity,
   View
@@ -49,8 +48,7 @@ export default function CreateGroupScreen() {
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(30));
 
-  // Input refs for focus management
-  const groupNameInputRef = useRef<any>(null);
+  // Input ref for focus management
   const descriptionInputRef = useRef<any>(null);
 
   useEffect(() => {
@@ -135,7 +133,6 @@ export default function CreateGroupScreen() {
               Group Name *
             </ThemedText>
             <ThemedInput
-              ref={groupNameInputRef}
               icon="pencil"
               value={groupName}
               onChangeText={setGroupName}
@@ -219,71 +216,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 60 : 54,
-    paddingBottom: 16,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  headerRight: {
-    width: 44,
-  },
-  headerButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-    minWidth: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 120,
   },
   content: {
     flex: 1,
-  },
-  iconPreviewSection: {
-    alignItems: 'center',
-    paddingVertical: 32,
-    marginBottom: 16,
-  },
-  iconPreview: {
-    width: 100,
-    height: 100,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    marginBottom: 16,
-  },
-  iconPreviewLabel: {
-    fontSize: 20,
-    fontWeight: '600',
   },
   inputSection: {
     marginBottom: 24,
@@ -292,28 +230,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 10,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-  },
-  textAreaContainer: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-  },
-  textArea: {
-    fontSize: 16,
-    minHeight: 80,
   },
   iconGrid: {
     flexDirection: 'row',
@@ -327,9 +243,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-  },
-  iconOptionSelected: {
-    borderWidth: 2,
   },
   infoCard: {
     borderRadius: 14,
@@ -346,32 +259,5 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: 14,
-  },
-  footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-  },
-  submitButton: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  submitButtonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingVertical: 18,
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 17,
-    fontWeight: '700',
   },
 });

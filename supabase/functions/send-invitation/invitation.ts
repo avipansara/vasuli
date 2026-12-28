@@ -10,8 +10,7 @@ import { UUID_PATTERN } from "../_shared/supabase-rest.ts";
 export function parseInvitationRequest(raw: unknown): { ok: true; invitationId: string } | { ok: false } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false };
   const o = raw as Record<string, unknown>;
-  const value = o.invitationId ?? o.invitation_id;
-  const invitationId = typeof value === "string" ? value.trim() : "";
+  const invitationId = typeof o.invitationId === "string" ? o.invitationId.trim() : "";
   return UUID_PATTERN.test(invitationId) ? { ok: true, invitationId } : { ok: false };
 }
 

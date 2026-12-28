@@ -10,26 +10,7 @@
 -- Run against LOCAL Supabase only, isolated transaction, rolls back.
 BEGIN;
 
--- Expect `stmt` to fail with exactly `expected_message`; run under the
--- caller's current role / JWT claims.
-CREATE FUNCTION pg_temp.expect_guard(stmt text, expected_message text)
-RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  EXECUTE stmt;
-  RAISE EXCEPTION 'Expected guard % but statement succeeded: %', expected_message, stmt;
-EXCEPTION WHEN raise_exception THEN
-  IF SQLERRM <> expected_message THEN
-    RAISE EXCEPTION 'Expected guard %, got %: %', expected_message, SQLERRM, stmt;
-  END IF;
-END;
-$$;
-
-CREATE FUNCTION pg_temp.act_as(auth_id uuid) RETURNS void LANGUAGE plpgsql AS $$
-BEGIN
-  PERFORM set_config('request.jwt.claims',
-    jsonb_build_object('sub', auth_id, 'role', 'authenticated')::text, true);
-END;
-$$;
+-- @include supabase/tests/helpers/session.sql
 
 DO $$
 DECLARE
@@ -105,22 +86,22 @@ BEGIN
 
   -- 2. Unsettled group: every direct-table path is blocked for the admin.
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('UPDATE public.groups SET deleted_at = now(), deleted_by = %L WHERE id = %L', a, g_unsettled),
     'GROUP_HAS_OUTSTANDING_BALANCES');
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.groups WHERE id = %L', g_unsettled),
     'GROUP_HAS_OUTSTANDING_BALANCES');
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.group_members WHERE group_id = %L AND user_id = %L', g_unsettled, b),
     'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES');
   -- The creditor (admin removing themself) is blocked too.
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.group_members WHERE group_id = %L AND user_id = %L', g_unsettled, a),
     'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES');
   -- The debtor leaving themself is blocked.
   PERFORM pg_temp.act_as(b);
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.group_members WHERE group_id = %L AND user_id = %L', g_unsettled, b),
     'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES');
   RESET ROLE;
@@ -134,10 +115,10 @@ BEGIN
   VALUES (g_multi, b, a, 10, 'USD', now());
   PERFORM pg_temp.act_as(a);
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.group_members WHERE group_id = %L AND user_id = %L', g_multi, b),
     'GROUP_MEMBER_HAS_OUTSTANDING_BALANCES');
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('UPDATE public.groups SET deleted_at = now() WHERE id = %L', g_multi),
     'GROUP_HAS_OUTSTANDING_BALANCES');
   -- C owes nothing to anyone and is removable even though the group is not
@@ -170,7 +151,7 @@ BEGIN
 
   -- 4. Whole-group hard delete: blocked while unsettled, cascades once settled.
   SET LOCAL ROLE authenticated;
-  PERFORM pg_temp.expect_guard(
+  PERFORM pg_temp.expect_error(
     format('DELETE FROM public.groups WHERE id = %L', g_cascade),
     'GROUP_HAS_OUTSTANDING_BALANCES');
   RESET ROLE;

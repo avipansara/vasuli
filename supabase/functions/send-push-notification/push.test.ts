@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildExpoMessages, chunk, MAX_BODY_LENGTH, MAX_DATA_BYTES, MAX_RECIPIENTS, MAX_TITLE_LENGTH, parsePushRequest, readPushTickets, tokenBatches,
+  buildExpoMessages, MAX_BODY_LENGTH, MAX_DATA_BYTES, MAX_RECIPIENTS, MAX_TITLE_LENGTH, parsePushRequest, readPushTickets,
 } from './push';
 
 describe('Expo push tickets', () => {
@@ -76,13 +76,5 @@ describe('buildExpoMessages', () => {
     expect(msgs[0].to).toBe('ExponentPushToken[1]');
     expect((msgs[0].data as Record<string, unknown>).type).toBe('settlement_created');
     expect((msgs[0].data as Record<string, unknown>).amount).toBe(10);
-  });
-});
-
-describe('chunk / tokenBatches', () => {
-  it('chunks to 100', () => {
-    const arr = Array.from({ length: 250 }, (_, i) => String(i));
-    expect(chunk(arr, 100).length).toBe(3);
-    expect(tokenBatches(arr).map((b) => b.length)).toEqual([100, 100, 50]);
   });
 });

@@ -120,7 +120,7 @@ async function expectFriendsScreen(screen: Screen) {
   }, { timeout: 20_000 }).toBe(true);
 }
 
-export async function replaceText(locator: { clear?: () => Promise<unknown>; fill: (text: string) => Promise<unknown> }, _oldLength: number, value: string) {
+export async function replaceText(locator: { clear?: () => Promise<unknown>; fill: (text: string) => Promise<unknown> }, value: string) {
   if (typeof locator.clear === 'function') {
     try {
       await locator.clear();

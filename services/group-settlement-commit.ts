@@ -2,7 +2,7 @@ import { activityService } from './activity-service';
 import { getFriendRelationshipInvalidationKeys } from './friend-relationship-invalidation';
 import { applyCancellationToGroupReadModel, applySettlementToGroupReadModel, type GroupDetailReadModel } from './group-detail-read-model';
 import { queryKeys } from './query-keys';
-import { settlementService, type CombinedSettlementCommitRequest, type CombinedSettlementReceipt } from './settlement-service';
+import { isWholeCent, settlementService, type CombinedSettlementCommitRequest, type CombinedSettlementReceipt } from './settlement-service';
 import type { User } from '@/types/database';
 
 // A group settlement records exactly one cash allocation in this group and
@@ -19,10 +19,6 @@ export type GroupSettlementCommitRequestInput = {
   fromUserId: string;
   toUserId: string;
 };
-
-function isWholeCent(amount: number): boolean {
-  return Number.isFinite(amount) && Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-6;
-}
 
 /**
  * Build a group-only commit request for the existing

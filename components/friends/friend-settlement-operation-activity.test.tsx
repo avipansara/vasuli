@@ -8,106 +8,9 @@ import { ThemeProvider } from '@/contexts/theme-context';
 import type { FriendSettlementOperationItem } from '@/services/friend-detail-service';
 import type { SettlementOperationProjection } from '@/services/settlement-operation-projection';
 
-vi.mock('react-native', async () => {
-  const React = await import('react');
-  const toDomProps = ({
-    testID,
-    accessibilityLabel,
-    accessibilityHint,
-    accessibilityRole,
-    accessibilityState,
-    ...rest
-  }: Record<string, unknown>) => {
-    const dom: Record<string, unknown> = { ...rest };
-    if (typeof testID === 'string') dom['data-testid'] = testID;
-    if (typeof accessibilityLabel === 'string') dom['aria-label'] = accessibilityLabel;
-    if (typeof accessibilityHint === 'string') dom['aria-description'] = accessibilityHint;
-    if (typeof accessibilityRole === 'string') dom['role'] = accessibilityRole;
-    const state = accessibilityState as { disabled?: boolean; busy?: boolean; expanded?: boolean } | undefined;
-    if (state?.disabled !== undefined) dom['aria-disabled'] = state.disabled;
-    if (state?.busy !== undefined) dom['aria-busy'] = state.busy;
-    if (state?.expanded !== undefined) dom['aria-expanded'] = state.expanded;
-    return dom;
-  };
-  const View = ({ children, style: _style, ...props }: { children?: React.ReactNode; style?: unknown }) =>
-    React.createElement('div', toDomProps(props), children);
-  const Text = ({ children, style: _style, ...props }: { children?: React.ReactNode; style?: unknown }) =>
-    React.createElement('span', toDomProps(props), children);
-  const TouchableOpacity = ({
-    children,
-    onPress,
-    disabled,
-    style: _style,
-    activeOpacity: _activeOpacity,
-    ...props
-  }: {
-    children?: React.ReactNode;
-    onPress?: () => void;
-    disabled?: boolean;
-    style?: unknown;
-    activeOpacity?: number;
-  }) =>
-    React.createElement(
-      'button',
-      {
-        type: 'button',
-        ...toDomProps(props),
-        onClick: disabled ? undefined : () => onPress?.(),
-        disabled,
-      },
-      children,
-    );
-  const rn = {
-    StyleSheet: {
-      create: (styles: Record<string, unknown>) => styles,
-    },
-    TouchableOpacity,
-    View,
-    Text,
-    Appearance: {
-      setColorScheme: vi.fn(),
-    },
-    useColorScheme: () => 'light',
-    Platform: {
-      OS: 'web',
-      select: (spec: { web?: unknown; default?: unknown }) => spec.web ?? spec.default,
-    },
-  };
-  return { ...rn, default: rn };
-});
-
-vi.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
-  __esModule: true,
-  default: ({
-    children,
-    renderRightActions,
-  }: {
-    children?: React.ReactNode;
-    renderRightActions?: (_progress: unknown, translation: { get: () => number }) => React.ReactNode;
-  }) =>
-    React.createElement(
-      'div',
-      null,
-      // Swipe actions render off-screen until swiped on device. Render them
-      // here so tests cover the swipe-only Delete path (no inline button).
-      renderRightActions?.(null, { get: () => -100 }),
-      children,
-    ),
-}));
-
-vi.mock('react-native-reanimated', async () => {
-  const React = await import('react');
-  const View = ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children);
-  const Default = ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children);
-  // `Reanimated.View` is used by the swipe action; expose it on the default export.
-  (Default as unknown as Record<string, unknown>).View = View;
-  return {
-    __esModule: true,
-    default: Default,
-    View,
-    useAnimatedStyle: () => ({}),
-  };
-});
+vi.mock('react-native', () => import('@/components/test-mocks/react-native'));
+vi.mock('react-native-gesture-handler/ReanimatedSwipeable', () => import('@/components/test-mocks/reanimated-swipeable'));
+vi.mock('react-native-reanimated', () => import('@/components/test-mocks/react-native-reanimated'));
 
 vi.mock('@/components/ui/icon-symbol', () => ({
   IconSymbol: () => null,
@@ -127,7 +30,6 @@ function projection(overrides: Partial<SettlementOperationProjection> & { operat
     originalCashAmount: 7,
     hasKnownPayment: true,
     isZeroPayment: false,
-    cashUnknown: false,
     allocations: [],
     cancellations: [],
     reversalSettlements: [],

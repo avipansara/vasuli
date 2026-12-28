@@ -30,8 +30,6 @@ export function FriendExpenseActivityEvent({
     actorIsYou: item.userId === currentUserId,
     actorName: item.userName || friendName,
     amount: item.amount,
-    groupId: item.groupId,
-    groupName: item.groupName,
     changes: item.changes,
     dateLabel,
     formatCurrency,
@@ -43,7 +41,6 @@ export function FriendExpenseActivityEvent({
       title={view.title}
       headline={view.headline}
       meta={view.meta}
-      context={view.context}
       timeLabel={dateLabel}
       money={view.money}
       dimmed={item.isDeleted}

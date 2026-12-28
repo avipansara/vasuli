@@ -1,6 +1,5 @@
 import type { FriendshipStatus } from '@/services/group-detail-read-model';
-
-const CENT = 0.005;
+import { CENT } from '@/utils/activity-card-view';
 
 export type MemberBalanceTone = 'positive' | 'negative' | 'neutral';
 

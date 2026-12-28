@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateRange, getTimePeriod, toDate } from './date';
+import { formatDate, formatDateRange, getTimePeriod, toLocalDateString } from './date';
 
 describe('date utilities', () => {
-  describe('toDate', () => {
-    it('returns the Date instance if already Date', () => {
-      const now = new Date();
-      expect(toDate(now)).toBe(now);
-    });
+  it('formats local calendar dates', () => {
+    expect(toLocalDateString(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
   });
 
   describe('formatDate', () => {
@@ -15,17 +12,6 @@ describe('date utilities', () => {
     it('formats monthDay preset', () => {
       const result = formatDate(testTimestamp, 'monthDay');
       expect(result).toMatch(/Aug 20/);
-    });
-
-    it('formats iso preset as YYYY-MM-DD', () => {
-      const date = new Date(2026, 7, 20); // August is month 7 (0-indexed)
-      const result = formatDate(date, 'iso');
-      expect(result).toBe('2026-08-20');
-    });
-
-    it('formats dateTime preset with date and time', () => {
-      const result = formatDate(testTimestamp, 'dateTime');
-      expect(result).toContain('Aug 20 at');
     });
 
     it('supports custom Intl.DateTimeFormatOptions', () => {
@@ -47,7 +33,6 @@ describe('date utilities', () => {
     it('formats single date', () => {
       const date = new Date(2026, 7, 20);
       expect(formatDateRange([{ date }])).toBe('Aug 20');
-      expect(formatDateRange([date])).toBe('Aug 20');
     });
 
     it('uses recurring effective dates instead of saved-zone instants', () => {
