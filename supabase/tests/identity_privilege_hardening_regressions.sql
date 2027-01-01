@@ -14,6 +14,9 @@ DECLARE
   victim   constant uuid := 'c1000000-0000-0000-0000-000000000002';
   friend   constant uuid := 'c1000000-0000-0000-0000-000000000003';
   stranger constant uuid := 'c1000000-0000-0000-0000-000000000004';
+  newcomer constant uuid := 'c1000000-0000-0000-0000-000000000005';
+  legacy   constant uuid := 'c1000000-0000-0000-0000-000000000006';
+  profile_id uuid;
   g constant uuid := 'c1100000-0000-0000-0000-000000000001';
   victim_expense uuid;
   attacker_expense uuid;
@@ -41,6 +44,29 @@ BEGIN
   VALUES ('victim private dinner', 50, 'USD', victim, victim, now()) RETURNING id INTO victim_expense;
   INSERT INTO public.expense_splits (expense_id, user_id, amount, split_type)
   VALUES (victim_expense, victim, 25, 'exact'), (victim_expense, friend, 25, 'exact');
+
+  -- 0. A first sign-in creates its profile and reads it back in the same
+  --    statement, as the app's insert().select() does.
+  INSERT INTO auth.users (id, aud, role, email, created_at, updated_at, is_sso_user, is_anonymous) VALUES
+    (newcomer,'authenticated','authenticated','iph-newcomer@example.invalid',now(),now(),false,false),
+    (legacy,'authenticated','authenticated','iph-legacy@example.invalid',now(),now(),false,false);
+  INSERT INTO public.users (id, name, email) VALUES (legacy, 'IPH legacy', 'iph-legacy@example.invalid');
+  PERFORM pg_temp.act_as(newcomer, 'iph-newcomer@example.invalid');
+  SET LOCAL ROLE authenticated;
+  INSERT INTO public.users (name, email, auth_user_id, is_active)
+  VALUES ('IPH newcomer', 'iph-newcomer@example.invalid', newcomer, true) RETURNING id INTO profile_id;
+  SELECT count(*) INTO n FROM public.users;
+  IF profile_id IS NULL OR n <> 1 THEN
+    RAISE EXCEPTION 'A new user should see exactly their own profile, saw %', n;
+  END IF;
+  RESET ROLE;
+  -- ...and an unclaimed legacy profile can be claimed the same way.
+  PERFORM pg_temp.act_as(legacy, 'iph-legacy@example.invalid');
+  SET LOCAL ROLE authenticated;
+  UPDATE public.users SET auth_user_id = legacy WHERE id = legacy AND auth_user_id IS NULL
+  RETURNING id INTO profile_id;
+  IF profile_id IS DISTINCT FROM legacy THEN RAISE EXCEPTION 'Legacy profile was not claimed'; END IF;
+  RESET ROLE;
 
   -- 1. Changing your own profile email to someone else's is rejected.
   PERFORM pg_temp.act_as(attacker, 'iph-attacker@example.invalid');

@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- 2027-01-01 · New accounts can sign in again with Google, Apple or an email code. Since December 14, a first sign-in failed with a "row-level security policy" error.
+
 ## [1.0.34] - 2026-12-27
 
 ### Highlights
