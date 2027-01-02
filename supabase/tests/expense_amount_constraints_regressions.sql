@@ -28,9 +28,9 @@ DECLARE
   e      constant uuid := 'ac100000-0000-0000-0000-000000000001';
   bad_amount text;
   amount_error constant text :=
-    'new row for relation "expenses" violates check constraint "expenses_amount_positive_check"';
+    'new row for relation "expenses" violates check constraint "expenses_amount_check"';
   split_error constant text :=
-    'new row for relation "expense_splits" violates check constraint "expense_splits_amount_not_negative_check"';
+    'new row for relation "expense_splits" violates check constraint "expense_splits_amount_check"';
   duplicate_error constant text :=
     'duplicate key value violates unique constraint "expense_splits_expense_id_user_id_key"';
 BEGIN

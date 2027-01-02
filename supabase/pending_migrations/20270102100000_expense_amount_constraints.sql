@@ -1,25 +1,28 @@
--- Expense amounts and splits are checked by the tables, not only by
--- create_expense and update_expense.
+-- Gives every database the same checks on expense amounts and splits.
 --
--- App builds before 1.0.34 write these tables directly, so their grants stay
--- in place and the checks in those functions can be bypassed. A direct write
--- could store a negative expense, or list one person twice on an expense and
--- count both splits in their balance.
+-- Production and Dev were first set up from a schema script that had most of
+-- these constraints. 001_initial_schema.sql left them out, so a database built
+-- from the migrations accepts a negative expense, or one person twice on an
+-- expense. Each constraint is dropped if present and added again under the name
+-- it already has in production, so the result is the same either way.
 --
 -- NaN is refused by name because Postgres sorts it above every number, so
 -- 'NaN' > 0 is true. A split of 0 stays valid: a person can be on an expense
 -- and owe nothing.
 --
--- These do not check that the splits add up to the amount. Older builds save
--- the expense and its splits in separate requests, so the two disagree for a
--- moment on every write.
+-- These do not check that the splits add up to the amount. App builds before
+-- 1.0.34 save the expense and its splits in separate requests, so the two
+-- disagree for a moment on every write.
 
 ALTER TABLE public.expenses
-  ADD CONSTRAINT expenses_amount_positive_check
+  DROP CONSTRAINT IF EXISTS expenses_amount_check,
+  ADD CONSTRAINT expenses_amount_check
   CHECK (amount > 0 AND amount <> 'NaN'::numeric);
 
 ALTER TABLE public.expense_splits
-  ADD CONSTRAINT expense_splits_amount_not_negative_check
+  DROP CONSTRAINT IF EXISTS expense_splits_amount_check,
+  ADD CONSTRAINT expense_splits_amount_check
   CHECK (amount >= 0 AND amount <> 'NaN'::numeric),
+  DROP CONSTRAINT IF EXISTS expense_splits_expense_id_user_id_key,
   ADD CONSTRAINT expense_splits_expense_id_user_id_key
   UNIQUE (expense_id, user_id);
