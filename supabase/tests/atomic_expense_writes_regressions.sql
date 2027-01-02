@@ -329,7 +329,8 @@ BEGIN
 
   -- 11. A creator outside the split cannot see its splits (expense_splits
   --     SELECT), so cannot delete them: replacing them must fail rather than
-  --     leave the old splits next to the new ones.
+  --     leave the old splits next to the new ones. The same people hit the
+  --     unique constraint; different people are caught by the stored sum.
   INSERT INTO public.friendships (user_id, friend_id, status) VALUES (friend, stranger, 'accepted');
   PERFORM pg_temp.act_as(friend);
   SET LOCAL ROLE authenticated;
@@ -340,6 +341,9 @@ BEGIN
   PERFORM pg_temp.expect_error(format('SELECT public.update_expense(%L, %L::jsonb, %L::jsonb)', e.id, '{}',
     jsonb_build_array(jsonb_build_object('userId', owner, 'amount', 10, 'splitType', 'exact'),
                       jsonb_build_object('userId', stranger, 'amount', 20, 'splitType', 'exact'))),
+    'duplicate key value violates unique constraint "expense_splits_expense_id_user_id_key"');
+  PERFORM pg_temp.expect_error(format('SELECT public.update_expense(%L, %L::jsonb, %L::jsonb)', e.id, '{}',
+    jsonb_build_array(jsonb_build_object('userId', friend, 'amount', 30, 'splitType', 'exact'))),
     'EXPENSE_SPLIT_SUM_MISMATCH');
   RESET ROLE;
   SELECT count(*), sum(amount) INTO n, total FROM public.expense_splits WHERE expense_id = e.id;
